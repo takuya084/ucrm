@@ -143,7 +143,7 @@ class SchoolCalendarTest extends TestCase
         $this->child->supportPlans()->create(['plan_date'=>'2026-01-01','planned_duration_minutes'=>120]);
         $record=UsageRecord::create(['facility_id'=>$this->facility->id,'child_id'=>$this->child->id,'date'=>'2026-07-01','status'=>'attended','is_school_day'=>true]);
         $code=\App\Models\ServiceCodeMaster::create(['service_type'=>'jidou','service_code'=>'synthetic','service_name'=>'Synthetic child development','unit_count'=>100,'unit_type'=>'per_day','category'=>'base','valid_from'=>'2026-01-01','revision_date'=>'2026-01-01']);
-        $this->mock(\App\Services\Billing\ServiceCodeResolver::class,fn($mock)=>$mock->shouldReceive('resolveBaseCode')->once()->with('jidou',true,null,null,'2026-07',10,120)->andReturn($code));
+        $this->mock(\App\Services\Billing\ServiceCodeResolver::class,fn($mock)=>$mock->shouldReceive('resolveBaseCode')->once()->with('jidou',true,null,null,'2026-07-01',10,120,config('billing_rules.defaults'))->andReturn($code));
         $this->assertSame($code,app(\App\Services\Billing\BillingCompletenessGuard::class)->resolve($record,$this->facility,'jidou','2026-07'));
     }
 

@@ -177,8 +177,10 @@ class BillingCalculationService
             ? $this->completeness->resolve($record, $facility, $serviceType, $yearMonth)
             : null;
 
+        $snapshot=$record->status==='attended'?app(BillingTimeAssessment::class)->assess($record,$serviceType):null;
         if ($baseCode) {
             DailyServiceRecord::create([
+                'calculation_snapshot'  => $snapshot,
                 'usage_record_id'       => $record->id,
                 'billing_detail_id'     => $detail->id,
                 'service_code_master_id' => $baseCode->id,
@@ -192,17 +194,11 @@ class BillingCalculationService
         }
 
         // 加算コードの適用（月回数上限付きの加算は上限到達で算定しない。例: 欠席時対応加算(Ⅰ) 月4回）
-        $additions = $this->codeResolver->resolveAdditions($record, $facility, $yearMonth);
+        try {$additions = $this->codeResolver->limitedAdditions($record, $facility, $yearMonth,$additionMonthlyCounts);}
+        catch(\App\Exceptions\BaseCodeResolutionException $e){throw \Illuminate\Validation\ValidationException::withMessages(['billing'=>$record->date->format('Y-m-d').'（児童ID '.$record->child_id.'） '.$e->getMessage()]);}
         foreach ($additions as $addition) {
-            $monthlyLimit = $addition->conditions['monthly_limit'] ?? null;
-            if ($monthlyLimit !== null) {
-                $count = $additionMonthlyCounts[$addition->service_code] ?? 0;
-                if ($count >= (int) $monthlyLimit) {
-                    continue;
-                }
-                $additionMonthlyCounts[$addition->service_code] = $count + 1;
-            }
             DailyServiceRecord::create([
+                'calculation_snapshot'  => $snapshot,
                 'usage_record_id'       => $record->id,
                 'billing_detail_id'     => $detail->id,
                 'service_code_master_id' => $addition->id,
@@ -212,7 +208,7 @@ class BillingCalculationService
                 'end_time'              => $record->check_out_time,
                 'is_pickup'             => isset($addition->conditions['requires_pickup']),
                 'is_dropoff'            => isset($addition->conditions['requires_dropoff']),
-                'is_extension'          => isset($addition->conditions['extension_after']),
+                'is_extension'          => isset($addition->calculation_rule['extension_tier'])||isset($addition->conditions['extension_tier']),
             ]);
         }
     }

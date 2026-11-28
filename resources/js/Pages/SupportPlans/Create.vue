@@ -1,4 +1,5 @@
 <script setup>
+import ExtensionPlanFields from '@/Components/ExtensionPlanFields.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -35,6 +36,7 @@ const form = reactive({
   planned_start_time:      timeHM(props.previousPlan?.planned_start_time),
   planned_end_time:        timeHM(props.previousPlan?.planned_end_time),
   planned_duration_minutes: props.previousPlan?.planned_duration_minutes ?? null,
+  extension_plan: {enabled:false,before_minutes:0,after_minutes:0,reason:'',band:'ordinary',model:'standard',...(props.previousPlan?.extension_plan||{})},
   five_domains:            Object.fromEntries(
     FIVE_DOMAINS.map(d => [d.key, props.previousPlan?.five_domains?.[d.key] ?? ''])
   ),
@@ -203,6 +205,8 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
                 </div>
               </div>
             </section>
+
+            <ExtensionPlanFields v-model="form.extension_plan" />
 
             <!-- 5領域との関連 -->
             <section>

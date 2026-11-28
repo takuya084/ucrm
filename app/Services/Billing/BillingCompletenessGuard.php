@@ -23,17 +23,11 @@ class BillingCompletenessGuard
         $schoolDay=\App\Services\SchoolDayCalendar::value($facility->id,$record->child_id,$date);
         if ($serviceType==='houday' && $schoolDay===null) $this->fail($record,'school_day_unconfirmed','学校日・休業日が未設定です。学校日・休業日設定で確認してください。');
 
-        $plan = $record->child->supportPlans()
-            ->where('plan_date', '<=', $date)
-            ->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', $date))
-            ->where(fn ($q) => $q->whereNull('valid_to')->orWhere('valid_to', '>=', $date))
-            ->orderByDesc('plan_date')->orderByDesc('id')->first();
         try {
-            return $this->resolver->resolveBaseCode(
-                $serviceType, $serviceType==='houday' ? $schoolDay : ($record->is_school_day ?? true), $record->check_in_time,
-                $record->check_out_time, $month, $facility->capacity_per_day,
-                $plan?->planned_duration_minutes
-            );
+            $assessment=app(BillingTimeAssessment::class)->assess($record,$serviceType);
+            $rules=\App\Models\BillingRuleVersion::findOrFail($assessment['version_id'])->rules;
+            return $this->resolver->resolveBaseCode($serviceType,$serviceType==='houday'?$schoolDay:($record->is_school_day??true),
+                $record->check_in_time,$record->check_out_time,$date,$facility->capacity_per_day,$assessment['base_minutes'],$rules);
         } catch (BaseCodeResolutionException $e) {
             $this->fail($record, $e->reason, $e->getMessage());
         }
@@ -85,6 +79,21 @@ class BillingCompletenessGuard
                 || (int) $lines->first()->total_units !== (int) $sameCode->sum('units')
                 || (int) $detail->total_units !== (int) $detail->billingDetailLines()->sum('total_units')) {
                 $this->fail($record, 'base_line_incomplete', '保存済み基本報酬明細・合計が日別実績と一致しません。対象月の再計算が必要です。');
+            }
+        }
+        $counts=[];
+        $all=UsageRecord::where('facility_id',$period->facility_id)->where('child_id',$detail->child_id)->where('billing_target',true)
+            ->where('date','like',$period->year_month.'%')->whereIn('status',['attended','absent_notice'])->orderBy('date')->get();
+        foreach($all as $record){
+            try {$expected=$this->resolver->limitedAdditions($record,$period->facility,$period->year_month,$counts);}
+            catch(BaseCodeResolutionException $e){$this->fail($record,$e->reason,$e->getMessage());}
+            $actual=$detail->dailyServiceRecords()->where('usage_record_id',$record->id)->whereHas('serviceCodeMaster',fn($q)=>$q->where('category','addition'))->get();
+            if($actual->pluck('service_code_master_id')->sort()->values()->all()!==$expected->pluck('id')->sort()->values()->all())$this->fail($record,'addition_record_stale','加算の保存済み明細が現在の条件と一致しません。再計算してください。');
+            foreach($actual as $row)if((int)$row->units!==(int)$expected->firstWhere('id',$row->service_code_master_id)->unit_count)$this->fail($record,'addition_units_stale','加算単位が現在のマスターと一致しません。');
+            if($record->status==='attended'){
+                $snapshot=app(BillingTimeAssessment::class)->assess($record,$detail->service_type);
+                foreach($detail->dailyServiceRecords()->where('usage_record_id',$record->id)->get() as $daily)
+                    if($daily->calculation_snapshot!==null&&$daily->calculation_snapshot!==$snapshot)$this->fail($record,'billing_evidence_stale','算定ルール・計画・実績が計算時と変わっています。再計算してください。');
             }
         }
         if ($records->count() !== (int) $detail->total_days || $dailyBase->count() !== $records->count()) {

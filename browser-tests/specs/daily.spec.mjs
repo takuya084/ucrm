@@ -1044,3 +1044,28 @@ test('invalid typed attendance time is restored without a save',async({page})=>{
   const dialog=await warning;expect(dialog.message()).toContain('5分刻み');await dialog.accept();await action;
   await expect(arrival).toHaveValue('14:31');expect(saves).toBe(0);expect(snapshot().usage[0].check_in_time).toBe('14:31');
 });
+
+
+test('billing conditions preserve actual transport defaults and save shortening and extension evidence',async({page})=>{
+ fixture('billing-evidence');await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+ await expect(page.getByLabel('迎え完了',{exact:true})).not.toBeChecked();await expect(page.getByLabel('送り完了',{exact:true})).not.toBeChecked();
+ await page.getByText('請求条件（短縮・延長）',{exact:true}).click();
+ async function change(action){const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.request().method()==='POST');await action();expect((await saved).status()).toBe(200)}
+ await change(()=>page.getByLabel('支援が計画より短くなった理由',{exact:true}).selectOption('facility'));
+ await page.reload();await page.getByText('請求条件（短縮・延長）',{exact:true}).click();await expect(page.getByLabel('支援が計画より短くなった理由',{exact:true})).toHaveValue('facility');
+ await change(()=>page.getByLabel('延長支援の算定を確認する',{exact:true}).check());
+ await page.getByLabel('基本支援の後 延長実績（分）',{exact:true}).fill('60');
+ await change(()=>page.getByLabel('基本支援の後 延長実績（分）',{exact:true}).press('Tab'));
+ await page.reload();await page.getByText('請求条件（短縮・延長）',{exact:true}).click();await expect(page.getByLabel('基本支援の後 延長実績（分）',{exact:true})).toHaveValue('60');
+ expect(snapshot().usage[0].billing_context).toMatchObject({shortening_reason:'facility',extension_requested:true,after_minutes:60});
+ await expect(page.getByLabel('迎え完了',{exact:true})).not.toBeChecked();
+});
+
+test('administrator can add a future dated billing rule and keeps the previous rule visible',async({page})=>{
+ await login(page,'admin');await visit(page,'/billing/settings/rules','算定ルール');
+ const tomorrow=new Date(Date.now()+86400000*60).toISOString().slice(0,10);await page.getByLabel('適用開始日',{exact:true}).fill(tomorrow);
+ await page.getByLabel('学校日の基本支援上限（分）',{exact:true}).fill('240');
+ await page.getByRole('button',{name:'適用開始日を確認して追加',exact:true}).click();
+ await expect(page.getByText('適用開始日付きの算定ルールを追加しました。',{exact:true})).toBeVisible();
+ await expect(page.locator('tbody tr')).toHaveCount(2);await expect(page.locator('tbody')).toContainText('2024-04-01');await expect(page.locator('tbody')).toContainText(tomorrow);
+});

@@ -24,6 +24,13 @@ class UpdateSupportPlanRequest extends FormRequest
             'planned_start_time'      => ['nullable', 'date_format:H:i'],
             'planned_end_time'        => ['nullable', 'date_format:H:i', 'after:planned_start_time'],
             'planned_duration_minutes'=> ['nullable', 'integer', 'min:0', 'max:720'],
+            'extension_plan'=>['nullable','array:enabled,before_minutes,after_minutes,reason,band,model'],
+            'extension_plan.enabled'=>['nullable','boolean'],
+            'extension_plan.before_minutes'=>['nullable','integer','min:0','max:720'],
+            'extension_plan.after_minutes'=>['nullable','integer','min:0','max:720'],
+            'extension_plan.reason'=>['nullable','string','max:1000'],
+            'extension_plan.band'=>['nullable','in:ordinary,medical'],
+            'extension_plan.model'=>['nullable','in:standard,other'],
             'five_domains'            => ['nullable', 'array'],
         ];
     }

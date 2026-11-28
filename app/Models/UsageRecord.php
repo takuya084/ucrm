@@ -14,6 +14,7 @@ class UsageRecord extends Model
     use HasFactory, SoftDeletes, \App\Models\Concerns\Auditable;
 
     protected $fillable = [
+        'billing_context',
         'child_id',
         'facility_id',
         'staff_id',
@@ -31,6 +32,7 @@ class UsageRecord extends Model
     ];
 
     protected $casts = [
+        'billing_context' => 'array',
         'date'           => 'date',
         'pickup_done'    => 'boolean',
         'dropoff_done'   => 'boolean',

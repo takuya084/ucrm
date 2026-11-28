@@ -21,7 +21,7 @@ class FacilityServiceSettingController extends Controller
             ->whereIn('category', ['addition', 'subtraction'])
             ->orderBy('service_type')
             ->orderBy('service_code')
-            ->get(['id', 'service_type', 'service_code', 'service_name', 'unit_count', 'unit_type', 'category']);
+            ->get(['id', 'service_type', 'service_code', 'service_name', 'unit_count', 'unit_type', 'category','conditions']);
 
         // 事業所の既存設定
         $settings = FacilityServiceSetting::where('facility_id', $facilityId)
@@ -41,6 +41,8 @@ class FacilityServiceSettingController extends Controller
                 'category'              => $code->category,
                 'is_enabled'            => $setting?->is_enabled ?? false,
                 'setting_id'            => $setting?->id,
+                'is_extension'          => isset($code->conditions['extension_after'])||isset($code->conditions['extension_tier'])||str_contains($code->service_name,'延長支援'),
+                'calculation_rule'      => $setting?->calculation_rule,
             ];
         });
 
@@ -53,21 +55,31 @@ class FacilityServiceSettingController extends Controller
     public function bulkUpdate(Request $request)
     {
         $request->validate([
+            'effective_from'=>['nullable','date_format:Y-m-d','after_or_equal:today'],
             'settings'                          => ['required', 'array'],
             'settings.*.service_code_master_id' => ['required', 'exists:service_code_masters,id'],
+            'settings.*.calculation_rule'=>['nullable','array:extension_tier,band'],
+            'settings.*.calculation_rule.extension_tier'=>['nullable','in:short,standard,long'],
+            'settings.*.calculation_rule.band'=>['nullable','in:ordinary,medical'],
             'settings.*.is_enabled'             => ['required', 'boolean'],
         ]);
 
         $facilityId = $this->facilityId();
-        $today = now()->toDateString();
+        $today = $request->input('effective_from') ?: now()->toDateString();
 
+        \Illuminate\Support\Facades\DB::transaction(function()use($request,$facilityId,$today){
+        \App\Models\Facility::whereKey($facilityId)->lockForUpdate()->firstOrFail();
         foreach ($request->settings as $item) {
+            $old=FacilityServiceSetting::where('facility_id',$facilityId)->where('service_code_master_id',$item['service_code_master_id'])->first();
+            if($old&&$old->is_enabled===$item['is_enabled']&&($old->calculation_rule??null)===($item['calculation_rule']??null))continue;
+            if($old&&$old->effective_from->format('Y-m-d')>$today)throw \Illuminate\Validation\ValidationException::withMessages(['effective_from'=>'予約済みの加算設定より後の日付で変更してください。']);
             FacilityServiceSetting::updateOrCreate(
                 [
                     'facility_id'           => $facilityId,
                     'service_code_master_id' => $item['service_code_master_id'],
                 ],
                 [
+                    'calculation_rule'=> $item['calculation_rule'] ?? null,
                     'is_enabled'     => $item['is_enabled'],
                     'effective_from' => $today,
                     'effective_to'   => null,
@@ -75,6 +87,7 @@ class FacilityServiceSettingController extends Controller
             );
         }
 
+        });
         return back()->with(['message' => '加算・減算設定を更新しました。', 'status' => 'success']);
     }
 

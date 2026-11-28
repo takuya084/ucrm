@@ -11,6 +11,7 @@ class DailyServiceRecord extends Model
     use HasFactory;
 
     protected $fillable = [
+        'calculation_snapshot',
         'usage_record_id',
         'billing_detail_id',
         'service_code_master_id',
@@ -25,6 +26,7 @@ class DailyServiceRecord extends Model
     ];
 
     protected $casts = [
+        'calculation_snapshot' => 'array',
         'is_pickup'    => 'boolean',
         'is_dropoff'   => 'boolean',
         'is_extension' => 'boolean',

@@ -23,7 +23,8 @@ class ServiceCodeResolver
         ?string $checkOutTime,
         string $yearMonth,
         ?int $capacityPerDay = null,
-        ?int $plannedMinutes = null
+        ?int $plannedMinutes = null,
+        ?array $rules = null
     ): ServiceCodeMaster {
         if ($plannedMinutes === null || $plannedMinutes <= 0) {
             throw new \App\Exceptions\BaseCodeResolutionException('planned_time_missing', '有効な個別支援計画の支援時間がありません。');
@@ -46,10 +47,12 @@ class ServiceCodeResolver
         }
 
         // R6改定: 個別支援計画に定めた支援時間から時間区分を算出
-        $timeCategory = $this->resolveTimeCategory($plannedMinutes);
+        $rules ??= config('billing_rules.defaults');
+        $plannedMinutes=min($plannedMinutes,$serviceType==='houday'&&$isSchoolDay?$rules['school_max_minutes']:$rules['holiday_max_minutes']);
+        $timeCategory = $this->resolveTimeCategory($plannedMinutes,$rules);
 
         // 条件JSONからマッチするものを探す
-        $matches = $codes->filter(function ($code) use ($dayType, $checkInTime, $checkOutTime, $capacityPerDay, $timeCategory) {
+        $matches = $codes->filter(function ($code) use ($dayType, $checkInTime, $checkOutTime, $capacityPerDay, $timeCategory, $plannedMinutes) {
             $conditions = $code->conditions ?? [];
 
             // day_type条件のチェック
@@ -67,9 +70,6 @@ class ServiceCodeResolver
             if ($capacityPerDay === null && (isset($conditions['max_capacity']) || isset($conditions['min_capacity']))) {
                 return false;
             }
-            if ((isset($conditions['min_hours']) || isset($conditions['max_hours'])) && (!$checkInTime || !$checkOutTime)) {
-                return false;
-            }
 
             // 定員条件のチェック
             if ($capacityPerDay !== null) {
@@ -82,15 +82,15 @@ class ServiceCodeResolver
             }
 
             // 時間帯条件のチェック（設定があれば）
-            if (isset($conditions['min_hours']) && $checkInTime && $checkOutTime) {
-                $duration = $this->calculateDurationHours($checkInTime, $checkOutTime);
+            if (isset($conditions['min_hours'])) {
+                $duration = $plannedMinutes / 60;
                 if ($duration < $conditions['min_hours']) {
                     return false;
                 }
             }
 
-            if (isset($conditions['max_hours']) && $checkInTime && $checkOutTime) {
-                $duration = $this->calculateDurationHours($checkInTime, $checkOutTime);
+            if (isset($conditions['max_hours'])) {
+                $duration = $plannedMinutes / 60;
                 if ($duration > $conditions['max_hours']) {
                     return false;
                 }
@@ -118,18 +118,44 @@ class ServiceCodeResolver
         string $yearMonth
     ): Collection {
         $additions = collect();
+        if(!$record->billing_target)return $additions;
+        $type=\App\Services\ChildServiceType::forDate($facility->id,$record->child_id,$record->date->format('Y-m-d'))['type'];
 
         // 事業所で有効な加算コードを取得
-        $enabledCodes = $this->getActiveCodesForFacility($facility->id, $yearMonth)
-            ->where('category', 'addition');
+        $enabledCodes = $this->getActiveCodesForFacility($facility->id, $record->date->format('Y-m-d'))
+            ->where('category', 'addition')->where('service_type',$type);
 
+        $assessment=null;
         foreach ($enabledCodes as $code) {
+            $mapping=$code->calculation_rule??[];
+            $extension=isset($mapping['extension_tier'])||isset($code->conditions['extension_tier'])||isset($code->conditions['extension_after'])||str_contains($code->service_name,'延長支援');
+            if($extension){
+                if($record->status!=='attended'||!($record->billing_context['extension_requested']??false))continue;
+                $assessment??=app(BillingTimeAssessment::class)->assess($record,$type);
+                $tier=$mapping['extension_tier']??$code->conditions['extension_tier']??null;
+                $band=$mapping['band']??$code->conditions['extension_band']??'ordinary';
+                if($tier===$assessment['extension_tier']&&$band===$assessment['band'])$additions->push($code);
+                continue;
+            }
             if ($this->isAdditionApplicable($code, $record)) {
                 $additions->push($code);
             }
         }
 
+        if($record->status==='attended'&&($record->billing_context['extension_requested']??false)){
+            $assessment??=app(BillingTimeAssessment::class)->assess($record,$type);
+            $matches=$additions->filter(fn($code)=>isset($code->calculation_rule['extension_tier'])||isset($code->conditions['extension_tier']));
+            if($matches->count()!==1)throw new \App\Exceptions\BaseCodeResolutionException('extension_code_unresolved','延長支援の時間区分に一致する有効な加算コードが1件になりません。加算・減算設定で区分を確認してください。');
+        }
         return $additions;
+    }
+
+    public function limitedAdditions(UsageRecord $record,Facility $facility,string $month,array &$counts): Collection {
+        return $this->resolveAdditions($record,$facility,$month)->filter(function($code)use(&$counts){
+            $limit=$code->conditions['monthly_limit']??null;
+            if($limit!==null&&($counts[$code->service_code]??0)>=(int)$limit)return false;
+            $counts[$code->service_code]=($counts[$code->service_code]??0)+1;return true;
+        })->values();
     }
 
     /**
@@ -137,11 +163,10 @@ class ServiceCodeResolver
      */
     public function getActiveCodesForFacility(int $facilityId, string $yearMonth): Collection
     {
+        $settings=FacilityServiceSetting::enabledForDate($facilityId,$yearMonth)->keyBy('service_code_master_id');
         return ServiceCodeMaster::validAt($yearMonth)
-            ->whereHas('facilityServiceSettings', function ($q) use ($facilityId, $yearMonth) {
-                $q->where('facility_id', $facilityId)->activeAt($yearMonth);
-            })
-            ->get();
+            ->whereIn('id',$settings->keys())
+            ->get()->each(fn($code)=>$code->setAttribute('calculation_rule',$settings->get($code->id)?->calculation_rule));
     }
 
     /**
@@ -185,11 +210,6 @@ class ServiceCodeResolver
             return $record->dropoff_done;
         }
 
-        // 延長支援加算: 退所時間が基準時間を超えた場合
-        if (isset($conditions['extension_after'])) {
-            return $record->check_out_time && $record->check_out_time > $conditions['extension_after'];
-        }
-
         // 条件が無い、または一般的な加算はデフォルト適用
         return true;
     }
@@ -202,17 +222,17 @@ class ServiceCodeResolver
      *   区分3: 3時間超5時間以下（休業日・児童発達支援）
      *   30分未満は原則算定不可（市町村が認めた場合を除く）→ null
      */
-    private function resolveTimeCategory(?int $plannedMinutes): ?int
+    private function resolveTimeCategory(?int $plannedMinutes,array $rules): ?int
     {
         if ($plannedMinutes === null) {
             return null;
         }
 
         return match (true) {
-            $plannedMinutes < 30   => null,
-            $plannedMinutes <= 90  => 1,
-            $plannedMinutes <= 180 => 2,
-            $plannedMinutes <= 300 => 3,
+            $plannedMinutes < $rules['minimum_base_minutes']   => null,
+            $plannedMinutes <= $rules['category_one_max']  => 1,
+            $plannedMinutes <= $rules['category_two_max'] => 2,
+            $plannedMinutes <= $rules['holiday_max_minutes'] => 3,
             default                => 3, // 5時間超は区分3＋延長支援加算で対応
         };
     }

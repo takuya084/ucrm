@@ -299,14 +299,6 @@ class NhifCsvExportService
         $typeCode = self::SERVICE_TYPE_CODES[$detail->service_type] ?? '';
         $formType = self::FORM_TYPE_CODES[$detail->service_type] ?? '';
 
-        // R6報酬改定: 算定時間数は個別支援計画に定めた支援時間に基づく
-        $plannedMinutes = $detail->child->supportPlans
-            ->filter(fn ($p) => $p->plan_date?->format('Y-m') <= $yearMonth
-                && (!$p->valid_to || $p->valid_to->format('Y-m') >= $yearMonth))
-            ->sortByDesc('plan_date')
-            ->first()
-            ?->planned_duration_minutes;
-
         // 日単位にまとめる（daily_service_records はサービスコード単位のため usage_record でグループ化）
         $byUsage = $detail->dailyServiceRecords
             ->filter(fn ($r) => $r->usageRecord !== null)
@@ -321,7 +313,8 @@ class NhifCsvExportService
         foreach ($byUsage as $rows) {
             $usage    = $rows->first()->usageRecord;
             $isAbsent = $usage->status === 'absent_notice';
-            $hours    = $isAbsent ? null : $this->calculatedHours($plannedMinutes, $usage);
+            $snapshot=$rows->first(fn($r)=>$r->calculation_snapshot!==null)?->calculation_snapshot;
+            $hours = $isAbsent ? null : round(($snapshot['base_minutes']??app(BillingTimeAssessment::class)->assess($usage,$detail->service_type)['base_minutes'])/60,2);
             $extension = $rows->first(fn ($r) => $r->is_extension);
 
             if (!$isAbsent) {
@@ -472,6 +465,7 @@ class NhifCsvExportService
      */
     private function extensionTier($dailyRecord): string
     {
+        if($dailyRecord->calculation_snapshot){return match($dailyRecord->calculation_snapshot['extension_tier']??null){'long'=>'3','standard'=>'2',default=>'1'};}
         $name = mb_convert_kana($dailyRecord->serviceCodeMaster?->service_name ?? '', 'n');
 
         if (str_contains($name, '2時間以上')) {

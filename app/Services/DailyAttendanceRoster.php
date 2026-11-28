@@ -79,7 +79,12 @@ class DailyAttendanceRoster
             $row['absent_reason']=$notices[$child->id]['payload']['reason'] ?? ''; $row['absence_notice']=$notices[$child->id]; $rows->push($row);
         }
         // 表示順をカナ順で安定させる
-        $rows = $rows->map(fn($row)=>array_replace($row,SchoolDayCalendar::metadata($facilityId,(int)$row['child_id'],$date)))->sortBy('child_name_kana')->values();
+        $rows = $rows->map(function($row)use($facilityId,$date){
+            $model=new UsageRecord(['facility_id'=>$facilityId,'child_id'=>$row['child_id'],'date'=>$date]);
+            $plan=app(\App\Services\Billing\BillingTimeAssessment::class)->plan($model);
+            $row['billing_plan']=$plan?->only(['planned_start_time','planned_end_time','planned_duration_minutes','extension_plan']);
+            return array_replace($row,SchoolDayCalendar::metadata($facilityId,(int)$row['child_id'],$date));
+        })->sortBy('child_name_kana')->values();
 
         return ['rows' => $rows, 'dataSource' => $dataSource, 'hasRecords' => $hasRecords, 'absenceAvailable'=>$absence['available'], 'absenceData'=>$absence];
     }
@@ -94,6 +99,7 @@ class DailyAttendanceRoster
             'school_name'             => $rec->child?->school?->name,
             'allergy_note'            => $rec->child?->allergy_note,
             'pickup_required'         => $rec->child?->pickup_required ?? false,
+            'billing_context'         => $rec->billing_context ?? [],
             'yoyaku_pickup_time'      => null,
             'yoyaku_dropoff_time'     => null,
             'yoyaku_pickup_location'  => null,
@@ -132,11 +138,12 @@ class DailyAttendanceRoster
             'yoyaku_dropoff_time'     => $yoyaku['dropoff_time'] ?? null,
             'yoyaku_pickup_location'  => $yoyaku['pickup_location'] ?? null,
             'yoyaku_dropoff_location' => $yoyaku['dropoff_location'] ?? null,
+            'billing_context'         => [],
             'usage_record_id'         => null, // 未保存
             'status'                  => 'attended',
             'absent_reason'           => '',
-            'pickup_done'             => $child->pickup_required,
-            'dropoff_done'            => $child->pickup_required,
+            'pickup_done'             => false,
+            'dropoff_done'            => false,
             'billing_target'          => true,
             'memo'                    => '',
             'check_in_time'           => '',

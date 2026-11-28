@@ -50,7 +50,7 @@ class ServiceCodeMaster extends Model
      */
     public function scopeValidAt($query, string $yearMonth)
     {
-        $date = $yearMonth . '-01';
+        $date = strlen($yearMonth) === 7 ? $yearMonth . '-01' : $yearMonth;
         return $query->where('valid_from', '<=', $date)
             ->where(function ($q) use ($date) {
                 $q->whereNull('valid_to')->orWhere('valid_to', '>=', $date);

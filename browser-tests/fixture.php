@@ -32,6 +32,10 @@ if ($command === 'reset') {
             }
         }
     }
+ } elseif ($command === 'billing-evidence') {
+    $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
+    $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
+        'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
  } elseif ($command === 'transport-summary') {
     $own=Child::where('name','架空児童a-active')->firstOrFail();
     $staff=Staff::where('facility_id',$own->facility_id)->where('role','staff')->firstOrFail();
@@ -121,7 +125,7 @@ echo json_encode([
     'schools'=>School::orderBy('id')->get(['id','facility_id','name']),
     'children'=>Child::withTrashed()->orderBy('id')->get(['id','facility_id','school_id','name','birthdate','contract_start_date','contract_status','deleted_at']),
     'schedules'=>\App\Models\ChildSchedule::orderBy('id')->get(['child_id','day_of_week']),
-    'usage'=>UsageRecord::withTrashed()->orderBy('id')->get(['id','child_id','facility_id','status','date','deleted_at','check_in_time','check_out_time']),
+    'usage'=>UsageRecord::withTrashed()->orderBy('id')->get(['id','child_id','facility_id','status','date','deleted_at','check_in_time','check_out_time','billing_context','pickup_done','dropoff_done']),
     'support'=>SupportRecord::orderBy('id')->get(['id','child_id','usage_record_id','staff_id','behavior_note']),
     'notes'=>\App\Models\ContactNote::orderBy('id')->get(['id','facility_id','child_id','status','withdrawn_at','published_at','guardian_message','guardian_comment','guardian_checked_at','guardian_checked_revision','guardian_confirmed_at']),
 ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)."\n";

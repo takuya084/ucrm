@@ -1,4 +1,5 @@
 <script setup>
+import BillingUsageConditions from '@/Components/BillingUsageConditions.vue'
 import AttendanceTimeInput from '@/Components/AttendanceTimeInput.vue'
 import {attendanceTimes} from '@/lib/attendanceTimeClipboard.mjs'
 import {useAttendanceTimeClipboard} from '@/lib/useAttendanceTimeClipboard.mjs'
@@ -54,6 +55,7 @@ const availableToAdd = computed(() =>
 )
 
 // ── 自動保存 ─────────────────────────────────────────────
+const saveError = ref('')
 const saveStatus = ref('')   // '' | 'saving' | 'saved' | 'error'
 let saveTimer = null
 let saveInFlight = false
@@ -63,6 +65,7 @@ let saveRequested = false
 // full roster after the preceding write, so an older save cannot finish last.
 const autoSave = async () => {
   saveRequested = true
+  saveError.value = ''
   saveStatus.value = 'saving'
   clearTimeout(saveTimer)
   if (saveInFlight) return
@@ -80,6 +83,7 @@ const autoSave = async () => {
           dropoff_done:   r.dropoff_done,
           billing_target: r.billing_target,
           memo:           r.memo,
+          billing_context: r.billing_context || {},
           check_in_time:  r.check_in_time || null,
           check_out_time: r.check_out_time || null,
         })),
@@ -91,7 +95,8 @@ const autoSave = async () => {
     }
     saveStatus.value = 'saved'
     saveTimer = setTimeout(() => { saveStatus.value = '' }, 1500)
-  } catch {
+  } catch (error) {
+    saveError.value = Object.values(error.response?.data?.errors || {}).flat()[0] || error.response?.data?.error || ''
     // Keep the edited values on screen and require an explicit retry.
     saveRequested = false
     saveStatus.value = 'error'
@@ -144,10 +149,11 @@ const addChild = () => {
     usage_record_id:         null,
     status:                  'attended',
     absent_reason:           '',
-    pickup_done:             child.pickup_required ?? false,
-    dropoff_done:            child.pickup_required ?? false,
+    pickup_done:             false,
+    dropoff_done:            false,
     billing_target:          true,
     memo:                    '',
+    billing_context:         {},
     check_in_time:           '',
     check_out_time:          '',
     service_label:          child.service_label,
@@ -345,13 +351,14 @@ const changeStatus = (row, newStatus) => {
                     </div>
                   </div>
                   <p v-else class="text-sm text-gray-500">送迎対象外</p>
-                  <label class="attendance-check mt-3"><input v-model="row.billing_target" type="checkbox" @change="autoSave" />請求対象</label>
+                  <label class="attendance-check mt-3"><input v-model="row.billing_target" type="checkbox" @change="autoSave" />給付費の請求対象</label>
                 </div>
                 <div class="attendance-field-group">
                   <h4 class="attendance-field-title">メモ</h4>
                   <input v-model="row.memo" type="text" :aria-label="row.child_name + 'のメモ'" placeholder="メモ" class="w-full rounded-md border-gray-300 px-3 py-2 text-sm" @change="autoSave" />
                 </div>
               </div>
+              <BillingUsageConditions v-if="row.status === 'attended'" v-model="row.billing_context" :plan="row.billing_plan" @change="autoSave" />
               <footer class="attendance-record-state">
                 <div class="flex flex-wrap items-center gap-2 text-xs text-gray-600">
                   <span class="font-semibold">記録・連絡帳</span><ContactNoteStatus :state="row.contact_note_state" />
@@ -372,7 +379,7 @@ const changeStatus = (row, newStatus) => {
             <p v-if="saveStatus === 'saving'" class="mb-2 text-xs text-gray-600">保存中...</p>
             <p v-else-if="saveStatus === 'saved'" class="mb-2 text-xs text-green-700">✓ 保存完了</p>
             <div v-else-if="saveStatus === 'error'" role="alert" class="mb-2 flex items-center gap-3 text-sm text-red-700">
-              保存できませんでした。入力内容は画面に残っています。
+              保存できませんでした。入力内容は画面に残っています。{{ saveError }}
               <button type="button" class="rounded-md border border-red-300 px-3 py-2 font-semibold" @click="autoSave">再保存</button>
             </div>
             <DisclosurePanel id="attendance-add-child" v-model="showAddPanel" title="児童を追加">

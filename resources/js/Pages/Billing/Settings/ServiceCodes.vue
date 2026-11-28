@@ -7,6 +7,7 @@ import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
 import { ref, computed } from 'vue'
 import { router } from '@inertiajs/vue3'
 
+const effectiveFrom = ref(new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}))
 const props = defineProps({
   items: Array,
 })
@@ -19,6 +20,7 @@ const UNIT_TYPE_LABELS = { per_day: '/日', per_time: '/回', per_month: '/月' 
 const settings = ref(props.items.map(item => ({
   ...item,
   is_enabled: item.is_enabled,
+  calculation_rule: {...(item.calculation_rule||{})},
 })))
 
 // サービス種別でグループ化
@@ -33,14 +35,16 @@ const grouped = computed(() => {
 })
 
 const hasChanges = computed(() =>
-  settings.value.some((s, i) => s.is_enabled !== props.items[i].is_enabled)
+  settings.value.some((s, i) => s.is_enabled !== props.items[i].is_enabled || JSON.stringify(s.calculation_rule)!==JSON.stringify(props.items[i].calculation_rule||{}))
 )
 
 const save = () => {
   router.post(route('billing.settings.service-codes.update'), {
+    effective_from: effectiveFrom.value,
     settings: settings.value.map(s => ({
       service_code_master_id: s.id,
       is_enabled: s.is_enabled,
+      calculation_rule: s.calculation_rule?.extension_tier ? s.calculation_rule : null,
     })),
   })
 }
@@ -79,12 +83,14 @@ const submitImport = () => {
           ← 請求管理
         </Link>
         <h2 class="font-semibold text-xl text-gray-800">加算・減算設定</h2>
+        <Link :href="route('billing.settings.rules')" class="text-sm text-primary-600">算定ルール</Link>
       </div>
     </template>
 
     <div class="py-8">
       <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
+        <label class="block text-sm">加算設定の適用開始日<input type="date" v-model="effectiveFrom" class="mt-1 block rounded border-gray-300" /></label>
         <BreezeValidationErrors />
 
         <div class="bg-blue-50 border border-blue-200 rounded-md p-3 text-sm text-blue-700 flex items-center justify-between">
@@ -128,24 +134,29 @@ const submitImport = () => {
           <div v-if="categories.addition.length > 0">
             <div class="px-4 py-2 bg-green-50 border-b text-xs font-medium text-green-700">加算</div>
             <div class="divide-y">
-              <label
+              <div
                 v-for="item in categories.addition"
                 :key="item.id"
                 class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer"
               >
                 <input
                   v-model="item.is_enabled"
+                  :aria-label="item.service_name"
                   type="checkbox"
                   class="rounded-md border-gray-300 text-primary-500 focus:ring-primary-300"
                 />
                 <div class="flex-1 min-w-0">
                   <div class="text-sm text-gray-800">{{ item.service_name }}</div>
                   <div class="text-xs text-gray-400">{{ item.service_code }}</div>
+                  <div v-if="item.is_extension" class="mt-2 flex flex-wrap gap-2">
+                    <select v-model="item.calculation_rule.extension_tier" :aria-label="item.service_name+'の延長区分'" class="rounded border-gray-300 text-sm"><option :value="undefined">延長区分を選択</option><option value="short">短縮時の短時間区分</option><option value="standard">標準の延長区分</option><option value="long">長時間の延長区分</option></select>
+                    <select v-model="item.calculation_rule.band" :aria-label="item.service_name+'の障害区分'" class="rounded border-gray-300 text-sm"><option :value="undefined">通常</option><option value="ordinary">通常</option><option value="medical">重症心身障害児・医療的ケア児</option></select>
+                  </div>
                 </div>
                 <div class="text-sm font-medium text-gray-600 whitespace-nowrap">
                   {{ item.unit_count }} 単位{{ UNIT_TYPE_LABELS[item.unit_type] ?? '' }}
                 </div>
-              </label>
+              </div>
             </div>
           </div>
 

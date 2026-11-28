@@ -281,6 +281,9 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::patch('/returns/{claimReturn}',         [ClaimReturnController::class, 'update'])    ->name('billing.returns.update');
     Route::post('/returns/{claimReturn}/transition', [ClaimReturnController::class, 'transition'])->name('billing.returns.transition');
 
+    Route::get('/settings/rules', [\App\Http\Controllers\Billing\BillingRuleController::class,'index'])->name('billing.settings.rules');
+    Route::post('/settings/rules', [\App\Http\Controllers\Billing\BillingRuleController::class,'store'])->name('billing.settings.rules.store');
+
     // 加算・減算設定
     Route::get('/expenses',                   [MonthlyExpenseController::class, 'index'])  ->name('billing.expenses.index');
     Route::post('/expenses',                  [MonthlyExpenseController::class, 'upsert']) ->name('billing.expenses.upsert');
