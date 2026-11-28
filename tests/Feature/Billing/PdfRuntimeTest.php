@@ -87,6 +87,8 @@ class PdfRuntimeTest extends TestCase
         $process=new \Symfony\Component\Process\Process(['python3',base_path('tests/Fixtures/build-review-data.py'),'2026-11-28']);
         $process->mustRun();$spec=json_decode($process->getOutput(),true,512,JSON_THROW_ON_ERROR);
         reviewSamplesPopulate('u',$spec);
+        // Keep the ongoing visit unmodified and outside the completed-invoice fixture.
+        DB::table('usage_records')->where('status','attended')->whereNull('check_out_time')->update(['billing_target'=>false]);
         $period=BillingPeriod::where('year_month','2026-11')->sole();
         try{app(GuardianInvoicePdfService::class)->createInvoicesFromBillingPeriod($period);$this->fail('Incomplete sample data was accepted');}
         catch(ValidationException $error){$this->assertStringContainsString('billing_detail_missing',$error->getMessage());}

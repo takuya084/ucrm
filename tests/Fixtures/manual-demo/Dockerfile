@@ -1,4 +1,4 @@
-FROM php:8.3-cli
+FROM php:8.3.37-cli
 RUN apt-get update && apt-get install -y --no-install-recommends libpng-dev libzip-dev libonig-dev libcurl4-openssl-dev libsqlite3-dev poppler-utils && \
     for ext in gd zip mbstring curl bcmath pdo_sqlite; do \
       if ! php -r "exit(extension_loaded('$ext') ? 0 : 1);"; then docker-php-ext-install -j2 "$ext" || exit 1; fi; \

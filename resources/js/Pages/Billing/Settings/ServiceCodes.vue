@@ -16,11 +16,13 @@ const SERVICE_TYPE_LABELS = { houday: '放デイ', jidou: '児発' }
 const CATEGORY_LABELS = { addition: '加算', subtraction: '減算' }
 const UNIT_TYPE_LABELS = { per_day: '/日', per_time: '/回', per_month: '/月' }
 
+const calculationRule = item => item.is_extension ? {band:'ordinary',...(item.calculation_rule||{})} : {...(item.calculation_rule||{})}
+
 // ローカルで enabled 状態を管理
 const settings = ref(props.items.map(item => ({
   ...item,
   is_enabled: item.is_enabled,
-  calculation_rule: {...(item.calculation_rule||{})},
+  calculation_rule: calculationRule(item),
 })))
 
 // サービス種別でグループ化
@@ -35,7 +37,7 @@ const grouped = computed(() => {
 })
 
 const hasChanges = computed(() =>
-  settings.value.some((s, i) => s.is_enabled !== props.items[i].is_enabled || JSON.stringify(s.calculation_rule)!==JSON.stringify(props.items[i].calculation_rule||{}))
+  settings.value.some((s, i) => s.is_enabled !== props.items[i].is_enabled || JSON.stringify(s.calculation_rule)!==JSON.stringify(calculationRule(props.items[i])))
 )
 
 const save = () => {
@@ -150,7 +152,7 @@ const submitImport = () => {
                   <div class="text-xs text-gray-400">{{ item.service_code }}</div>
                   <div v-if="item.is_extension" class="mt-2 flex flex-wrap gap-2">
                     <select v-model="item.calculation_rule.extension_tier" :aria-label="item.service_name+'の延長区分'" class="rounded border-gray-300 text-sm"><option :value="undefined">延長区分を選択</option><option value="short">短縮時の短時間区分</option><option value="standard">標準の延長区分</option><option value="long">長時間の延長区分</option></select>
-                    <select v-model="item.calculation_rule.band" :aria-label="item.service_name+'の障害区分'" class="rounded border-gray-300 text-sm"><option :value="undefined">通常</option><option value="ordinary">通常</option><option value="medical">重症心身障害児・医療的ケア児</option></select>
+                    <select v-model="item.calculation_rule.band" :aria-label="item.service_name+'の障害区分'" class="rounded border-gray-300 text-sm"><option value="ordinary">通常</option><option value="medical">重症心身障害児・医療的ケア児</option></select>
                   </div>
                 </div>
                 <div class="text-sm font-medium text-gray-600 whitespace-nowrap">

@@ -7,3 +7,10 @@ pdftotext /app/storage/app/cap-management/beneficiary_payment_list_1_202611.pdf 
 php -d memory_limit=128M /demo/check-fixture.php
 php -d memory_limit=128M /demo/print-pdf-maintenance.php undo
 php -d memory_limit=128M /demo/check-fixture.php restored
+
+php -d memory_limit=128M /demo/check-fixture.php billing-legacy
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php prepare
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php commit
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php check
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php undo
+php -d memory_limit=128M /demo/check-fixture.php billing-restored

@@ -2,6 +2,17 @@
 use Illuminate\Support\Facades\{Artisan, DB, Storage};
 
 $app=require '/demo/bootstrap.php';
+if(($argv[1]??'')==='billing-legacy'){
+    $migration=require '/app/database/migrations/2026_11_29_000001_add_billing_time_evidence.php';
+    $migration->down();DB::table('migrations')->where('migration','2026_11_29_000001_add_billing_time_evidence')->delete();
+    echo "LEGACY_BILLING_SCHEMA_READY\n";exit(0);
+}
+if(($argv[1]??'')==='billing-restored'){
+    DB::purge();$saved=json_decode(file_get_contents('/data/billing-time-rules-v1.json'),true,512,JSON_THROW_ON_ERROR);
+    if(hash_file('sha256','/data/database.sqlite')!==$saved['before_sha256'])throw new RuntimeException('Billing upgrade did not restore original bytes.');
+    echo "BILLING_SCHEMA_DATABASE_RESTORED\n";exit(0);
+}
+
 $record=json_decode(file_get_contents('/data/print-pdf-fix-v4.json'),true,512,JSON_THROW_ON_ERROR);
 if(($argv[1]??'')==='restored'){
     DB::disconnect();
