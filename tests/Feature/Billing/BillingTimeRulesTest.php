@@ -139,4 +139,12 @@ class BillingTimeRulesTest extends TestCase {
   $this->assertSame(180,$this->assess($school)['base_minutes']);$this->assertSame(300,$this->assess($holiday)['base_minutes']);$this->assertSame('standard',$this->assess($holiday)['extension_tier']);
  }
 
+ public function test_day_schedules_and_extension_reason_are_in_the_plan_document():void {
+  $ep=$this->plan->extension_plan;$ep['holiday']=['enabled'=>true,'start_time'=>'10:00','end_time'=>'15:00','minutes'=>300,'before_minutes'=>0,'after_minutes'=>60];$this->plan->update(['extension_plan'=>$ep]);
+  $html=view('support-plans.pdf',['plan'=>$this->plan->fresh(),'child'=>$this->child,'facility'=>$this->facility])->render();
+  foreach(['学校休業日・児童発達支援','10:00','15:00','300','保護者の勤務'] as $text)$this->assertStringContainsString($text,$html);
+  \Illuminate\Support\Facades\Storage::fake('local');$path=app(\App\Services\SupportPlanPdfService::class)->generate($this->plan->fresh());
+  $this->assertStringStartsWith('%PDF',\Illuminate\Support\Facades\Storage::disk('local')->get($path));
+ }
+
 }

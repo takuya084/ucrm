@@ -59,6 +59,20 @@
         </tr>
     </table>
 
+    @php($extension = $plan->extension_plan ?? [])
+    <table class="meta">
+        <tr><td class="lbl">標準の基本支援</td><td>{{ substr($plan->planned_start_time ?? '',0,5) }}〜{{ substr($plan->planned_end_time ?? '',0,5) }} ／ {{ $plan->planned_duration_minutes ?? '未設定' }}分</td></tr>
+        @foreach(['school_day'=>'学校日','holiday'=>'学校休業日・児童発達支援'] as $day=>$label)
+            @if($extension[$day]['enabled'] ?? false)
+            <tr><td class="lbl">{{ $label }}</td><td>{{ $extension[$day]['start_time'] ?? '' }}〜{{ $extension[$day]['end_time'] ?? '' }} ／ {{ $extension[$day]['minutes'] ?? '' }}分<br>延長計画：前 {{ $extension[$day]['before_minutes'] ?? 0 }}分・後 {{ $extension[$day]['after_minutes'] ?? 0 }}分</td></tr>
+            @endif
+        @endforeach
+        @if($extension['enabled'] ?? false)
+        <tr><td class="lbl">延長支援</td><td>標準計画：前 {{ $extension['before_minutes'] ?? 0 }}分・後 {{ $extension['after_minutes'] ?? 0 }}分（日区分別設定がある場合は各欄を適用）</td></tr>
+        <tr><td class="lbl">延長が必要な理由</td><td style="white-space:pre-wrap;">{{ $extension['reason'] ?? '' }}</td></tr>
+        @endif
+    </table>
+
     <div class="section">
         <div class="hd">長期目標</div>
         <div class="bd">{{ $plan->long_term_goal }}</div>
