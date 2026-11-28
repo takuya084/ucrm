@@ -12,6 +12,9 @@ $user=\App\Models\User::forceCreate(['name'=>'【テスト】管理者','email'=
 require '/app/tests/Fixtures/review-data-engine.php';
 $spec=json_decode(file_get_contents('/demo/dataset.json'),true,512,JSON_THROW_ON_ERROR);
 reviewSamplesPopulate('u',$spec);
+// The PDF fixture covers completed billable visits. Keep the in-progress
+// walkthrough row as non-billable; never fabricate its missing checkout.
+DB::table('usage_records')->where('status','attended')->whereNull('check_out_time')->update(['billing_target'=>false]);
 file_put_contents('/data/review-samples.json',json_encode(['version'=>$spec['version'],'anchor'=>$spec['anchor']],JSON_THROW_ON_ERROR));
 file_put_contents('/data/ready','manual-demo-v1');
 echo "NATIVE_FIXTURE_READY\n";

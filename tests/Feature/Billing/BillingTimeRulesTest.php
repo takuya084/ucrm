@@ -119,4 +119,17 @@ class BillingTimeRulesTest extends TestCase {
   $this->assertCount(0,$resolver->getActiveCodesForFacility($this->facility->id,'2027-04-01'));
  }
 
+ public function test_migration_adds_evidence_without_rewriting_existing_encrypted_values():void {
+  $r=$this->record();$this->code('迎え',54,['requires_pickup'=>true]);
+  $migration=require database_path('migrations/2026_11_29_000001_add_billing_time_evidence.php');$migration->down();
+  $pdo=DB::connection()->getPdo();$columns=array_column($pdo->query('PRAGMA table_info(usage_records)')->fetchAll(\PDO::FETCH_ASSOC),'name');
+  $sql='SELECT '.implode(',',array_map(fn($c)=>'"'.$c.'"',$columns)).' FROM usage_records ORDER BY id';$before=$pdo->query($sql)->fetchAll(\PDO::FETCH_NUM);
+  $migration->up();$this->assertSame($before,$pdo->query($sql)->fetchAll(\PDO::FETCH_NUM));
+  $this->assertSame(1,DB::table('billing_rule_versions')->count());$this->assertSame(1,DB::table('facility_service_setting_versions')->count());
+  $this->artisan('privacy:verify')->assertSuccessful();
+ }
+ public function test_in_progress_attendance_cannot_be_billed_as_a_completed_service():void {
+  $r=$this->record(['check_out_time'=>null]);$this->expectException(BaseCodeResolutionException::class);$this->assess($r);
+ }
+
 }
