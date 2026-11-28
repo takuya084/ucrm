@@ -81,9 +81,11 @@ class DailyAttendanceRoster
         // 表示順をカナ順で安定させる
         $rows = $rows->map(function($row)use($facilityId,$date){
             $model=new UsageRecord(['facility_id'=>$facilityId,'child_id'=>$row['child_id'],'date'=>$date]);
-            $plan=app(\App\Services\Billing\BillingTimeAssessment::class)->plan($model);
-            $row['billing_plan']=$plan?->only(['planned_start_time','planned_end_time','planned_duration_minutes','extension_plan']);
-            return array_replace($row,SchoolDayCalendar::metadata($facilityId,(int)$row['child_id'],$date));
+            $time=app(\App\Services\Billing\BillingTimeAssessment::class);$plan=$time->plan($model);
+            $meta=SchoolDayCalendar::metadata($facilityId,(int)$row['child_id'],$date);
+            $school=$meta['service_type']==='houday'&&SchoolDayCalendar::value($facilityId,(int)$row['child_id'],$date)===true;
+            $row['billing_plan']=$time->schedule($plan,$school);
+            return array_replace($row,$meta);
         })->sortBy('child_name_kana')->values();
 
         return ['rows' => $rows, 'dataSource' => $dataSource, 'hasRecords' => $hasRecords, 'absenceAvailable'=>$absence['available'], 'absenceData'=>$absence];

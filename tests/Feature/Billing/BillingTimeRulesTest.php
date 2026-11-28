@@ -132,4 +132,11 @@ class BillingTimeRulesTest extends TestCase {
   $r=$this->record(['check_out_time'=>null]);$this->expectException(BaseCodeResolutionException::class);$this->assess($r);
  }
 
+ public function test_one_plan_can_provide_different_school_and_holiday_times():void {
+  $ep=$this->plan->extension_plan;$ep['school_day']=['enabled'=>true,'start_time'=>'14:00','end_time'=>'17:00','minutes'=>180,'before_minutes'=>0,'after_minutes'=>60];
+  $ep['holiday']=['enabled'=>true,'start_time'=>'10:00','end_time'=>'15:00','minutes'=>300,'before_minutes'=>0,'after_minutes'=>60];$this->plan->update(['extension_plan'=>$ep]);
+  $school=$this->record(['billing_context'=>$this->evidence()]);$holiday=$this->record(['date'=>'2026-11-03','check_in_time'=>'10:00','check_out_time'=>'16:00','billing_context'=>$this->evidence()],false);
+  $this->assertSame(180,$this->assess($school)['base_minutes']);$this->assertSame(300,$this->assess($holiday)['base_minutes']);$this->assertSame('standard',$this->assess($holiday)['extension_tier']);
+ }
+
 }

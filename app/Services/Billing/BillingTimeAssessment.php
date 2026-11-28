@@ -24,19 +24,29 @@ class BillingTimeAssessment {
   if(!$time||!preg_match('/^([01]\d|2[0-3]):([0-5]\d)(?::00)?$/D',$time,$m))return null;
   return (int)$m[1]*60+(int)$m[2];
  }
+ public function schedule(?SupportPlan $plan,bool $school): ?array {
+  if(!$plan)return null;
+  $ep=$plan->extension_plan??[];$day=$ep[$school?'school_day':'holiday']??[];
+  $specific=$day['enabled']??false;
+  return ['planned_start_time'=>$specific?($day['start_time']??null):$plan->planned_start_time,
+   'planned_end_time'=>$specific?($day['end_time']??null):$plan->planned_end_time,
+   'planned_duration_minutes'=>$specific?($day['minutes']??null):$plan->planned_duration_minutes,
+   'extension_plan'=>$specific?array_replace($ep,['before_minutes'=>$day['before_minutes']??0,'after_minutes'=>$day['after_minutes']??0]):$ep];
+ }
  public function assess(UsageRecord $record,string $serviceType): array {
   $date=$record->date->format('Y-m-d');$version=app(BillingRules::class)->forDate($record->facility_id,$date);$rules=$version->rules;
-  $plan=$this->plan($record);$planned=(int)($plan?->planned_duration_minutes??0);
-  if($planned<=0)$this->fail($record,'有効な個別支援計画の支援時間がありません。');
+  $plan=$this->plan($record);
   $school=$serviceType==='houday'?SchoolDayCalendar::value($record->facility_id,$record->child_id,$date):false;
   if($serviceType==='houday'&&$school===null)$this->fail($record,'学校日・休業日を確認してください。');
+  $schedule=$this->schedule($plan,(bool)$school);$planned=(int)($schedule['planned_duration_minutes']??0);
+  if($planned<=0)$this->fail($record,'有効な個別支援計画の支援時間がありません。');
   $maximum=$school?$rules['school_max_minutes']:$rules['holiday_max_minutes'];$base=min($planned,$maximum);
   $context=$record->billing_context??[];$in=self::minute($record->check_in_time);$out=self::minute($record->check_out_time);
   if(($in===null)!==($out===null)||($in!==null&&$out<=$in))$this->fail($record,'来所・退所は両方を入力し、退所を来所より後にしてください。');
   $reason=$context['shortening_reason']??'none';
   if(!in_array($reason,['none','user','school','traffic','facility'],true))$this->fail($record,'支援時間の短縮理由が不正です。');
   $actual=$in!==null?$out-$in:null;
-  $planIn=self::minute($plan?->planned_start_time);$planOut=self::minute($plan?->planned_end_time);
+  $planIn=self::minute($schedule['planned_start_time']??null);$planOut=self::minute($schedule['planned_end_time']??null);
   if(($context['extension_requested']??false)&&$in!==null&&$planIn!==null&&$planOut!==null)$actual=max(0,min($out,$planOut)-max($in,$planIn));
   if($actual!==null&&$actual<$base&&$reason==='none')$this->fail($record,'計画より利用時間が短いため、短縮理由を確認してください。');
   if(isset($context['actual_support_minutes'])){
@@ -51,7 +61,7 @@ class BillingTimeAssessment {
   if($base<$rules['minimum_base_minutes']&&!($actual!==null&&$planned>=$rules['minimum_base_minutes']&&in_array($reason,['user','school','traffic'],true)))$this->fail($record,'基本報酬の最低支援時間を満たしません。');
   $result=['version_id'=>$version->id,'evidence_hash'=>hash('sha256',json_encode($this->canonical([$record->date->format('Y-m-d'),$record->status,$record->check_in_time,$record->check_out_time,$record->pickup_done,$record->dropoff_done,$record->billing_target,$context,$plan?->getAttributes(),$version->rules]),JSON_THROW_ON_ERROR)),'base_minutes'=>$base,'extension_minutes'=>0,'extension_tier'=>null,'band'=>null];
   if(!($context['extension_requested']??false))return $result;
-  $ep=$plan?->extension_plan??[];
+  $ep=$schedule['extension_plan']??[];
   if(!($ep['enabled']??false)||trim($ep['reason']??'')===''||!$plan->guardian_agreement||!$plan->guardian_agreement_date||$plan->guardian_agreement_date->format('Y-m-d')>$date)$this->fail($record,'延長支援の計画・必要理由・保護者同意日を確認してください。');
   if(($ep['model']??'standard')!=='standard')$this->fail($record,'この事業所種別の延長は個別確認が必要です。自動算定しません。');
   if($planned!==$maximum||$planIn===null||$planOut===null||$planOut-$planIn!==$planned)$this->fail($record,'延長には学校日・休業日の基準時間に一致する基本支援の計画が必要です。');
