@@ -1,4 +1,7 @@
 <script setup>
+import AttendanceTimeInput from '@/Components/AttendanceTimeInput.vue'
+import {attendanceTimes} from '@/lib/attendanceTimeClipboard.mjs'
+import {useAttendanceTimeClipboard} from '@/lib/useAttendanceTimeClipboard.mjs'
 import MenuDestination from '@/Components/MenuDestination.vue'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
@@ -22,11 +25,6 @@ const props = defineProps({
 const LOCATION_LABELS = { school: '学校', home: '自宅', parents: '親送迎', others: 'その他' }
 const locationLabel = (loc) => LOCATION_LABELS[loc] ?? loc
 
-// Use explicit options: native time pickers do not consistently show step=300.
-const timeSlots = Array.from({ length: 24 * 12 }, (_, index) =>
-  `${String(Math.floor(index / 12)).padStart(2, '0')}:${String((index % 12) * 5).padStart(2, '0')}`
-)
-
 // 日付ナビゲーション
 const selectedDate = ref(props.date)
 const goToDate = () => {
@@ -40,6 +38,7 @@ const records = ref(props.rows.map(r => ({ ...r })))
 watch(() => props.serverTs, () => {
   records.value = props.rows.map(r => ({ ...r }))
   selectedDate.value = props.date
+  timeClipboard.reset()
 })
 
 // 追加パネルの表示制御
@@ -100,6 +99,16 @@ const autoSave = async () => {
     saveInFlight = false
   }
 }
+
+// Clipboard row order follows only the visible attendance time inputs.
+const timeRows = computed(() => records.value.filter(row => row.status === 'attended'))
+const timeClipboard = useAttendanceTimeClipboard({
+  rows: () => timeRows.value.length,
+  read: (row, col) => timeRows.value[row][col ? 'check_out_time' : 'check_in_time'],
+  write: (row, col, value) => { timeRows.value[row][col ? 'check_out_time' : 'check_in_time'] = value },
+  save: autoSave,
+})
+watch(() => timeRows.value.map(row => row.child_id).join(','), () => timeClipboard.reset(), {flush: 'sync'})
 
 // 行を削除
 const removeRow = (row) => {
@@ -277,7 +286,8 @@ const changeStatus = (row, newStatus) => {
             <p class="text-xs mt-1">「＋ 児童を追加」から手動で追加できます</p>
           </div>
 
-          <div v-else class="attendance-entries">
+          <div v-else class="attendance-entries" @focusin="timeClipboard.focus" @pointerdown="timeClipboard.pointer"
+            @copy="timeClipboard.copy" @paste="timeClipboard.paste" @keydown="timeClipboard.keydown">
             <article v-for="row in records" :key="row.child_id" class="attendance-entry" :data-attendance-status="row.status" :aria-label="row.child_name + 'の出席記録'">
               <header class="attendance-entry-header">
                 <div class="attendance-person">
@@ -302,21 +312,19 @@ const changeStatus = (row, newStatus) => {
               </div>
               <div v-else class="attendance-entry-fields">
                 <div class="attendance-field-group" role="group" :aria-label="row.child_name + 'の利用時間'">
-                  <h4 class="attendance-field-title">利用時間</h4>
+                  <h4 class="attendance-field-title">利用時間（実績）</h4>
                   <div class="grid grid-cols-2 gap-3">
                     <label class="text-sm text-gray-600">来所
-                      <select v-model="row.check_in_time" :aria-label="`${row.child_name}の来所時刻`" class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave">
-                        <option value="">未設定</option>
-                        <option v-if="row.check_in_time && !timeSlots.includes(row.check_in_time)" :value="row.check_in_time">{{ row.check_in_time }}（既存値）</option>
-                        <option v-for="time in timeSlots" :key="time" :value="time">{{ time }}</option>
-                      </select>
+                      <AttendanceTimeInput v-model="row.check_in_time" list-id="attendance-time-options" :aria-label="`${row.child_name}の来所時刻`"
+                        data-attendance-time :data-clip-row="timeRows.indexOf(row)" :data-clip-col="0"
+                        :class="{'shift-clipboard-selected': timeClipboard.selected(timeRows.indexOf(row), 0)}"
+                        class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave" />
                     </label>
                     <label class="text-sm text-gray-600">退所
-                      <select v-model="row.check_out_time" :aria-label="`${row.child_name}の退所時刻`" class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave">
-                        <option value="">未設定</option>
-                        <option v-if="row.check_out_time && !timeSlots.includes(row.check_out_time)" :value="row.check_out_time">{{ row.check_out_time }}（既存値）</option>
-                        <option v-for="time in timeSlots" :key="time" :value="time">{{ time }}</option>
-                      </select>
+                      <AttendanceTimeInput v-model="row.check_out_time" list-id="attendance-time-options" :aria-label="`${row.child_name}の退所時刻`"
+                        data-attendance-time :data-clip-row="timeRows.indexOf(row)" :data-clip-col="1"
+                        :class="{'shift-clipboard-selected': timeClipboard.selected(timeRows.indexOf(row), 1)}"
+                        class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave" />
                     </label>
                   </div>
                   <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
@@ -328,8 +336,8 @@ const changeStatus = (row, newStatus) => {
                   <h4 class="attendance-field-title">送迎・請求</h4>
                   <div v-if="row.pickup_required" class="space-y-3">
                     <p v-if="row.yoyaku_pickup_time || row.yoyaku_dropoff_time" class="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">
-                      <span v-if="row.yoyaku_pickup_time" class="mr-3">迎え {{ row.yoyaku_pickup_time }} {{ locationLabel(row.yoyaku_pickup_location) }}</span>
-                      <span v-if="row.yoyaku_dropoff_time">送り {{ row.yoyaku_dropoff_time }} {{ locationLabel(row.yoyaku_dropoff_location) }}</span>
+                      <span v-if="row.yoyaku_pickup_time" class="mr-3">迎え予定 {{ row.yoyaku_pickup_time }} {{ locationLabel(row.yoyaku_pickup_location) }}</span>
+                      <span v-if="row.yoyaku_dropoff_time">送り予定 {{ row.yoyaku_dropoff_time }} {{ locationLabel(row.yoyaku_dropoff_location) }}</span>
                     </p>
                     <div class="flex flex-wrap gap-3">
                       <label class="attendance-check"><input v-model="row.pickup_done" type="checkbox" @change="autoSave" />迎え完了</label>
@@ -355,7 +363,12 @@ const changeStatus = (row, newStatus) => {
             </article>
           </div>
 
+          <datalist id="attendance-time-options"><option v-for="time in attendanceTimes" :key="time" :value="time" /></datalist>
+          <p v-if="timeClipboard.status.value" role="status" aria-live="polite" class="px-4 py-2 text-sm text-gray-600">{{ timeClipboard.status.value }}</p>
           <div class="p-4 border-t bg-gray-50">
+            <DisclosurePanel id="attendance-time-copy-help" title="利用時間のコピー・貼り付け" class="mb-3">
+              <p class="p-3 text-sm">⌘／Ctrl＋C・Vで操作できます。来所・退所の2列と、出席児童の表示順で複数行を貼り付けられます。Shift＋クリック・矢印キーで範囲選択。時刻は5分刻みで、不正な値がある場合は全体を変更しません。</p>
+            </DisclosurePanel>
             <p v-if="saveStatus === 'saving'" class="mb-2 text-xs text-gray-600">保存中...</p>
             <p v-else-if="saveStatus === 'saved'" class="mb-2 text-xs text-green-700">✓ 保存完了</p>
             <div v-else-if="saveStatus === 'error'" role="alert" class="mb-2 flex items-center gap-3 text-sm text-red-700">

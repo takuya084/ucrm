@@ -281,14 +281,12 @@ test('attendance time options use five minutes and save, reload and clear', asyn
   await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   const departure=page.getByRole('combobox',{name:ownChild().name+'の退所時刻',exact:true});
-  const expected=['',...Array.from({length:288},(_,i)=>`${String(Math.floor(i/12)).padStart(2,'0')}:${String(i%12*5).padStart(2,'0')}`)];
-  for(const control of [arrival,departure]) {
-    expect(await control.locator('option').evaluateAll(options=>options.map(o=>o.value))).toEqual(expected);
-    await expect(control.locator('option[value="15:01"]')).toHaveCount(0);
-  }
+  const expected=Array.from({length:288},(_,i)=>`${String(Math.floor(i/12)).padStart(2,'0')}:${String(i%12*5).padStart(2,'0')}`);
+  expect(await page.locator('#attendance-time-options option').evaluateAll(options=>options.map(o=>o.value))).toEqual(expected);
+  await expect(page.locator('#attendance-time-options option[value="15:01"]')).toHaveCount(0);
   async function choose(control,value) {
     const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
-    await control.selectOption(value); expect((await saved).status()).toBe(200);
+    await control.fill(value); await control.press('Tab'); expect((await saved).status()).toBe(200);
   }
   await choose(arrival,'15:05'); await choose(departure,'17:35');
   await page.reload();
@@ -306,7 +304,7 @@ test('existing minute-precision attendance is displayed and preserved until expl
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   const departure=page.getByRole('combobox',{name:ownChild().name+'の退所時刻',exact:true});
   await expect(arrival).toHaveValue('14:31'); await expect(departure).toHaveValue('17:33');
-  await expect(arrival.locator('option:checked')).toHaveText('14:31（既存値）');
+  await expect(arrival).toHaveValue('14:31');
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
   await page.getByPlaceholder('メモ',{exact:true}).fill('既存時刻の保持確認');
   await page.getByPlaceholder('メモ',{exact:true}).press('Tab');
@@ -314,8 +312,8 @@ test('existing minute-precision attendance is displayed and preserved until expl
   await page.reload();
   expect(snapshot().usage[0]).toMatchObject({check_in_time:'14:31',check_out_time:'17:33'});
   const changed=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
-  await arrival.selectOption('14:35'); expect((await changed).status()).toBe(200); await page.reload();
-  await expect(arrival).toHaveValue('14:35'); await expect(arrival.locator('option[value="14:31"]')).toHaveCount(0);
+  await arrival.fill('14:35'); await arrival.press('Tab'); expect((await changed).status()).toBe(200); await page.reload();
+  await expect(arrival).toHaveValue('14:35'); await expect(page.locator('#attendance-time-options option[value="14:31"]')).toHaveCount(0);
   await expect(departure).toHaveValue('17:33');
 });
 
@@ -1007,3 +1005,42 @@ test('shift print excludes operation help and wraps names inside all ten staff c
   const pdf=await page.pdf({format:'A4',landscape:true,preferCSSPageSize:true})
   expect(pdf.subarray(0,4).toString()).toBe('%PDF')
 })
+
+
+test('attendance time clipboard saves a rectangular paste once and rejects invalid ranges atomically', async ({page, context}) => {
+  fixture('attendance-roster'); await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await login(page,'staff'); await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  const inputs=page.locator('[data-attendance-time]');
+  let saves=0; page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store' && r.method()==='POST') saves++});
+  const paste=async text=>{
+    await page.evaluate(value=>navigator.clipboard.writeText(value),text);
+    await inputs.first().focus();await inputs.first().press('Escape');await inputs.first().press('Control+V');
+  };
+  const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
+  await paste('9:05\t17:35\r\n１０：１０\t18:00:00\r\n'); expect((await saved).status()).toBe(200);
+  expect(saves).toBe(1);
+  await expect(inputs.nth(0)).toHaveValue('09:05');await expect(inputs.nth(1)).toHaveValue('17:35');
+  await expect(inputs.nth(2)).toHaveValue('10:10');await expect(inputs.nth(3)).toHaveValue('18:00');
+  const retained=snapshot().usage;
+  for(const invalid of ['09:05\t17:35\n10:03\t18:00','24:00','09:00\t10:00\t11:00','09:00\n10:00\n11:00\n12:00']) {
+    const warning=page.waitForEvent('dialog');const action=paste(invalid);const dialog=await warning;
+    expect(dialog.message()).toContain('変更していません');await dialog.accept();await action;
+    expect(snapshot().usage).toEqual(retained);expect(saves).toBe(1);
+  }
+  await page.reload(); await expect(inputs.nth(0)).toHaveValue('09:05');await expect(inputs.nth(3)).toHaveValue('18:00');
+  await inputs.first().focus();await inputs.first().press('Escape');await inputs.first().press('Shift+ArrowRight');await inputs.first().press('Shift+ArrowDown');
+  await inputs.first().press('Control+C');expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('09:05\t17:35\n10:10\t18:00');
+  await inputs.first().press('Escape');
+  const cleared=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
+  await paste('\t\n\t');expect((await cleared).status()).toBe(200);await page.reload();
+  for(let i=0;i<4;i++) await expect(inputs.nth(i)).toHaveValue('');
+});
+
+test('invalid typed attendance time is restored without a save',async({page})=>{
+  fixture('legacy-attendance-times'); await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
+  let saves=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store' && r.method()==='POST') saves++});
+  await arrival.fill('14:32');const warning=page.waitForEvent('dialog');const action=arrival.press('Tab');
+  const dialog=await warning;expect(dialog.message()).toContain('5分刻み');await dialog.accept();await action;
+  await expect(arrival).toHaveValue('14:31');expect(saves).toBe(0);expect(snapshot().usage[0].check_in_time).toBe('14:31');
+});
