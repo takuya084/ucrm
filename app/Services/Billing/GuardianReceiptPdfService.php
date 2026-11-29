@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class GuardianReceiptPdfService
 {
-    public function generate(GuardianInvoice $invoice): string
+    public function generate(GuardianInvoice $invoice, ?string $directory = null): string
     {
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertInvoice($invoice);
@@ -31,7 +31,7 @@ class GuardianReceiptPdfService
         ])->setPaper('A4', 'portrait');
 
         $filename = "receipt_{$invoice->facility_id}_{$invoice->year_month}_{$invoice->child_id}.pdf";
-        $path     = "receipts/{$filename}";
+        $path     = ($directory ?? 'receipts') . "/{$filename}";
         Storage::disk('local')->put($path, $pdf->output());
 
         return $path;

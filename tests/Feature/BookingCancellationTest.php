@@ -53,14 +53,13 @@ class BookingCancellationTest extends TestCase
         $r->restore(); $job->handle(app(YoyakuApiService::class));
         $requests=Http::recorded();
         $this->assertTrue($requests[0][0]['cancelled']);
-        $this->assertFalse($requests[1][0]['cancelled']);
-        $this->assertSame(2,$requests[1][0]['revision']);
-        $this->assertSame('15:00',$requests[1][0]['pickup_time']);
+        Http::assertSentCount(1);
+        $this->assertSame(1, (int) $r->fresh()->yoyaku_sync_revision);
     }
     public function test_failed_delivery_is_not_reported_as_a_success_or_retried_on_legacy_endpoint(): void
     {
         Http::fake(['*'=>Http::response([],503)]);
-        $r=$this->record();
+        $r=$this->record(); $r->update(['status'=>'cancel']);
         try { (new PushYoyakuBooking($r->id))->handle(app(YoyakuApiService::class)); $this->fail('Must fail visibly'); }
         catch (\RuntimeException $e) { $this->assertSame('Booking synchronization failed',$e->getMessage()); }
         Http::assertSentCount(1);
@@ -81,14 +80,14 @@ class BookingCancellationTest extends TestCase
         $this->assertDatabaseCount('usage_records',0);
         $this->send(3)->assertOk();
         $this->send(2,'booking.deleted')->assertOk();
-        $this->assertTrue(UsageRecord::sole()->pickup_done);
+        $this->assertFalse(UsageRecord::sole()->pickup_done);
     }
     public function test_duplicate_revision_is_idempotent_but_conflicting_payload_is_rejected(): void
     {
         $this->send(1)->assertOk(); $this->send(1)->assertOk();
         $this->assertDatabaseCount('usage_records',1);
         $this->send(1,'booking.deleted')->assertStatus(409);
-        $this->assertTrue(UsageRecord::sole()->pickup_done);
+        $this->assertFalse(UsageRecord::sole()->pickup_done);
     }
     public function test_saving_memo_after_received_cancellation_does_not_recreate_booking(): void
     {
@@ -114,16 +113,36 @@ class BookingCancellationTest extends TestCase
         $this->send(11)->assertOk();
         $this->assertFalse($record->fresh()->trashed());
     }
-    public function test_actual_sender_matches_shared_versioned_request_contract(): void
+    public function test_actual_and_billing_edits_never_enqueue_or_send_reservation_times(): void
     {
-        Http::fake(['*'=>Http::response(['ok'=>true,'applied'=>true,'cancellation_token'=>null])]);
+        Http::fake();
         $record=$this->record();
-        (new PushYoyakuBooking($record->id))->handle(app(YoyakuApiService::class));
-        $expected=json_decode(file_get_contents(base_path('tests/fixtures/integration/booking-sync.json')),true);
-        Http::assertSent(function ($r) use ($expected) {
-            $this->assertSame($expected,$r->data());
-            return $r->method()==='PUT';
-        });
+        $record->update(['check_in_time'=>'15:15', 'check_out_time'=>'18:20',
+            'pickup_done'=>true, 'dropoff_done'=>true, 'billing_target'=>false,
+            'billing_context'=>['shortening_reason'=>'user'], 'memo'=>'Synthetic actuals']);
+        Bus::assertNotDispatched(PushYoyakuBooking::class);
+        // Simulate a serialized job that an older app version already queued.
+        unserialize(serialize(new PushYoyakuBooking($record->id)))->handle(app(YoyakuApiService::class));
+        Http::assertNothingSent();
+        $this->assertSame(0,(int)$record->fresh()->yoyaku_sync_revision);
+        $record->update(['status'=>'absent_notice']);
+        Bus::assertDispatched(PushYoyakuBooking::class);
+    }
+    public function test_reservation_updates_and_deletion_preserve_recorded_actuals(): void
+    {
+        $record=$this->record();
+        $record->update(['check_out_time'=>'18:20', 'dropoff_done'=>true,
+            'billing_context'=>['shortening_reason'=>'user']]);
+        foreach ([['booking.created',1], ['booking.updated',2], ['booking.deleted',3]] as [$event,$revision]) {
+            $this->send($revision,$event)->assertOk();
+            $actual=$record->fresh();
+            $this->assertSame('15:00:00',$actual->check_in_time);
+            $this->assertSame('18:20',$actual->check_out_time);
+            $this->assertTrue($actual->pickup_done);
+            $this->assertTrue($actual->dropoff_done);
+            $this->assertSame(['shortening_reason'=>'user'],$actual->billing_context);
+        }
+        Bus::assertNotDispatched(PushYoyakuBooking::class);
     }
     public function test_unversioned_message_cannot_bypass_a_versioned_cancellation(): void
     {

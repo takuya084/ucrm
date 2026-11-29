@@ -13,6 +13,7 @@ class SupportPlan extends Model
     use HasFactory, SoftDeletes, \App\Models\Concerns\Auditable;
 
     protected $fillable = [
+        'extension_plan',
         'child_id',
         'staff_id',
         'previous_plan_id',
@@ -36,6 +37,7 @@ class SupportPlan extends Model
     ];
 
     protected $casts = [
+        'extension_plan' => 'array',
         'plan_date'               => 'date',
         'valid_from'              => 'date',
         'valid_to'                => 'date',

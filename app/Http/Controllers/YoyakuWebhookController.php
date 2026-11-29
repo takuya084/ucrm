@@ -217,12 +217,8 @@ class YoyakuWebhookController extends Controller
                 ->first();
             if ($record) {
                 $record->yoyaku_cancellation_token=$payload['cancellation_token']??null;
-                UsageRecordObserver::withoutPush(fn () => $record->update([
-                    'pickup_done'  => false,
-                    'dropoff_done' => false,
-                    'check_in_time' => null,
-                    'check_out_time' => null,
-                ]));
+                // A reservation cancellation cannot erase already recorded actuals.
+                UsageRecordObserver::withoutPush(fn () => $record->save());
             }
             return response()->json(['ok' => true]);
         }
@@ -238,19 +234,16 @@ class YoyakuWebhookController extends Controller
         // created / updated: local cancelled/deleted attendance is protected above.
         // withoutPush: 受信内容を p-yoyaku へ送り返すエコーループを防ぐ
         UsageRecordObserver::withoutPush(function () use ($facility, $child, $date, $payload) {
-            $record = UsageRecord::withTrashed()->whereDate('date', $date)->updateOrCreate(
-                [
-                    'facility_id' => $facility->id,
-                    'child_id'    => $child->id,
-                ],
-                [
-                    'date'           => $date,
-                    'pickup_done'    => !empty($payload['pickup_time']) || !empty($payload['actual_pickup_at']),
-                    'dropoff_done'   => !empty($payload['dropoff_time']) || !empty($payload['actual_dropoff_at']),
-                    'check_in_time'  => $payload['pickup_time']  ?? null,
-                    'check_out_time' => $payload['dropoff_time'] ?? null,
-                ],
-            );
+            $record = UsageRecord::withTrashed()->whereDate('date', $date)->firstOrNew([
+                'facility_id' => $facility->id,
+                'child_id' => $child->id,
+            ]);
+            if (!$record->exists) {
+                // Reservation times remain in the transport roster. Staff record actuals.
+                $record->fill(['date' => $date, 'status' => 'attended',
+                    'pickup_done' => false, 'dropoff_done' => false,
+                    'check_in_time' => null, 'check_out_time' => null]);
+            }
             $record->yoyaku_cancellation_token=$payload['cancellation_token']??null;
             $record->save();
             if ($record->trashed()) {

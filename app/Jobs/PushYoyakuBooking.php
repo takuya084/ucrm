@@ -14,7 +14,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * UsageRecord を p-yoyaku の予約として push する。
+ * 欠席・取消・削除を p-yoyaku へ通知する。実際の利用時刻は予約へ書き戻さない。
  * external_ref に "ucrm:{usage_record_id}" を入れて冪等性を担保。
  */
 class PushYoyakuBooking implements ShouldQueue
@@ -35,7 +35,7 @@ class PushYoyakuBooking implements ShouldQueue
 
     public function handle(YoyakuApiService $api): void
     {
-        // Ignore a queued deletion flag: a later explicit restore may already exist.
+        // Re-read the current state. Restoring attendance must never recreate a reservation.
         // Allocate/persist the revision before HTTP so concurrent, out-of-order deliveries
         // are comparable at the receiver. Never hold the row lock during HTTP.
         $snapshot=\Illuminate\Support\Facades\DB::transaction(function () {
@@ -48,23 +48,18 @@ class PushYoyakuBooking implements ShouldQueue
             $received=\Illuminate\Support\Facades\DB::table('yoyaku_booking_states')->where([
                 'facility_id'=>$facility->id,'yoyaku_user_id'=>$this->target['user_id'],'date'=>$ur->date->format('Y-m-d'),
             ])->first();
-            $cancelled=($received?->cancelled && !$ur->pickup_done && !$ur->dropoff_done) || $ur->trashed() || in_array($ur->status,['absent','absent_notice','cancel'],true);
+            $cancelled=(bool) $received?->cancelled || $ur->trashed() || in_array($ur->status,['absent','absent_notice','cancel'],true);
+            // Also protect jobs queued by older versions: actuals are not planned times.
+            if (!$cancelled) return null;
             $revision=(int)$ur->yoyaku_sync_revision+1;
             UsageRecord::withTrashed()->whereKey($ur->id)->update(['yoyaku_sync_revision'=>$revision]);
-            $time=static function ($value): ?string {
-                if ($value===null || $value==='') return null;
-                if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D',(string)$value)) {
-                    throw new \RuntimeException('Invalid booking time');
-                }
-                return substr((string)$value,0,5);
-            };
             return [$facility->id,[
                 'external_ref'=>"ucrm:{$ur->id}", 'revision'=>$revision,
                 'user_id'=>$this->target['user_id'],'date'=>$ur->date->format('Y-m-d'),
                 'cancelled'=>$cancelled,
                 'expected_cancellation_token'=>$ur->yoyaku_cancellation_token ?? $received?->cancellation_token,
-                'pickup_time'=>!$cancelled && $ur->pickup_done ? $time($ur->check_in_time):null,
-                'dropoff_time'=>!$cancelled && $ur->dropoff_done ? $time($ur->check_out_time):null,
+                'pickup_time'=>null,
+                'dropoff_time'=>null,
             ],$ur->yoyaku_cancellation_token];
         });
         if ($snapshot) {

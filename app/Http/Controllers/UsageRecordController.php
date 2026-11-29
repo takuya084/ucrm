@@ -96,6 +96,7 @@ class UsageRecordController extends Controller
                         'dropoff_done'   => $rec['dropoff_done'] ?? false,
                         'billing_target'  => $rec['billing_target'] ?? true,
                         'memo'            => $rec['memo'] ?? null,
+                        'billing_context'=> $rec['billing_context'] ?? $old?->billing_context,
                         'check_in_time'   => $rec['check_in_time'] ?? null,
                         'check_out_time'  => $rec['check_out_time'] ?? null,
                         'is_school_day'   => $schoolDay ?? $old?->is_school_day ?? true,

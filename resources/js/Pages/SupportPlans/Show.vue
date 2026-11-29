@@ -238,6 +238,14 @@ const hasDomains = props.plan.five_domains && Object.values(props.plan.five_doma
           </dl>
         </div>
 
+        <div v-if="plan.extension_plan" class="rounded-lg border border-gray-200 bg-white p-5 text-sm">
+          <h3 class="mb-3 font-semibold">学校日・休業日の時間と延長支援</h3>
+          <p v-for="[day,label] in [['school_day','学校日'],['holiday','学校休業日・児童発達支援']]" :key="day" class="mb-2">
+            <template v-if="plan.extension_plan[day]?.enabled">{{label}}：{{plan.extension_plan[day].start_time}}〜{{plan.extension_plan[day].end_time}}（{{plan.extension_plan[day].minutes}}分）／ 延長 前{{plan.extension_plan[day].before_minutes||0}}分・後{{plan.extension_plan[day].after_minutes||0}}分</template>
+          </p>
+          <template v-if="plan.extension_plan.enabled"><p>標準の延長計画：前{{plan.extension_plan.before_minutes||0}}分・後{{plan.extension_plan.after_minutes||0}}分</p><p class="mt-2 whitespace-pre-wrap">必要理由：{{plan.extension_plan.reason}}</p></template>
+        </div>
+
         <!-- 目標・方針 -->
         <div class="bg-white border border-gray-200 rounded-lg p-5 space-y-4">
           <div v-if="plan.long_term_goal">

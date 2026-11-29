@@ -259,6 +259,11 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::post('/cap-management/{copaymentCapManagement}/transition', [CopaymentCapController::class, 'transition'])->name('billing.cap-management.transition');
     Route::patch('/cap-management/{copaymentCapManagement}/attributes', [CopaymentCapController::class, 'updateAttributes'])->name('billing.cap-management.attributes');
 
+    // 保護者配布資料：児童順／帳票順の単一PDF
+    Route::get('/guardian-print', [\App\Http\Controllers\Billing\GuardianPrintController::class, 'index'])->name('billing.guardian-print.index');
+    Route::post('/guardian-print/preview', [\App\Http\Controllers\Billing\GuardianPrintController::class, 'preview'])->name('billing.guardian-print.preview');
+    Route::post('/guardian-print/pdf', [\App\Http\Controllers\Billing\GuardianPrintController::class, 'download'])->middleware('throttle:10,1')->name('billing.guardian-print.pdf');
+
     // 利用者請求
     Route::get('/invoices',                       [GuardianInvoiceController::class, 'index'])        ->name('billing.invoices.index');
     Route::post('/invoices/generate',             [GuardianInvoiceController::class, 'generate'])     ->name('billing.invoices.generate');
@@ -280,6 +285,9 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::post('/returns/{claimReturn}/resubmit', [ClaimReturnController::class, 'resubmit'])->name('billing.returns.resubmit');
     Route::patch('/returns/{claimReturn}',         [ClaimReturnController::class, 'update'])    ->name('billing.returns.update');
     Route::post('/returns/{claimReturn}/transition', [ClaimReturnController::class, 'transition'])->name('billing.returns.transition');
+
+    Route::get('/settings/rules', [\App\Http\Controllers\Billing\BillingRuleController::class,'index'])->name('billing.settings.rules');
+    Route::post('/settings/rules', [\App\Http\Controllers\Billing\BillingRuleController::class,'store'])->name('billing.settings.rules.store');
 
     // 加算・減算設定
     Route::get('/expenses',                   [MonthlyExpenseController::class, 'index'])  ->name('billing.expenses.index');

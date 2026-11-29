@@ -28,7 +28,7 @@ class OutboundIntegrationTargetTest extends TestCase
             'yoyaku_business_id' => 77, 'yoyaku_api_token' => 'synthetic-token-a']);
         $this->child = $this->child($this->facility);
         $this->record = UsageRecord::create(['facility_id' => $this->facility->id, 'child_id' => $this->child->id,
-            'date' => '2026-11-04', 'status' => 'attended', 'pickup_done' => true, 'check_in_time' => '15:00']);
+            'date' => '2026-11-04', 'status' => 'absent_notice', 'pickup_done' => false, 'check_in_time' => null]);
         $this->note = ContactNote::create(['facility_id' => $this->facility->id, 'child_id' => $this->child->id,
             'date' => '2026-11-04', 'status' => 'published', 'published_at' => now(), 'guardian_message' => 'Public synthetic message']);
         Http::fake(['*' => Http::response(['ok' => true, 'applied' => true, 'cancellation_token' => null])]);

@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Models\SupportPlan;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\Billing\RuntimePdf;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -15,7 +15,7 @@ class SupportPlanPdfService
     {
         $plan->load(['child.facility', 'staff:id,name']);
 
-        $pdf = Pdf::loadView('support-plans.pdf', [
+        $pdf = RuntimePdf::loadView('support-plans.pdf', [
             'plan'     => $plan,
             'child'    => $plan->child,
             'facility' => $plan->child->facility,

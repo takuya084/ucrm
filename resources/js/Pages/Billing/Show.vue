@@ -191,6 +191,7 @@ const nextAction = computed(() => {
           <Link :href="route('billing.index', { month: period.year_month })" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">
             月次請求一覧
           </Link>
+          <Link :href="route('billing.guardian-print.index', {month:period.year_month})" class="rounded-md border border-primary-300 px-3 py-1.5 text-sm text-primary-800">保護者資料の印刷</Link>
           <template v-if="canOutput && !blocker">
             <div class="relative">
               <button @click="showOutputMenu = !showOutputMenu"

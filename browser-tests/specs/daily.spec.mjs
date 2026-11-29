@@ -281,14 +281,12 @@ test('attendance time options use five minutes and save, reload and clear', asyn
   await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   const departure=page.getByRole('combobox',{name:ownChild().name+'の退所時刻',exact:true});
-  const expected=['',...Array.from({length:288},(_,i)=>`${String(Math.floor(i/12)).padStart(2,'0')}:${String(i%12*5).padStart(2,'0')}`)];
-  for(const control of [arrival,departure]) {
-    expect(await control.locator('option').evaluateAll(options=>options.map(o=>o.value))).toEqual(expected);
-    await expect(control.locator('option[value="15:01"]')).toHaveCount(0);
-  }
+  const expected=Array.from({length:288},(_,i)=>`${String(Math.floor(i/12)).padStart(2,'0')}:${String(i%12*5).padStart(2,'0')}`);
+  expect(await page.locator('#attendance-time-options option').evaluateAll(options=>options.map(o=>o.value))).toEqual(expected);
+  await expect(page.locator('#attendance-time-options option[value="15:01"]')).toHaveCount(0);
   async function choose(control,value) {
     const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
-    await control.selectOption(value); expect((await saved).status()).toBe(200);
+    await control.fill(value); await control.press('Tab'); expect((await saved).status()).toBe(200);
   }
   await choose(arrival,'15:05'); await choose(departure,'17:35');
   await page.reload();
@@ -306,7 +304,7 @@ test('existing minute-precision attendance is displayed and preserved until expl
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   const departure=page.getByRole('combobox',{name:ownChild().name+'の退所時刻',exact:true});
   await expect(arrival).toHaveValue('14:31'); await expect(departure).toHaveValue('17:33');
-  await expect(arrival.locator('option:checked')).toHaveText('14:31（既存値）');
+  await expect(arrival).toHaveValue('14:31');
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
   await page.getByPlaceholder('メモ',{exact:true}).fill('既存時刻の保持確認');
   await page.getByPlaceholder('メモ',{exact:true}).press('Tab');
@@ -314,8 +312,8 @@ test('existing minute-precision attendance is displayed and preserved until expl
   await page.reload();
   expect(snapshot().usage[0]).toMatchObject({check_in_time:'14:31',check_out_time:'17:33'});
   const changed=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
-  await arrival.selectOption('14:35'); expect((await changed).status()).toBe(200); await page.reload();
-  await expect(arrival).toHaveValue('14:35'); await expect(arrival.locator('option[value="14:31"]')).toHaveCount(0);
+  await arrival.fill('14:35'); await arrival.press('Tab'); expect((await changed).status()).toBe(200); await page.reload();
+  await expect(arrival).toHaveValue('14:35'); await expect(page.locator('#attendance-time-options option[value="14:31"]')).toHaveCount(0);
   await expect(departure).toHaveValue('17:33');
 });
 
@@ -1007,3 +1005,90 @@ test('shift print excludes operation help and wraps names inside all ten staff c
   const pdf=await page.pdf({format:'A4',landscape:true,preferCSSPageSize:true})
   expect(pdf.subarray(0,4).toString()).toBe('%PDF')
 })
+
+
+test('attendance time clipboard saves a rectangular paste once and rejects invalid ranges atomically', async ({page, context}) => {
+  fixture('attendance-roster'); await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await login(page,'staff'); await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  const inputs=page.locator('[data-attendance-time]');
+  let saves=0; page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store' && r.method()==='POST') saves++});
+  const paste=async text=>{
+    await page.evaluate(value=>navigator.clipboard.writeText(value),text);
+    await inputs.first().focus();await inputs.first().press('Escape');await inputs.first().press('Control+V');
+  };
+  const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
+  await paste('9:05\t17:35\r\n１０：１０\t18:00:00\r\n'); expect((await saved).status()).toBe(200);
+  expect(saves).toBe(1);
+  await expect(inputs.nth(0)).toHaveValue('09:05');await expect(inputs.nth(1)).toHaveValue('17:35');
+  await expect(inputs.nth(2)).toHaveValue('10:10');await expect(inputs.nth(3)).toHaveValue('18:00');
+  const retained=snapshot().usage;
+  for(const invalid of ['09:05\t17:35\n10:03\t18:00','24:00','09:00\t10:00\t11:00','09:00\n10:00\n11:00\n12:00']) {
+    const warning=page.waitForEvent('dialog');const action=paste(invalid);const dialog=await warning;
+    expect(dialog.message()).toContain('変更していません');await dialog.accept();await action;
+    expect(snapshot().usage).toEqual(retained);expect(saves).toBe(1);
+  }
+  await page.reload(); await expect(inputs.nth(0)).toHaveValue('09:05');await expect(inputs.nth(3)).toHaveValue('18:00');
+  await inputs.first().focus();await inputs.first().press('Escape');await inputs.first().press('Shift+ArrowRight');await inputs.first().press('Shift+ArrowDown');
+  await inputs.first().press('Control+C');expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('09:05\t17:35\n10:10\t18:00');
+  await inputs.first().press('Escape');
+  const cleared=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
+  await paste('\t\n\t');expect((await cleared).status()).toBe(200);await page.reload();
+  for(let i=0;i<4;i++) await expect(inputs.nth(i)).toHaveValue('');
+});
+
+test('invalid typed attendance time is restored without a save',async({page})=>{
+  fixture('legacy-attendance-times'); await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
+  let saves=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store' && r.method()==='POST') saves++});
+  await arrival.fill('14:32');const warning=page.waitForEvent('dialog');const action=arrival.press('Tab');
+  const dialog=await warning;expect(dialog.message()).toContain('5分刻み');await dialog.accept();await action;
+  await expect(arrival).toHaveValue('14:31');expect(saves).toBe(0);expect(snapshot().usage[0].check_in_time).toBe('14:31');
+});
+
+
+test('billing conditions preserve actual transport defaults and save shortening and extension evidence',async({page})=>{
+ fixture('billing-evidence');await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+ await expect(page.getByLabel('迎え完了',{exact:true})).not.toBeChecked();await expect(page.getByLabel('送り完了',{exact:true})).not.toBeChecked();
+ await page.getByText('請求条件（短縮・延長）',{exact:true}).click();
+ async function change(action){const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.request().method()==='POST');await action();expect((await saved).status()).toBe(200)}
+ await change(()=>page.getByLabel('支援が計画より短くなった理由',{exact:true}).selectOption('facility'));
+ await page.reload();await page.getByText('請求条件（短縮・延長）',{exact:true}).click();await expect(page.getByLabel('支援が計画より短くなった理由',{exact:true})).toHaveValue('facility');
+ await change(()=>page.getByLabel('延長支援の算定を確認する',{exact:true}).check());
+ await page.getByLabel('基本支援の後 延長実績（分）',{exact:true}).fill('60');
+ await change(()=>page.getByLabel('基本支援の後 延長実績（分）',{exact:true}).press('Tab'));
+ await page.reload();await page.getByText('請求条件（短縮・延長）',{exact:true}).click();await expect(page.getByLabel('基本支援の後 延長実績（分）',{exact:true})).toHaveValue('60');
+ expect(snapshot().usage[0].billing_context).toMatchObject({shortening_reason:'facility',extension_requested:true,after_minutes:60});
+ await expect(page.getByLabel('迎え完了',{exact:true})).not.toBeChecked();
+});
+
+test('administrator can add a future dated billing rule and keeps the previous rule visible',async({page})=>{
+ await login(page,'admin');await visit(page,'/billing/settings/rules','算定ルール');
+ const tomorrow=new Date(Date.now()+86400000*60).toISOString().slice(0,10);await page.getByLabel('適用開始日',{exact:true}).fill(tomorrow);
+ await page.getByLabel('学校日の基本支援上限（分）',{exact:true}).fill('240');
+ await page.getByRole('button',{name:'適用開始日を確認して追加',exact:true}).click();
+ await expect(page.getByText('適用開始日付きの算定ルールを追加しました。',{exact:true})).toBeVisible();
+ await expect(page.locator('tbody tr')).toHaveCount(2);await expect(page.locator('tbody')).toContainText('2024-04-01');await expect(page.locator('tbody')).toContainText(tomorrow);
+});
+
+test('guardian printing supports child packets and all children performance-only in one PDF',async({page})=>{
+ fixture('guardian-print');await login(page,'admin');await visit(page,'/billing/guardian-print?month=2026-07','保護者資料の印刷');
+ await expect(page.getByText('2人選択',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'実績記録票のみ',exact:true}).click();
+ await expect(page.getByRole('radio',{name:'資料の種類ごとにまとめる'})).toBeChecked();
+ await page.getByRole('button',{name:'印刷内容を確認',exact:true}).click();
+ const preview=page.getByRole('region',{name:'印刷内容の確認'});
+ await expect(preview.getByText('出力 2件 ／ 対象外 0件 ／ 要確認 0件',{exact:true})).toBeVisible();
+ const responsePromise=page.waitForResponse(r=>r.url().endsWith('/billing/guardian-print/pdf')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'印刷用PDFを作成',exact:true}).click();
+ const response=await responsePromise;expect(response.status()).toBe(200);expect(response.headers()['content-type']).toContain('application/pdf');
+ expect((await response.body()).subarray(0,4).toString()).toBe('%PDF');expect(response.headers()['x-print-documents']).toBe('2');
+ await expect(page.getByRole('link',{name:'PDFを開いて印刷',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'月次配布セット',exact:true}).click();
+ await expect(page.getByRole('link',{name:'PDFを開いて印刷',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('radio',{name:'児童ごとにまとめる'})).toBeChecked();
+ await page.getByRole('button',{name:'印刷内容を確認',exact:true}).click();
+ await expect(preview.getByText('出力 7件 ／ 対象外 1件 ／ 要確認 0件',{exact:true})).toBeVisible();
+ await expect(preview.getByText('入金日・入金額のある領収書のみ出力します。',{exact:true})).toBeVisible();
+ await page.getByRole('checkbox',{name:'全員を選択',exact:true}).uncheck();
+ await expect(page.getByRole('button',{name:'印刷内容を確認',exact:true})).toBeDisabled();
+});

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+php -d memory_limit=128M /demo/seed-fixture.php
+php -d memory_limit=128M /demo/print-pdf-maintenance.php prepare
+php -d memory_limit=128M /demo/print-pdf-maintenance.php commit
+pdftotext /app/storage/app/cap-management/beneficiary_payment_list_1_202611.pdf /tmp/payment-list.txt
+php -d memory_limit=128M /demo/check-fixture.php
+php -d memory_limit=128M /demo/guardian-print-check.php
+for print_mode in performance child document; do
+  pdftotext -layout "/tmp/guardian-$print_mode.pdf" "/tmp/guardian-$print_mode.txt"
+done
+php /demo/guardian-print-text-check.php
+php -d memory_limit=128M /demo/print-pdf-maintenance.php undo
+php -d memory_limit=128M /demo/check-fixture.php restored
+
+php -d memory_limit=128M /demo/check-fixture.php billing-legacy
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php prepare
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php commit
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php check
+php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php undo
+php -d memory_limit=128M /demo/check-fixture.php billing-restored

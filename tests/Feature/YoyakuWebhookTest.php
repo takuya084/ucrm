@@ -83,9 +83,11 @@ class YoyakuWebhookTest extends TestCase
         $this->assertDatabaseHas('usage_records', [
             'facility_id'  => $this->facility->id,
             'child_id'     => $this->child->id,
-            'pickup_done'  => true,
-            'dropoff_done' => true,
+            'pickup_done'  => false,
+            'dropoff_done' => false,
         ]);
+        $this->assertNull(UsageRecord::sole()->check_in_time);
+        $this->assertNull(UsageRecord::sole()->check_out_time);
     }
 
     public function test_webhook起点の保存ではp_yoyakuへpushしない(): void
@@ -133,7 +135,7 @@ class YoyakuWebhookTest extends TestCase
         $this->assertDatabaseCount('usage_records', 0);
     }
 
-    public function test_booking_deletedで送迎フラグが下ろされる(): void
+    public function test_booking_deletedでも確認済みの送迎実績を保持する(): void
     {
         UsageRecord::create([
             'facility_id'  => $this->facility->id,
@@ -148,8 +150,8 @@ class YoyakuWebhookTest extends TestCase
 
         $this->assertDatabaseHas('usage_records', [
             'child_id'     => $this->child->id,
-            'pickup_done'  => false,
-            'dropoff_done' => false,
+            'pickup_done'  => true,
+            'dropoff_done' => true,
         ]);
     }
 

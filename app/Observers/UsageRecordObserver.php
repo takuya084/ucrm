@@ -26,7 +26,9 @@ class UsageRecordObserver
 
     public function saved(UsageRecord $record): void
     {
-        if (static::$suppressPush) {
+        // Actual attendance and billing evidence are never reservation instructions.
+        if (static::$suppressPush || !in_array($record->status, ['absent', 'absent_notice', 'cancel'], true)
+            || (!$record->wasRecentlyCreated && !$record->wasChanged('status'))) {
             return;
         }
         PushYoyakuBooking::dispatch($record->id)->afterCommit();

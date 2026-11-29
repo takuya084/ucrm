@@ -86,8 +86,8 @@
                 <tr>
                     <td class="{{ $wdClass }}">{{ $row['date'] }}</td>
                     <td class="{{ $wdClass }}">{{ $row['weekday'] }}</td>
-                    <td>{{ $r && !$absent ? \Carbon\Carbon::parse($r->start_time)->format('H:i') : '' }}</td>
-                    <td>{{ $r && !$absent ? \Carbon\Carbon::parse($r->end_time)->format('H:i') : '' }}</td>
+                    <td>{{ $r && !$absent && $r->start_time ? \Carbon\Carbon::parse($r->start_time)->format('H:i') : '' }}</td>
+                    <td>{{ $r && !$absent && $r->end_time ? \Carbon\Carbon::parse($r->end_time)->format('H:i') : '' }}</td>
                     <td><span class="mark">{{ $absent ? '●' : '' }}</span></td>
                     <td><span class="mark">{{ $r && $r->is_pickup ? '○' : '' }}</span></td>
                     <td><span class="mark">{{ $r && $r->is_dropoff ? '○' : '' }}</span></td>

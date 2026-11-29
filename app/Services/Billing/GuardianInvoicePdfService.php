@@ -17,7 +17,7 @@ class GuardianInvoicePdfService
     /**
      * 単一の請求書PDFを生成
      */
-    public function generateInvoice(GuardianInvoice $invoice): string
+    public function generateInvoice(GuardianInvoice $invoice, ?string $directory = null): string
     {
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertInvoice($invoice);
@@ -41,11 +41,11 @@ class GuardianInvoicePdfService
         $pdf->setPaper('A4', 'portrait');
 
         $filename = "invoice_{$invoice->facility_id}_{$invoice->year_month}_{$invoice->child_id}.pdf";
-        $filePath = "invoices/{$filename}";
+        $filePath = ($directory ?? 'invoices') . "/{$filename}";
 
         Storage::disk('local')->put($filePath, $pdf->output());
 
-        $invoice->update(['pdf_path' => $filePath]);
+        if ($directory === null) $invoice->update(['pdf_path' => $filePath]);
 
         return $filePath;
     }
