@@ -18,7 +18,7 @@ class CopaymentCapService
     /**
      * 児童の月間上限管理を計算
      */
-    public function calculateCap(Child $child, string $yearMonth, int $facilityId): ?CopaymentCapManagement
+    public function calculateCap(Child $child, string $yearMonth, int $facilityId, ?int $managingOverride = null): ?CopaymentCapManagement
     {
         $certificate = $child->recipientCertificates()
             ->where('status', 'active')
@@ -39,7 +39,7 @@ class CopaymentCapService
             return null;
         }
 
-        $managingFacilityId = $certificate->cap_managing_facility_id ?? $facilityId;
+        $managingFacilityId = $managingOverride ?? $certificate->cap_managing_facility_id ?? $facilityId;
 
         return DB::transaction(function () use ($child, $yearMonth, $managingFacilityId, $capAmount, $certificate) {
             $existing = CopaymentCapManagement::where([

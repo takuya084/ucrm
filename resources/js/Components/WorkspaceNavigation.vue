@@ -24,7 +24,8 @@ const groups = computed(() => [
     item('児童情報', 'children.index', ['children.*', 'assessments.*', 'support-plans.*', 'monitoring-records.*']),
   ] },
   { label: '請求・会計', items: [
-    item('月次請求', 'billing.index', ['billing.index', 'billing.show', 'billing.details.*'], ['admin','leader']),
+    item('請求業務', 'billing.workflow.index', ['billing.workflow.*'], ['admin','leader']),
+    item('国保連請求（詳細）', 'billing.index', ['billing.index', 'billing.show', 'billing.details.*'], ['admin','leader']),
     item('実績記録票', 'billing.daily-records.index', ['billing.daily-records.*'], ['admin','leader']),
     item('上限管理', 'billing.cap-management.index', ['billing.cap-management.*'], ['admin','leader']),
     item('利用者請求', 'billing.invoices.index', ['billing.invoices.*'], ['admin','leader']),
@@ -46,7 +47,7 @@ const groups = computed(() => [
     item('加算・減算設定', 'billing.settings.service-codes', ['billing.settings.*'], ['admin','leader']),
   ] },
 ].map(g => ({ ...g, items: g.items.filter(i => !i.roles || i.roles.includes(role.value)) })).filter(g => g.items.length))
-const params = i => ({ ...(i.name === 'school-calendar.index' && day.value ? { month: day.value.slice(0,7) } : {}), ...(['dashboard','usage-records.index','absences.index','contact-notes.index','program-progress.index','transport.index','daily-activities.index'].includes(i.name) && day.value ? { date: day.value } : {}), ...i.params })
+const params = i => ({ ...(i.name.startsWith('billing.') && page.props.billingMonth ? {month:page.props.billingMonth}:{}), ...(i.name === 'school-calendar.index' && day.value ? { month: day.value.slice(0,7) } : {}), ...(['dashboard','usage-records.index','absences.index','contact-notes.index','program-progress.index','transport.index','daily-activities.index'].includes(i.name) && day.value ? { date: day.value } : {}), ...i.params })
 const active = i => {
   return i.patterns.some(p => route().current(p))
 }

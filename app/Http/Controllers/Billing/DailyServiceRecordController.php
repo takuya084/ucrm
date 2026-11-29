@@ -17,7 +17,7 @@ class DailyServiceRecordController extends Controller
     public function index(Request $request)
     {
         $facilityId = $this->facilityId();
-        $yearMonth  = $request->input('month', now()->format('Y-m'));
+        $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request);
         $childId    = $request->input('child_id');
 
         $query = UsageRecord::where('facility_id', $facilityId)

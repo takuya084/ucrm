@@ -866,9 +866,9 @@ test('setup checklist persists locally and secondary menu opens on demand', asyn
   await setup.locator('summary').click();await expect(setup.getByRole('checkbox').first()).toBeChecked();
   if(isMobile)await page.getByRole('button',{name:'メニュー',exact:true}).click();
   const nav=page.getByRole('navigation',{name:'業務メニュー'}).filter({visible:true});
-  await expect(nav.getByRole('link',{name:'月次請求',exact:true})).not.toBeVisible();
+  await expect(nav.getByRole('link',{name:'国保連請求（詳細）',exact:true})).not.toBeVisible();
   await nav.locator('summary').filter({hasText:'請求・会計'}).click();
-  await expect(nav.getByRole('link',{name:'月次請求',exact:true})).toBeVisible();
+  await expect(nav.getByRole('link',{name:'国保連請求（詳細）',exact:true})).toBeVisible();
 });
 
 test('public-body preview excludes private records and cannot publish', async ({page}) => {
@@ -1091,4 +1091,24 @@ test('guardian printing supports child packets and all children performance-only
  await expect(preview.getByText('入金日・入金額のある領収書のみ出力します。',{exact:true})).toBeVisible();
  await page.getByRole('checkbox',{name:'全員を選択',exact:true}).uncheck();
  await expect(page.getByRole('button',{name:'印刷内容を確認',exact:true})).toBeDisabled();
+});
+
+test('monthly billing workspace exposes five real stages and preserves its month across detailed screens',async({page})=>{
+ fixture('billing-workflow');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
+ await expect(page.getByText('2026年7月利用分 ／ 2026年8月請求',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button').filter({hasText:'STEP 1'})).toBeVisible();
+ await expect(page.getByRole('button').filter({hasText:'STEP 5'})).toBeVisible();
+ await expect(page.getByText('利用実績を確認して締める',{exact:true}).first()).toBeVisible();
+ await page.getByText('確認内容を入力して記録',{exact:true}).first().click();
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'確認して記録する',exact:true}).click();
+ await expect(page.getByText('業務の確認記録を保存しました。',{exact:true})).toBeVisible();
+ await page.getByRole('button').filter({hasText:'STEP 2'}).click();
+ await page.getByRole('link',{name:'上限管理の明細・書類出力',exact:true}).click();
+ await expect(page.locator('input[type="month"]')).toHaveValue('2026-07');
+ await expect(page.getByText('2026年7月利用分',{exact:true})).toBeVisible();
+ await page.getByRole('link',{name:'請求業務の全体へ',exact:true}).click();
+ await expect(page).toHaveURL(/\/billing\/workflow\?month=2026-07/);
+ await page.getByRole('button').filter({hasText:'STEP 4'}).click();
+ await expect(page.getByText('提出用データを作成 → 外部の電子請求受付システムで送信 → 送信済みと受付結果を記録します。',{exact:true})).toBeVisible();
 });

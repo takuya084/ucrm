@@ -38,6 +38,12 @@ class HandleInertiaRequests extends Middleware
      */
     public function handle($request, \Closure $next)
     {
+        if ($request->user()?->staff && $request->routeIs('billing.*')) {
+            $period=$request->route('billingPeriod');
+            if ($period instanceof \App\Models\BillingPeriod && $period->facility_id===$request->user()->staff->facility_id) {
+                \App\Services\Billing\BillingMonth::remember($request,$period->year_month);
+            } elseif ($request->has('month')) \App\Services\Billing\BillingMonth::resolve($request);
+        }
         $response = parent::handle($request, $next);
 
         if ($request->header('X-Inertia')) {
@@ -55,6 +61,7 @@ class HandleInertiaRequests extends Middleware
                 'facility' => fn () => $request->user()?->staff?->facility?->only(['id', 'name']),
                 'staff_role' => fn () => $request->user()?->staff?->role,
             ],
+            'billingMonth' => fn () => $request->session()->get('billing_work_month.'.$request->user()?->staff?->facility_id),
             'ziggy' => function () use ($request) {
                 return array_merge((new Ziggy)->toArray(), [
                     'location' => $request->url(),

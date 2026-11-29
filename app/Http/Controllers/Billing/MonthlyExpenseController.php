@@ -12,7 +12,7 @@ class MonthlyExpenseController extends Controller
     public function index(Request $request)
     {
         $facilityId = $this->facilityId();
-        $month      = $request->input('month', now()->format('Y-m'));
+        $month      = \App\Services\Billing\BillingMonth::resolve($request);
 
         $existing = MonthlyExpense::where('facility_id', $facilityId)
             ->where('year_month', $month)

@@ -175,7 +175,7 @@ const nextAction = computed(() => {
     case 3: return '提出用ZIPを出力'
     case 4: return '国保連へ伝送し、送信を記録'
     case 5: return '支払決定通知と請求額を照合'
-    default: return 'この月の請求は完了しています'
+    default: return '国保連請求の提出・支払確認は完了しています'
   }
 })
 </script>
@@ -233,30 +233,9 @@ const nextAction = computed(() => {
       <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
 
-        <!-- 請求業務ステップガイド -->
-        <div class="bg-white border border-gray-200 rounded-lg p-4">
-          <ol class="flex flex-wrap items-center gap-y-2">
-            <li v-for="(step, i) in flowSteps" :key="step.label" class="flex items-center">
-              <span :class="[
-                  'flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap',
-                  step.done ? 'bg-green-50 text-green-700'
-                    : i === currentStep ? 'bg-primary-600 text-white shadow'
-                      : 'bg-gray-100 text-gray-400',
-                ]">
-                <span :class="[
-                    'inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold',
-                    step.done ? 'bg-green-500 text-white' : i === currentStep ? 'bg-white text-primary-600' : 'bg-gray-300 text-white',
-                  ]">
-                  <template v-if="step.done">✓</template>
-                  <template v-else>{{ i + 1 }}</template>
-                </span>
-                {{ step.label }}
-              </span>
-              <svg v-if="i < flowSteps.length - 1" class="w-4 h-4 text-gray-300 mx-0.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/>
-              </svg>
-            </li>
-          </ol>
+        <!-- 国保連請求の詳細操作 -->
+        <div class="rounded-lg border bg-white p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-semibold text-gray-800">国保連への提出・支払確認</h3><Link :href="route('billing.workflow.index',{month:period.year_month})" class="text-sm text-primary-700 underline">5ステップの進捗へ</Link></div>
           <section class="mt-4 rounded-md bg-primary-50 p-4" aria-labelledby="next-action">
             <h3 id="next-action" class="font-semibold text-primary-900">{{ nextAction }}</h3>
             <p v-if="blocker && !page.props.errors?.billing" role="alert" class="mt-2 text-sm text-red-800">{{ blocker }}</p>

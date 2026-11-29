@@ -57,7 +57,7 @@ final class GuardianPrintService
             } elseif ($matches->count() !== 1 || !$detail?->child) {
                 $error = '対象月の請求明細を確認できません。';
             } else {
-                try { $guard->assertDetail($detail); }
+                try { $guard->assertDetail($detail); app(BillingWorkflow::class)->assertUpstream($facilityId,$month,$child->id); }
                 catch (ValidationException $exception) { $error = collect($exception->errors())->flatten()->first(); }
             }
             $invoiceError = null;
@@ -80,6 +80,9 @@ final class GuardianPrintService
                         || !$invoice->paid_at || (int) $invoice->paid_amount <= 0)) {
                         $status = 'skipped'; $reason = '入金日・入金額のある領収書のみ出力します。';
                     }
+                }
+                if (!$reason && $type === 'proxy' && !app(BillingWorkflow::class)->canNotifyGrant($facilityId,$month)) {
+                    $status='skipped';$reason='国保連からの実際の入金確認後に発行します。';
                 }
                 $rows[] = ['child_id' => $child->id, 'name' => $child->name, 'type' => $type,
                     'label' => self::TYPES[$type], 'status' => $status, 'reason' => $reason,

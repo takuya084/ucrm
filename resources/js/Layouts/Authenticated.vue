@@ -1,4 +1,5 @@
 <script setup>
+import BillingMonthBar from '@/Components/BillingMonthBar.vue'
 import { ref, onBeforeUnmount } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import BreezeDropdown from '@/Components/Dropdown.vue'
@@ -37,7 +38,8 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
         </div>
       </div>
       <header v-if="$slots.header" class="workspace-page-header sticky top-0 z-20 bg-white border-b px-4 sm:px-6 py-4"><slot name="header" /></header>
-      <main id="main-content" tabindex="-1" class="min-w-0">
+      <BillingMonthBar />
+                <main id="main-content" tabindex="-1" class="min-w-0">
         <div v-if="$page.props.errors?.billing" role="alert" class="bg-red-50 border border-red-300 text-red-900 p-4 text-sm whitespace-pre-line">
             {{ $page.props.errors.billing }}
           </div>
