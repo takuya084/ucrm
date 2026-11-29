@@ -123,7 +123,7 @@ class CopaymentCapService
 
             $this->recomputeAllocation($management->fresh('details'));
 
-            return $management->load('details');
+            return $management->fresh('details');
         });
     }
 
