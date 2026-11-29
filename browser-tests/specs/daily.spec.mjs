@@ -1069,3 +1069,26 @@ test('administrator can add a future dated billing rule and keeps the previous r
  await expect(page.getByText('適用開始日付きの算定ルールを追加しました。',{exact:true})).toBeVisible();
  await expect(page.locator('tbody tr')).toHaveCount(2);await expect(page.locator('tbody')).toContainText('2024-04-01');await expect(page.locator('tbody')).toContainText(tomorrow);
 });
+
+test('guardian printing supports child packets and all children performance-only in one PDF',async({page})=>{
+ fixture('guardian-print');await login(page,'admin');await visit(page,'/billing/guardian-print?month=2026-07','保護者資料の印刷');
+ await expect(page.getByText('2人選択',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'実績記録票のみ',exact:true}).click();
+ await expect(page.getByRole('radio',{name:'資料の種類ごとにまとめる'})).toBeChecked();
+ await page.getByRole('button',{name:'印刷内容を確認',exact:true}).click();
+ const preview=page.getByRole('region',{name:'印刷内容の確認'});
+ await expect(preview.getByText('出力 2件 ／ 対象外 0件 ／ 要確認 0件',{exact:true})).toBeVisible();
+ const responsePromise=page.waitForResponse(r=>r.url().endsWith('/billing/guardian-print/pdf')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'印刷用PDFを作成',exact:true}).click();
+ const response=await responsePromise;expect(response.status()).toBe(200);expect(response.headers()['content-type']).toContain('application/pdf');
+ expect((await response.body()).subarray(0,4).toString()).toBe('%PDF');expect(response.headers()['x-print-documents']).toBe('2');
+ await expect(page.getByRole('link',{name:'PDFを開いて印刷',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'月次配布セット',exact:true}).click();
+ await expect(page.getByRole('link',{name:'PDFを開いて印刷',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('radio',{name:'児童ごとにまとめる'})).toBeChecked();
+ await page.getByRole('button',{name:'印刷内容を確認',exact:true}).click();
+ await expect(preview.getByText('出力 7件 ／ 対象外 1件 ／ 要確認 0件',{exact:true})).toBeVisible();
+ await expect(preview.getByText('入金日・入金額のある領収書のみ出力します。',{exact:true})).toBeVisible();
+ await page.getByRole('checkbox',{name:'全員を選択',exact:true}).uncheck();
+ await expect(page.getByRole('button',{name:'印刷内容を確認',exact:true})).toBeDisabled();
+});

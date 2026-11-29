@@ -16,7 +16,7 @@ class PerformanceRecordPdfService
     /**
      * 単一児童分の実績記録票PDFを生成
      */
-    public function generate(BillingDetail $detail): string
+    public function generate(BillingDetail $detail, ?string $directory = null): string
     {
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
@@ -42,7 +42,7 @@ class PerformanceRecordPdfService
 
         $ym       = str_replace('-', '', $yearMonth);
         $filename = "performance_{$detail->billing_period_id}_{$detail->child_id}_{$ym}.pdf";
-        $path     = "performance-records/{$filename}";
+        $path     = ($directory ?? 'performance-records') . "/{$filename}";
         Storage::disk('local')->put($path, $pdf->output());
 
         return $path;
@@ -90,8 +90,12 @@ class PerformanceRecordPdfService
 
         // usage_record_id ごとに先頭1件を採用（同日複数行は集約）
         $recordsByDate = $detail->dailyServiceRecords
-            ->groupBy(fn($r) => $r->usageRecord?->date)
-            ->map(fn($group) => $group->first());
+            ->groupBy(fn($r) => $r->usageRecord?->date?->format('Y-m-d'))
+            ->map(function ($group) {
+                $record = clone ($group->first(fn ($row) => $row->serviceCodeMaster?->category === 'base') ?? $group->first());
+                $record->is_extension = $group->contains(fn ($row) => $row->is_extension);
+                return $record;
+            });
 
         $wdays = ['日', '月', '火', '水', '木', '金', '土'];
         $rows  = [];

@@ -82,6 +82,7 @@ const savePay = (inv) => {
           <button @click="generate" class="px-4 py-2 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600 transition">
             請求書一括生成
           </button>
+          <Link :href="route('billing.guardian-print.index', {month:selectedMonth})" class="rounded-md border border-primary-300 px-4 py-2 text-sm text-primary-800">保護者資料の印刷</Link>
         </div>
 
         <!-- 回収サマリ -->

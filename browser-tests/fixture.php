@@ -36,6 +36,9 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
+ } elseif ($command === 'guardian-print') {
+    require_once base_path('tests/Fixtures/guardian-print.php');
+    guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
  } elseif ($command === 'transport-summary') {
     $own=Child::where('name','架空児童a-active')->firstOrFail();
     $staff=Staff::where('facility_id',$own->facility_id)->where('role','staff')->firstOrFail();

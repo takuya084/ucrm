@@ -16,7 +16,7 @@ class ProxyReceiptNoticePdfService
     /**
      * 単一児童分の通知書PDFを生成
      */
-    public function generate(BillingDetail $detail): string
+    public function generate(BillingDetail $detail, ?string $directory = null): string
     {
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
@@ -44,7 +44,7 @@ class ProxyReceiptNoticePdfService
 
         $ym       = str_replace('-', '', $yearMonth);
         $filename = "proxy_receipt_{$detail->billing_period_id}_{$detail->child_id}_{$ym}.pdf";
-        $path     = "proxy-receipts/{$filename}";
+        $path     = ($directory ?? 'proxy-receipts') . "/{$filename}";
         Storage::disk('local')->put($path, $pdf->output());
 
         return $path;

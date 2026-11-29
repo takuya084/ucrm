@@ -13,6 +13,7 @@ COPY routes/ /app/routes/
 COPY public/ /app/public/
 COPY vendor/ /app/vendor/
 COPY tools/ /app/tools/
+COPY third_party/ /app/third_party/
 COPY tests/Fixtures/ /app/tests/Fixtures/
 COPY artisan composer.json /app/
 COPY tests/Fixtures/manual-demo/ /demo/
