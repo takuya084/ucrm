@@ -127,6 +127,21 @@ class BillingWorkflowTest extends TestCase
   $cert->update(['copayment_cap_monthly'=>4600,'is_free_of_charge'=>true]);
   $this->assertSame('none',$this->state()['roles'][0]['role']);$this->assertSame(0,$this->state()['steps'][2]['total']);
  }
+ public function test_first_draft_calculation_follows_actual_closing_without_waiting_for_cap_exchange():void {
+  $cert=$this->capChild();$cert->update(['cap_managing_facility_id'=>$this->facility->id]);$external=$this->external();$cert->externalFacilities()->attach($external->id);
+  $this->fixture['period']->delete();$this->mark('actual');
+  $this->postJson('/billing/calculate',['year_month'=>'2026-07','return_to_workflow'=>true])->assertRedirect('/billing/workflow?month=2026-07');
+  $period=\App\Models\BillingPeriod::where('facility_id',$this->facility->id)->where('year_month','2026-07')->sole();
+  $this->assertSame('draft',$period->status);$this->assertSame(2,$period->billingDetails()->count());
+  $this->assertFalse($this->state()['steps'][1]['tasks'][0]['done']);
+  $this->expectException(\Illuminate\Validation\ValidationException::class);
+  app(BillingCompletenessGuard::class)->assertPeriod($period);
+ }
+ public function test_workflow_draft_calculation_still_requires_actual_closing():void {
+  $this->capChild();$this->fixture['period']->delete();$this->role('self');
+  $this->postJson('/billing/calculate',['year_month'=>'2026-07','return_to_workflow'=>true])->assertStatus(422)->assertJsonValidationErrors('billing');
+  $this->assertDatabaseMissing('billing_periods',['facility_id'=>$this->facility->id,'year_month'=>'2026-07']);
+ }
  public function test_confirmation_history_cannot_be_overwritten():void {
   $this->mark('actual');$event=BillingWorkflowEvent::sole();$this->expectException(\LogicException::class);$event->update(['source_hash'=>str_repeat('0',64)]);
  }

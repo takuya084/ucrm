@@ -130,6 +130,16 @@ test('performance record time cells use the common picker and accept a two colum
  await expect(page.locator('input[type="time"]')).toHaveCount(0);
 });
 
+test('billing workflow offers its first draft calculation after actual closing before cap paperwork',async({page})=>{
+ fixture('billing-workflow-no-bill');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
+ await page.getByText('確認内容を入力して記録',{exact:true}).first().click();page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'確認して記録する',exact:true}).click();
+ await expect(page.getByRole('button',{name:'月次請求を計算する',exact:true})).toBeVisible();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'月次請求を計算する',exact:true}).click();
+ await expect(page.getByText('実績確認が済みました。次に請求の下書きを計算します。',{exact:true})).toHaveCount(0);
+ await expect(page.locator('[role=alert]')).toHaveCount(0);
+});
+
 test('login rejects wrong password, permits real login and logout', async ({page,isMobile}) => {
   await visit(page,'/login');
   await page.locator('#email').fill('admin-a@example.test');
