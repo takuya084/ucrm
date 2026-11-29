@@ -1103,6 +1103,9 @@ test('monthly billing workspace exposes five real stages and preserves its month
  page.once('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'確認して記録する',exact:true}).click();
  await expect(page.getByText('業務の確認記録を保存しました。',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button').filter({hasText:'STEP 1'})).toContainText('完了');
+ await page.reload();
+ await expect(page.getByRole('button').filter({hasText:'STEP 1'})).toContainText('完了');
  await page.getByRole('button').filter({hasText:'STEP 2'}).click();
  await page.getByRole('link',{name:'上限管理の明細・書類出力',exact:true}).click();
  await expect(page.locator('input[type="month"]')).toHaveValue('2026-07');

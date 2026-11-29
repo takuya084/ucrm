@@ -71,6 +71,10 @@ class BillingWorkflowTest extends TestCase
   $this->mark('result_sent:'.$child->id.':'.$external->id);$this->assertSame('complete',$this->state()['steps'][2]['status']);
   $bill=$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole();$this->assertSame(100,(int)$bill->cap_result_amount);
   app(BillingCompletenessGuard::class)->assertPeriod($this->fixture['period']);
+  $bill->update(['copayment_amount'=>200,'total_amount'=>2000]);
+  $this->assertFalse($this->task('result:'.$child->id)['can_record']);
+  $task=$this->task('result:'.$child->id);$state=$this->state();
+  $this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>$task['key'],'token'=>$task['token'],'revision'=>$state['revision'],'confirmed'=>true])->assertStatus(422);
  }
  public function test_external_manager_result_is_applied_before_guardian_billing_without_waiting_for_nhif_payment():void {
   $this->capChild();$external=$this->external();$this->role('other',$external->id);$this->mark('actual');$child=$this->fixture['children'][0];

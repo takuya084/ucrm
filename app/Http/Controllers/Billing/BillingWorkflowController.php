@@ -25,7 +25,7 @@ class BillingWorkflowController extends Controller
   ]);
   $workflow->record($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
   BillingMonth::remember($request,$input['month']);
-  return to_route('billing.workflow.index',['month'=>$input['month']])->with('message','業務の確認記録を保存しました。');
+  return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>'業務の確認記録を保存しました。','status'=>'success']);
  }
  public function calculateCap(Request $request,BillingWorkflow $workflow,CopaymentCapService $cap){
   $data=$request->validate(['month'=>['required','date_format:Y-m'],'child_id'=>['required','integer','min:1']]);

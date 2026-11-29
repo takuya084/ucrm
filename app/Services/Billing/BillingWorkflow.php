@@ -97,14 +97,15 @@ final class BillingWorkflow
    $listsReady=!array_filter($childLists,fn($t)=>!$t['done']);
    $management=$role==='self'?CopaymentCapManagement::where('managing_facility_id',$facilityId)->where('child_id',$child->id)->where('year_month',$month)->with('details')->first():null;
    $managed=$management?->details->first(fn($d)=>$d->facility_id===$facilityId);
+   $allocationCurrent=$managed&&$detail&&(int)$managed->total_amount===(int)$detail->total_amount&&(int)$managed->copayment_amount===(int)$detail->copayment_amount&&(int)$management->cap_amount===(int)$detail->copayment_cap;
    $resultSource=[$base,array_map(fn($t)=>[$t['key'],$t['done'],$t['token']],$childLists),
     $management?->only(['id','management_result','cap_amount']),$management?->details->map(fn($d)=>$d->only(['id','billable_facility_id','total_amount','copayment_amount','adjusted_amount']))->all(),
     $detail?->only(['cap_management_result_code','cap_managing_facility_code','cap_result_amount','copayment_cap_applied','insurance_amount'])];
    if(in_array($role,['self','other'],true)){
     $task=$this->task($events,'result:'.$child->id,$role==='self'?'管理結果を確認して請求へ反映':'管理結果票を受領し、請求へ反映',$resultSource,$extra+['action'=>$role==='self'?'result_self':'result_other','party_id'=>$manager?->id,'party_name'=>$manager?->name,'waiting'=>$role==='other',
      'amount'=>$role==='self'?$managed?->adjusted_amount:$detail?->cap_result_amount,'result_code'=>$role==='self'?$management?->management_result:$detail?->cap_management_result_code,'manager_code'=>$role==='self'?$facility->facility_code:$manager?->facility_number]);
-    $task['can_record']=$actual['done']&&$listsReady&&$detail!==null&&($role==='other'||$managed!==null);
-    $task['reason']=!$actual['done']?'利用実績を締めてください。':(!$listsReady?'一覧表のやり取りを完了してください。':(!$detail?'月次請求を計算してください。':($role==='self'&&!$managed?'上限管理を計算して金額を確認してください。':null)));
+    $task['can_record']=$actual['done']&&$listsReady&&$detail!==null&&($role==='other'||$allocationCurrent);
+    $task['reason']=!$actual['done']?'利用実績を締めてください。':(!$listsReady?'一覧表のやり取りを完了してください。':(!$detail?'月次請求を計算してください。':($role==='self'&&!$allocationCurrent?'上限管理の金額を再確認してください。確定済みなら上限管理の明細で確定を戻して再計算してください。':null)));
     $resultTasks[]=$task;
     if($role==='self')foreach($parties as $party){
      $sent=$this->task($events,'result_sent:'.$child->id.':'.$party->id,'管理結果票を送付済みとして記録',[$resultSource,$task['done'],$party->only(['id','name','facility_number'])],$extra+['action'=>'result_sent','party_id'=>$party->id,'party_name'=>$party->name]);
@@ -246,7 +247,9 @@ final class BillingWorkflow
   $bill=$this->detail($facility,$month,$task['child_id']);app(BillingCompletenessGuard::class)->assertDetail($bill);
   if($task['action']==='result_self'){
    $management=CopaymentCapManagement::where('managing_facility_id',$facility)->where('child_id',$task['child_id'])->where('year_month',$month)->with('details')->sole();
-   $line=$management->details->firstWhere('facility_id',$facility);$amount=$line?->adjusted_amount;$code=$management->management_result;$manager=Facility::findOrFail($facility)->facility_code;
+   $line=$management->details->firstWhere('facility_id',$facility);
+   if(!$line||(int)$line->total_amount!==(int)$bill->total_amount||(int)$line->copayment_amount!==(int)$bill->copayment_amount||(int)$management->cap_amount!==(int)$bill->copayment_cap)$this->fail('請求明細と上限管理の計算元が一致しません。上限管理の確定を戻して再計算してください。');
+   $amount=$line?->adjusted_amount;$code=$management->management_result;$manager=Facility::findOrFail($facility)->facility_code;
   }else{
    $amount=$data['amount']??null;$code=$data['result_code']??null;
    $manager=ExternalFacility::where('facility_id',$facility)->findOrFail($task['party_id'])->facility_number;
