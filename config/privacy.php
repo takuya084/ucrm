@@ -27,6 +27,7 @@ return [
         'support_plan_consents' => ['method' => 'paper'],
     ],
     'tables' => [
+        'billing_workflow_events' => ['payload' => 'text'],
         'personal_access_tokens' => ['name' => 'text'],
         'absence_calendars' => ['payload' => 'text'],
         'absence_notice_versions' => ['payload' => 'text'],

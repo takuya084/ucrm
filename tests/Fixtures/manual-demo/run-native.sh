@@ -19,3 +19,10 @@ php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php com
 php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php check
 php -d memory_limit=128M /app/tools/demo-review/billing-time-maintenance.php undo
 php -d memory_limit=128M /demo/check-fixture.php billing-restored
+
+php -d memory_limit=128M /demo/check-fixture.php workflow-legacy
+php -d memory_limit=128M /app/tools/demo-review/billing-workflow-maintenance.php prepare
+php -d memory_limit=128M /app/tools/demo-review/billing-workflow-maintenance.php commit
+php -d memory_limit=128M /app/tools/demo-review/billing-workflow-maintenance.php check
+php -d memory_limit=128M /app/tools/demo-review/billing-workflow-maintenance.php undo
+php -d memory_limit=128M /demo/check-fixture.php workflow-restored

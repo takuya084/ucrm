@@ -2,6 +2,19 @@
 use Illuminate\Support\Facades\{Artisan, DB, Storage};
 
 $app=require '/demo/bootstrap.php';
+if(($argv[1]??'')==='workflow-legacy'){
+    if(getenv('WORKFLOW_EXISTING_RULES')==='256m'){
+        if(Artisan::call('migrate',['--force'=>true,'--path'=>'database/migrations/2026_11_29_000001_add_billing_time_evidence.php'])!==0)throw new RuntimeException('Cannot prepare existing billing rules fixture.');
+    }
+    $migration=require '/app/database/migrations/2026_11_29_000002_create_billing_workflow_events.php';
+    $migration->down();DB::table('migrations')->where('migration','2026_11_29_000002_create_billing_workflow_events')->delete();
+    echo "LEGACY_WORKFLOW_SCHEMA_READY\n";exit(0);
+}
+if(($argv[1]??'')==='workflow-restored'){
+    DB::purge();$saved=json_decode(file_get_contents('/data/billing-workflow-v1.json'),true,512,JSON_THROW_ON_ERROR);
+    if(hash_file('sha256','/data/database.sqlite')!==$saved['before_sha256'])throw new RuntimeException('Workflow upgrade did not restore original bytes.');
+    echo "WORKFLOW_DATABASE_RESTORED\n";exit(0);
+}
 if(($argv[1]??'')==='billing-legacy'){
     $migration=require '/app/database/migrations/2026_11_29_000001_add_billing_time_evidence.php';
     $migration->down();DB::table('migrations')->where('migration','2026_11_29_000001_add_billing_time_evidence')->delete();

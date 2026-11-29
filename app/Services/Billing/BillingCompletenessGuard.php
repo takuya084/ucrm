@@ -35,6 +35,7 @@ class BillingCompletenessGuard
 
     public function assertInvoice(\App\Models\GuardianInvoice $invoice): void
     {
+        app(BillingWorkflow::class)->assertUpstream($invoice->facility_id,$invoice->year_month,$invoice->child_id);
         $detail = $invoice->billingDetail;
         if (!$detail || $detail->child_id !== $invoice->child_id
             || $detail->billingPeriod->facility_id !== $invoice->facility_id
@@ -50,6 +51,7 @@ class BillingCompletenessGuard
 
     public function assertPeriod(BillingPeriod $period): void
     {
+        app(BillingWorkflow::class)->assertUpstream($period->facility_id,$period->year_month);
         // Detect a completely omitted child's detail as well as incomplete existing details.
         foreach ($this->attendances($period)->get() as $record) {
             if (!$period->billingDetails()->where('child_id', $record->child_id)->exists()) {

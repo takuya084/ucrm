@@ -136,7 +136,7 @@ class BillingPeriodController extends Controller
 
         return Inertia::render('Billing/Index', [
             'periods'      => $periods,
-            'currentMonth' => $request->input('month', now()->format('Y-m')),
+            'currentMonth' => \App\Services\Billing\BillingMonth::resolve($request),
         ]);
     }
 
@@ -146,6 +146,7 @@ class BillingPeriodController extends Controller
     public function show(BillingPeriod $billingPeriod)
     {
         $this->authorizeFacility($billingPeriod);
+        \App\Services\Billing\BillingMonth::remember(request(),$billingPeriod->year_month);
 
         $billingPeriod->load([
             'facility:id,name,capacity_per_day',
@@ -236,6 +237,7 @@ class BillingPeriodController extends Controller
         session()->flash('message', "{$yearMonth}の請求計算が完了しました。");
         session()->flash('status', 'success');
 
+        if ($request->boolean('return_to_workflow')) return to_route('billing.workflow.index',['month'=>$yearMonth]);
         return to_route('billing.show', $period);
     }
 

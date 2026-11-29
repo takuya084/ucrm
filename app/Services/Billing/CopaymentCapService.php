@@ -8,6 +8,8 @@ use App\Models\CopaymentCapManagement;
 use App\Models\Child;
 use App\Models\ExternalFacility;
 use App\Models\Facility;
+use App\Models\GuardianInvoice;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,7 +20,7 @@ class CopaymentCapService
     /**
      * 児童の月間上限管理を計算
      */
-    public function calculateCap(Child $child, string $yearMonth, int $facilityId): ?CopaymentCapManagement
+    public function calculateCap(Child $child, string $yearMonth, int $facilityId, ?int $managingOverride = null): ?CopaymentCapManagement
     {
         $certificate = $child->recipientCertificates()
             ->where('status', 'active')
@@ -39,7 +41,7 @@ class CopaymentCapService
             return null;
         }
 
-        $managingFacilityId = $certificate->cap_managing_facility_id ?? $facilityId;
+        $managingFacilityId = $managingOverride ?? $certificate->cap_managing_facility_id ?? $facilityId;
 
         return DB::transaction(function () use ($child, $yearMonth, $managingFacilityId, $capAmount, $certificate) {
             $existing = CopaymentCapManagement::where([
@@ -119,26 +121,9 @@ class CopaymentCapService
                 ]);
             }
 
-            // 按分計算
-            $detailCount = $management->details()->count();
+            $this->recomputeAllocation($management->fresh('details'));
 
-            if ($totalCopayment <= $capAmount) {
-                // 上限以下：按分不要
-                $management->update([
-                    'total_copayment'     => $totalCopayment,
-                    'adjusted_copayment'  => $totalCopayment,
-                    'management_result'   => $detailCount > 1 ? '2' : '1',
-                    'status'              => in_array($management->status, ['sent','received','confirmed']) ? $management->status : 'created',
-                ]);
-            } else {
-                // 上限超過：按分が必要
-                $this->allocateAmongFacilities($management, $capAmount, $totalCopayment, $managingFacilityId);
-            }
-
-            // 自社請求明細へ上限管理結果を反映（国保連明細書の上限管理欄）
-            $this->syncBillingDetails($management->fresh('details'));
-
-            return $management->load('details');
+            return $management->fresh('details');
         });
     }
 
@@ -247,6 +232,11 @@ class CopaymentCapService
             }
 
             $adjusted = (int) $capDetail->adjusted_amount;
+            if ((int) $billingDetail->copayment_cap_applied !== $adjusted && GuardianInvoice::where('facility_id', $capDetail->facility_id)
+                ->where('child_id', $management->child_id)->where('year_month', $management->year_month)
+                ->get()->contains(fn ($invoice) => (int) $invoice->paid_amount > 0 || in_array($invoice->payment_status, ['paid', 'partial'], true))) {
+                throw ValidationException::withMessages(['billing' => '入金記録のある請求の負担額は変更できません。訂正内容を確認してください。']);
+            }
             $billingDetail->update([
                 'cap_management_result_code' => $management->management_result,
                 'cap_managing_facility_code' => $managingFacilityCode,
@@ -262,26 +252,36 @@ class CopaymentCapService
      */
     public function recomputeAllocation(CopaymentCapManagement $management): void
     {
-        $details = $management->details;
-        $totalCopayment = (int) $details->sum('copayment_amount');
-        $capAmount = $management->cap_amount;
-        $managingFacilityId = $management->managing_facility_id;
+        DB::transaction(function () use ($management) {
+            $details = $management->details;
+            $totalCopayment = (int) $details->sum('copayment_amount');
+            $capAmount = $management->cap_amount;
+            $managingFacilityId = $management->managing_facility_id;
+            $management->update(['status' => in_array($management->status, ['sent', 'received', 'confirmed'], true) ? $management->status : 'created']);
 
-        if ($totalCopayment <= $capAmount) {
-            foreach ($details as $d) {
-                $d->update(['adjusted_amount' => $d->copayment_amount]);
+            $own = $details->firstWhere('facility_id', $managingFacilityId);
+            if ($own && (int) $own->copayment_amount >= $capAmount) {
+                $this->allocateByPriority($details, $capAmount, $managingFacilityId);
+                $management->update(['total_copayment' => $totalCopayment, 'adjusted_copayment' => $capAmount, 'management_result' => '1']);
+                $this->syncBillingDetails($management->fresh('details'));
+                return;
             }
-            $management->update([
-                'total_copayment'    => $totalCopayment,
-                'adjusted_copayment' => $totalCopayment,
-                'management_result'  => $details->count() > 1 ? '2' : '1',
-            ]);
-            $this->syncBillingDetails($management->fresh('details'));
-            return;
-        }
+            if ($totalCopayment <= $capAmount) {
+                foreach ($details as $d) {
+                    $d->update(['adjusted_amount' => $d->copayment_amount]);
+                }
+                $management->update([
+                    'total_copayment'    => $totalCopayment,
+                    'adjusted_copayment' => $totalCopayment,
+                    'management_result'  => '2',
+                ]);
+                $this->syncBillingDetails($management->fresh('details'));
+                return;
+            }
 
-        $this->allocateAmongFacilities($management, $capAmount, $totalCopayment, $managingFacilityId);
-        $this->syncBillingDetails($management->fresh('details'));
+            $this->allocateAmongFacilities($management, $capAmount, $totalCopayment, $managingFacilityId);
+            $this->syncBillingDetails($management->fresh('details'));
+        });
     }
 
     /**
