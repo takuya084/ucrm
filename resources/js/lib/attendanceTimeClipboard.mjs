@@ -1,15 +1,9 @@
 import {parseShiftTsv} from './shiftClipboard.mjs'
 
-export const attendanceTimes = Array.from({length: 288}, (_, i) =>
-  `${String(Math.floor(i / 12)).padStart(2, '0')}:${String(i % 12 * 5).padStart(2, '0')}`)
-const allowed = new Set(attendanceTimes)
-
+import {timeChoices, parseTime} from './timeInput.mjs'
+export const attendanceTimes = timeChoices(5)
 export function attendanceTime(raw, existing = '') {
-  let value = String(raw).trim().normalize('NFKC')
-  if (['', '未設定', '--:--'].includes(value)) return ''
-  if (/^\d{1,2}:\d{2}(?::00)?$/.test(value)) value = value.slice(0, value.length > 5 ? -3 : undefined).padStart(5, '0')
-  if (allowed.has(value) || (value === existing && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) return value
-  throw new Error('時刻は00:00〜23:55の5分刻みで指定してください。変更していません。')
+  return parseTime(raw, {choices: attendanceTimes, existing, message: '時刻は00:00〜23:55の5分刻みで指定してください。変更していません。'})
 }
 
 export function planAttendanceTimePaste({text, start, rows, read}) {

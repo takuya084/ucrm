@@ -15,7 +15,7 @@ export async function request(url, method='GET', payload) {
 }
 export function mountAbsences(root, options) {
   const drafts=new Map()
-  let data, dirty=false, busy=false, disposed=false, savedMessage=''
+  let data, dirty=false, busy=false, disposed=false, savedMessage='', cleanupFields=()=>{}
   const name=id=>data.children.find(c=>c.id===id)?.name || '登録済み児童'
   const optionsHtml=(list,value,empty='選択してください')=>`<option value="">${empty}</option>`+list.map(p=>`<option value="${escape(p.value ?? p.id)}" ${String(p.value ?? p.id)===String(value)?'selected':''}>${escape(p.label ?? p.name)}</option>`).join('')
   const input=(key,label,value,type='text')=>`<label>${label}<input name="${key}" type="${type}" value="${escape(value)}" ${type==='text'?'maxlength="2000"':''}></label>`
@@ -46,6 +46,7 @@ export function mountAbsences(root, options) {
   }
   function render() {
     if(disposed)return
+    cleanupFields()
     root.innerHTML=`<div class="ab-board"><div class="ab-toolbar"><strong>欠席連絡・相談記録</strong><button type="button" class="ab-refresh" data-refresh>最新の状態に更新</button></div><p data-global role="status">${escape(savedMessage)}</p>
     <div class="ab-toolbar ab-add-row"><label>児童<select data-child-select aria-label="児童">${optionsHtml(data.children.filter(c=>!data.rows.some(r=>r.child_id===c.id)),null)}</select></label><button type="button" data-add>欠席記録を追加</button></div>
     ${data.rows.length?data.rows.map(form).join(''):'<p>この日の欠席記録はありません。</p>'}
@@ -65,11 +66,11 @@ export function mountAbsences(root, options) {
         try{await options.save({date:options.date,child_id:row.child_id,revision:row.revision,payload});drafts.delete(row.child_id);dirty=drafts.size>0;savedMessage='保存しました。';await load(false,true)}catch(e){el.querySelector('[data-error]').textContent=e.message;dirty=true}finally{busy=false;thaw();if(button.isConnected)button.disabled=false}
       }
     })
-
+    cleanupFields=options.enhanceFields?.(root) || (()=>{})
   }
   async function load(confirmDirty=false,preserveDrafts=false) {if(confirmDirty && dirty && !confirm('未保存の入力を破棄して最新の一覧を読み込みますか？'))return;root.setAttribute('aria-busy','true');const thaw=freeze(root);try{const fresh=await options.load();if(disposed)return;if(preserveDrafts){for(const draft of drafts.values()){const i=fresh.rows.findIndex(row=>row.child_id===draft.child_id);if(i<0)fresh.rows.push(draft);else fresh.rows[i]=draft}}else {drafts.clear()}data=fresh;dirty=drafts.size>0;render()}catch(e){if(disposed)return;if(!data)root.innerHTML='<p role="alert"></p>';(root.querySelector('[data-global]')||root.querySelector('[role=alert]')).textContent=e.message}finally{root.setAttribute('aria-busy','false');thaw()}}
   const before=event=>{if(dirty){event.preventDefault();event.returnValue=''}};window.addEventListener('beforeunload',before);load()
-  return {destroy(){disposed=true;window.removeEventListener('beforeunload',before)},hasChanges:()=>dirty}
+  return {destroy(){disposed=true;cleanupFields();window.removeEventListener('beforeunload',before)},hasChanges:()=>dirty}
 }
 export function mountAbsenceCalendar(root, options) {
   let calendar=null,dirty=false,busy=false,disposed=false,message=''

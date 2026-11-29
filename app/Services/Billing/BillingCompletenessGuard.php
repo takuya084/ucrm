@@ -52,6 +52,22 @@ class BillingCompletenessGuard
     public function assertPeriod(BillingPeriod $period): void
     {
         app(BillingWorkflow::class)->assertUpstream($period->facility_id,$period->year_month);
+        $this->assertCalculatedRecords($period);
+    }
+
+    /** Draft calculation precedes the list/result exchange; confirmation and output still require it. */
+    public function assertCalculation(BillingPeriod $period): void
+    {
+        $workflow=app(BillingWorkflow::class);
+        if ($workflow->adopted($period->facility_id,$period->year_month)) {
+            $actual=$workflow->overview($period->facility_id,$period->year_month,false)['steps'][0]['tasks'][0];
+            if (!$actual['done']) throw ValidationException::withMessages(['billing'=>'請求業務のSTEP1で利用実績を確認して締めてから、下書きを計算してください。']);
+        }
+        $this->assertCalculatedRecords($period);
+    }
+
+    private function assertCalculatedRecords(BillingPeriod $period): void
+    {
         // Detect a completely omitted child's detail as well as incomplete existing details.
         foreach ($this->attendances($period)->get() as $record) {
             if (!$period->billingDetails()->where('child_id', $record->child_id)->exists()) {

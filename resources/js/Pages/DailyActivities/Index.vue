@@ -1,4 +1,5 @@
 <script setup>
+import TimeInput from '@/Components/TimeInput.vue'
 import MenuDestination from '@/Components/MenuDestination.vue'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import Authenticated from '@/Layouts/Authenticated.vue'
@@ -109,7 +110,7 @@ const remove = (activity) => {
               <input v-model="form.title" :required="!form.program_id" maxlength="255"
                 placeholder="プログラム選択時は省略可" class="mt-1 block w-full rounded-md border-gray-300" />
             </label>
-            <label>開始時刻<input v-model="form.starts_at" type="time" class="mt-1 block w-full rounded-md border-gray-300" /></label>
+            <label>開始時刻<TimeInput v-model="form.starts_at" class="mt-1 block w-full rounded-md border-gray-300" :step="1" aria-label="開始時刻" /></label>
             <label>担当者
               <select v-model="form.staff_id" class="mt-1 block w-full rounded-md border-gray-300">
                 <option :value="null">未定</option>

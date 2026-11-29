@@ -1,4 +1,5 @@
 <script setup>
+import TimeInput from '@/Components/TimeInput.vue'
 import { groupTransportAssignments } from '@/lib/transportOverview.mjs'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -160,7 +161,7 @@ onUnmounted(() => clearInterval(timer))
               </select>
             </label>
             <label class="space-y-1">時刻
-              <input aria-label="時刻" v-model="form.scheduled_time" :disabled="shared" type="time" class="block rounded-md border-gray-300 text-sm" />
+              <TimeInput aria-label="時刻" v-model="form.scheduled_time" :disabled="shared" class="block rounded-md border-gray-300 text-sm" :step="1" />
             </label>
             <label class="space-y-1">場所
               <input aria-label="場所" v-model="form.location" :disabled="shared" type="text" maxlength="120" class="block max-w-full rounded-md border-gray-300 text-sm" />

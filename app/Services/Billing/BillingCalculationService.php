@@ -67,7 +67,7 @@ class BillingCalculationService
                 $this->calculateChildBilling($period, $child, $facility, $yearMonth);
             }
 
-            $this->completeness->assertPeriod($period);
+            $this->completeness->assertCalculation($period);
             $period->update(['status' => 'draft']);
 
             return $period->load('billingDetails.child', 'billingDetails.billingDetailLines');

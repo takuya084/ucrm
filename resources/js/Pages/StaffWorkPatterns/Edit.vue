@@ -1,4 +1,5 @@
 <script setup>
+import TimeInput from '@/Components/TimeInput.vue'
 import {shiftTimes} from '@/lib/shiftClipboard.mjs'
 import {useShiftClipboard} from '@/lib/useShiftClipboard.mjs'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
@@ -91,17 +92,15 @@ const save = () => {
                     </select>
                   </td>
                   <td class="py-2 px-2">
-                    <select
+                    <TimeInput
                       data-shift-cell :data-clip-row="i" :data-clip-col="1"
                       :aria-label="`${dayLabels[p.day_of_week]}曜日 開始時刻`"
                       :class="{'shift-clipboard-selected': clipboard.selected(i, 1)}"
                       v-if="!isOff(p.work_type)"
-                      v-model="p.start_time"
+                      :model-value="p.start_time || ''" @update:model-value="p.start_time = $event || null"
                       class="w-full border border-gray-300 rounded-md px-2 py-1 text-sm"
-                    >
-                      <option :value="null">--:--</option>
-                      <option v-for="t in timeOptions" :key="t" :value="t">{{ t }}</option>
-                    </select>
+                      :choices="timeOptions"
+                    />
                     <span v-else class="text-gray-400 text-sm">—</span>
                   </td>
                 </tr>

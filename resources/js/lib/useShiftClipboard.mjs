@@ -25,7 +25,10 @@ export function useShiftClipboard({rows, cols, read, write, labels, times, canEd
     } else { anchor.value = p; end.value = p }
   }
   const copy = event => {
-    if (!cell(event) || !anchor.value || !event.clipboardData) return
+    const target=cell(event)
+    if (!target || !anchor.value || !event.clipboardData) return
+    const range=shiftRectangle(anchor.value,end.value)
+    if (range.top===range.bottom&&range.left===range.right&&target.el.tagName==='INPUT'&&target.el.selectionEnd>target.el.selectionStart)return
     event.preventDefault()
     event.clipboardData.setData('text/plain', copyShiftRange(shiftRectangle(anchor.value, end.value), read))
     status.value = '選択範囲をコピーしました。'
@@ -38,6 +41,8 @@ export function useShiftClipboard({rows, cols, read, write, labels, times, canEd
     try {
       const changes = planShiftPaste({text: event.clipboardData.getData('text/plain'), start, rows: rows(), cols: cols(), read, labels: labels(), times})
       changes.forEach(c => write(c.row, c.col, c.value))
+      const target=cell(event)
+      if(target.el.tagName==='INPUT')target.el.value=read(target.row,target.col)||''
       status.value = '貼り付けました。「保存」で反映してください。'
     } catch (error) {
       status.value = error.message; window.alert(error.message)

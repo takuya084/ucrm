@@ -1,4 +1,5 @@
 <script setup>
+import TimeInput from '@/Components/TimeInput.vue'
 import ExtensionPlanFields from '@/Components/ExtensionPlanFields.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
@@ -179,11 +180,11 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               <div class="grid grid-cols-3 gap-4">
                 <div>
                   <label :class="labelClass">開始時刻</label>
-                  <input v-model="form.planned_start_time" type="time" :class="inputClass" @change="syncDuration" />
+                  <TimeInput v-model="form.planned_start_time" :class="inputClass" @change="syncDuration" :step="1" aria-label="支援の開始時刻" />
                 </div>
                 <div>
                   <label :class="labelClass">終了時刻</label>
-                  <input v-model="form.planned_end_time" type="time" :class="inputClass" @change="syncDuration" />
+                  <TimeInput v-model="form.planned_end_time" :class="inputClass" @change="syncDuration" :step="1" aria-label="支援の終了時刻" />
                 </div>
                 <div>
                   <label :class="labelClass">支援時間（分）</label>

@@ -1,4 +1,6 @@
 <script setup>
+import TimeInput from '@/Components/TimeInput.vue'
+import {displayTime} from '@/lib/timeInput.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -15,8 +17,8 @@ const form = reactive({
   name_kana:        props.school.name_kana ?? '',
   address:          props.school.address ?? '',
   school_type:      props.school.school_type ?? 'elementary',
-  end_time_regular: props.school.end_time_regular ?? '',
-  end_time_early:   props.school.end_time_early ?? '',
+  end_time_regular: displayTime(props.school.end_time_regular),
+  end_time_early:   displayTime(props.school.end_time_early),
   memo:             props.school.memo ?? '',
 })
 
@@ -87,11 +89,11 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
             <div class="grid grid-cols-2 gap-4">
               <div>
                 <label :class="labelClass">通常下校時刻</label>
-                <input v-model="form.end_time_regular" type="time" :class="inputClass" />
+                <TimeInput v-model="form.end_time_regular" :class="inputClass" :step="1" aria-label="通常下校時刻" />
               </div>
               <div>
                 <label :class="labelClass">早退・短縮時下校時刻</label>
-                <input v-model="form.end_time_early" type="time" :class="inputClass" />
+                <TimeInput v-model="form.end_time_early" :class="inputClass" :step="1" aria-label="早退・短縮時下校時刻" />
               </div>
             </div>
 
