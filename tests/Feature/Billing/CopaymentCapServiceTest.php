@@ -122,7 +122,7 @@ class CopaymentCapServiceTest extends TestCase
     {
         $management = $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
 
-        $this->assertSame('1', $management->management_result);
+        $this->assertSame('2', $management->management_result);
         $this->assertSame(4000, (int) $management->adjusted_copayment);
     }
 
@@ -131,7 +131,7 @@ class CopaymentCapServiceTest extends TestCase
         $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
 
         $this->billingDetail->refresh();
-        $this->assertSame('1', $this->billingDetail->cap_management_result_code);
+        $this->assertSame('2', $this->billingDetail->cap_management_result_code);
         $this->assertSame('1310000001', $this->billingDetail->cap_managing_facility_code);
         $this->assertSame(4000, (int) $this->billingDetail->cap_result_amount);
         $this->assertSame(4000, (int) $this->billingDetail->copayment_cap_applied);
@@ -147,4 +147,32 @@ class CopaymentCapServiceTest extends TestCase
         $this->billingDetail->refresh();
         $this->assertNull($this->billingDetail->cap_management_result_code);
     }
+    public function test_manager_alone_reaching_cap_uses_result_one_and_zero_for_other_facilities(): void
+    {
+        $this->billingDetail->update(['copayment_amount' => 5000]);
+        $external = ExternalFacility::create(['facility_id' => $this->facility->id, 'service_type' => 'houday', 'facility_number' => '1310000002', 'name' => '架空協力先']);
+        $this->certificate->externalFacilities()->attach($external->id);
+        $management = $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
+        $management->details()->where('billable_facility_type', ExternalFacility::class)->update(['copayment_amount' => 2000]);
+        $this->service()->recomputeAllocation($management->fresh('details'));
+        $management->refresh()->load('details');
+        $this->assertSame('1', $management->management_result);
+        $this->assertSame(4600, (int) $management->details->firstWhere('facility_id', $this->facility->id)->adjusted_amount);
+        $this->assertSame(0, (int) $management->details->firstWhere('billable_facility_type', ExternalFacility::class)->adjusted_amount);
+    }
+
+    public function test_cap_recalculation_cannot_change_a_paid_guardian_invoice(): void
+    {
+        $guardian = \App\Models\Guardian::create(['name' => '架空保護者']);
+        \App\Models\GuardianInvoice::create(['billing_detail_id' => $this->billingDetail->id, 'guardian_id' => $guardian->id, 'facility_id' => $this->facility->id, 'child_id' => $this->child->id, 'year_month' => self::YEAR_MONTH, 'copayment_amount' => 4000, 'total_amount' => 4000, 'paid_amount' => 100, 'payment_status' => 'partial']);
+        $this->certificate->update(['copayment_cap_monthly' => 3000]);
+        try {
+            $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
+            $this->fail('Paid amount must be protected.');
+        } catch (\Illuminate\Validation\ValidationException $error) {
+            $this->assertSame(4000, (int) $this->billingDetail->fresh()->copayment_cap_applied);
+            $this->assertDatabaseCount('copayment_cap_managements', 0);
+        }
+    }
+
 }

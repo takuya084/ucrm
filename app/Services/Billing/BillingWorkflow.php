@@ -254,6 +254,7 @@ final class BillingWorkflow
   if($amount===null||!in_array((string)$code,['1','2','3'],true)||!preg_match('/^\d{10}$/D',(string)$manager))$this->fail('管理結果の金額・結果区分・管理事業所番号（10桁）を確認してください。');
   $max=min((int)$bill->copayment_amount,max(0,(int)$bill->copayment_cap));
   if((int)$amount<0||(int)$amount>$max)$this->fail('管理後の負担額が自事業所の利用者負担額・上限額を超えています。');
+  if($task['action']==='result_other'&&(((string)$code==='1'&&(int)$amount!==0)||((string)$code==='2'&&(int)$amount!==(int)$bill->copayment_amount)))$this->fail('管理結果区分と自事業所の負担額が一致しません。区分1は0円、区分2は調整前の負担額です。');
   $values=['cap_management_result_code'=>(string)$code,'cap_managing_facility_code'=>(string)$manager,'cap_result_amount'=>(int)$amount,
    'copayment_cap_applied'=>(int)$amount,'insurance_amount'=>(int)$bill->total_amount-(int)$amount];
   if($bill->billingPeriod->isLocked()){

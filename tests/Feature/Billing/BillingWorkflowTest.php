@@ -47,7 +47,7 @@ class BillingWorkflowTest extends TestCase
   $this->assertStringStartsWith('pii:v1:',$payload);$this->assertStringNotContainsString('架空の実績確認メモ',$payload);
   UsageRecord::where('child_id',$this->fixture['children'][0]->id)->first()->update(['check_out_time'=>'16:05']);
   $this->assertTrue($this->task('actual')['stale']);$this->assertFalse($this->task('actual')['done']);
-  $this->postJson('/billing/'.$this->fixture['period']->id.'/confirm')->assertStatus(422)->assertJsonValidationErrors('billing');
+  $this->patchJson('/billing/'.$this->fixture['period']->id.'/confirm')->assertStatus(422)->assertJsonValidationErrors('billing');
   $this->assertSame(0,Artisan::call('privacy:verify'));
  }
  public function test_missing_checkout_and_early_month_closing_are_blocked():void {
@@ -74,7 +74,7 @@ class BillingWorkflowTest extends TestCase
  }
  public function test_external_manager_result_is_applied_before_guardian_billing_without_waiting_for_nhif_payment():void {
   $this->capChild();$external=$this->external();$this->role('other',$external->id);$this->mark('actual');$child=$this->fixture['children'][0];
-  $this->mark('list:'.$child->id.':'.$external->id);$this->mark('result:'.$child->id,['amount'=>20,'result_code'=>'2']);
+  $this->mark('list:'.$child->id.':'.$external->id);$this->mark('result:'.$child->id,['amount'=>20,'result_code'=>'3']);
   $bill=$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole();$this->assertSame(20,(int)$bill->copayment_cap_applied);$this->assertSame(980,(int)$bill->insurance_amount);
   $this->fixture['period']->update(['status'=>'confirmed']);$this->fixture['period']->billingDetails()->update(['status'=>'confirmed']);
   app(GuardianInvoicePdfService::class)->createInvoicesFromBillingPeriod($this->fixture['period']->fresh());
@@ -84,8 +84,10 @@ class BillingWorkflowTest extends TestCase
   $this->capChild();$external=$this->external();$this->role('other',$external->id);$this->mark('actual');$child=$this->fixture['children'][0];$this->mark('list:'.$child->id.':'.$external->id);
   $task=$this->task('result:'.$child->id);$s=$this->state();$base=['month'=>'2026-07','key'=>$task['key'],'token'=>$task['token'],'revision'=>$s['revision'],'confirmed'=>true];
   $this->postJson('/billing/workflow/record',$base+['data'=>['amount'=>101,'result_code'=>'2']])->assertStatus(422);
-  $this->fixture['invoices'][0]->update(['payment_status'=>'partial','paid_amount'=>40,'paid_at'=>'2026-07-10']);
   $this->postJson('/billing/workflow/record',$base+['data'=>['amount'=>20,'result_code'=>'2']])->assertStatus(422);
+  $this->postJson('/billing/workflow/record',$base+['data'=>['amount'=>20,'result_code'=>'1']])->assertStatus(422);
+  $this->fixture['invoices'][0]->update(['payment_status'=>'partial','paid_amount'=>40,'paid_at'=>'2026-07-10']);
+  $this->postJson('/billing/workflow/record',$base+['data'=>['amount'=>20,'result_code'=>'3']])->assertStatus(422);
   $this->assertSame(100,(int)$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole()->copayment_cap_applied);
  }
  public function test_data_export_and_payment_decision_alone_do_not_mean_accepted_or_received():void {
@@ -102,7 +104,7 @@ class BillingWorkflowTest extends TestCase
   $this->fixture['invoices'][0]->update(['payment_status'=>'paid','paid_amount'=>100,'paid_at'=>'2026-08-01']);$this->assertTrue($this->task('invoice:'.$child->id)['done']);
  }
  public function test_ordinary_staff_and_foreign_counterparties_cannot_record_progress():void {
-  $this->capChild();$other=Facility::create(['name'=>'架空別施設','capacity_per_day'=>10]);$external=ExternalFacility::create(['facility_id'=>$other->id,'name'=>'架空他施設の相手','service_type'=>'after_school']);$row=$this->state()['roles'][0];
+  $this->capChild();$other=Facility::create(['name'=>'架空別施設','capacity_per_day'=>10]);$external=ExternalFacility::create(['facility_id'=>$other->id,'name'=>'架空他施設の相手','facility_number'=>'2222222222','service_type'=>'after_school']);$row=$this->state()['roles'][0];
   $input=['month'=>'2026-07','key'=>'role:'.$row['child_id'],'token'=>$row['token'],'revision'=>0,'confirmed'=>true,'data'=>['role'=>'other','manager_id'=>$external->id]];
   $this->postJson('/billing/workflow/record',$input)->assertStatus(422);$this->assertDatabaseCount('billing_workflow_events',0);
   auth()->user()->staff->update(['role'=>'staff']);$this->get('/billing/workflow?month=2026-07')->assertForbidden();$this->postJson('/billing/workflow/record',$input)->assertForbidden();

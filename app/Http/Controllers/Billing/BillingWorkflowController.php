@@ -15,7 +15,7 @@ class BillingWorkflowController extends Controller
   $input=$request->validate([
    'month'=>['required','date_format:Y-m'],'key'=>['required','string','max:100'],
    'token'=>['required','string','size:64'],'revision'=>['required','integer','min:0'],
-   'confirmed'=>['required','accepted'],'undo'=>['sometimes','boolean'],'data'=>['sometimes','array:role,manager_id,total_amount,copayment_amount,amount,result_code,reference,reason,receipt_status,date'],
+   'confirmed'=>['required','accepted'],'undo'=>['sometimes','boolean'],'data'=>['sometimes','array:role,manager_id,total_amount,copayment_amount,amount,result_code,reference,reason,receipt_status,date,waived'],
    'data.waived'=>['sometimes','boolean'],
    'data.role'=>['sometimes','in:self,other'],'data.manager_id'=>['sometimes','nullable','integer','min:1'],
    'data.total_amount'=>['sometimes','integer','min:0','max:1000000000'],'data.copayment_amount'=>['sometimes','integer','min:0','max:1000000000'],

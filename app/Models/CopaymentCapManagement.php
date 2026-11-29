@@ -39,9 +39,9 @@ class CopaymentCapManagement extends Model
     ];
 
     public const RESULT_LABELS = [
-        '1' => '管理結果なし',
-        '2' => '管理結果あり',
-        '3' => '管理結果あり（按分）',
+        '1' => '管理事業所のみで上限到達',
+        '2' => '合計が上限以内（調整不要）',
+        '3' => '合計が上限超過（調整あり）',
     ];
 
     public const STATUS_LABELS = [
