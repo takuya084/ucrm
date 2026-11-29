@@ -107,7 +107,8 @@ final class GuardianPrintService
         $absolute = Storage::disk('local')->path($directory);
         File::makeDirectory($absolute, 0700, true);
         // Also clean up on a disconnected request or a fatal runtime failure.
-        register_shutdown_function(static fn () => File::deleteDirectory($absolute));
+        $filesystem = new \Illuminate\Filesystem\Filesystem();
+        register_shutdown_function(static fn () => $filesystem->deleteDirectory($absolute));
         try {
             $paths = [];
             foreach ($preview['rows'] as $row) {
