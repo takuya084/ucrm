@@ -37,7 +37,7 @@ final class BillingWorkflow
   $facility=Facility::findOrFail($facilityId);
   $records=UsageRecord::where('facility_id',$facilityId)->where('date','like',$month.'%')->orderBy('id')->get();
   $assignments=DB::table('daily_transport_assignments')->where('facility_id',$facilityId)->where('service_date','like',$month.'%')->orderBy('id')->get();
-  $actualData=$records->map(fn($r)=>$r->only(['id','child_id','date','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','memo','billing_context']))->all();
+  $actualData=$records->map(fn($r)=>$r->only(['id','child_id','date','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','memo','billing_context','is_school_day','service_type','absent_reason']))->all();
   $actualHash=$this->hash([$actualData,$assignments->map(fn($a)=>[(int)$a->child_id,$a->service_date])->all()]);
   $issues=[];
   foreach($records as $record){
@@ -69,7 +69,7 @@ final class BillingWorkflow
    $roleSource=[$cert?->getRawOriginal(),$cert?->externalFacilities->map(fn($e)=>[$e->id,$e->name,$e->facility_number])->all()];
    $roleEvent=$events->get('role:'.$child->id);
    $override=$roleEvent&&hash_equals($roleEvent->source_hash,$this->hash($roleSource))&&($roleEvent->payload['done']??false)?$roleEvent->payload:null;
-   $role=!$cert?'unknown':(!$cert->is_cap_management_target?'none':($override['role']??($cert->cap_managing_facility_id===$facilityId?'self':'unknown')));
+   $role=!$cert?'unknown':(!$cert->is_cap_management_target||$cert->is_free_of_charge||($cert->copayment_cap_monthly!==null&&(int)$cert->copayment_cap_monthly===0)?'none':($override['role']??($cert->cap_managing_facility_id===$facilityId?'self':'unknown')));
    $manager=$role==='other'?$external->get((int)($override['manager_id']??0)):null;
    if($role==='other'&&!$manager)$role='unknown';
    $parties=$cert?->externalFacilities->filter(fn($e)=>$external->has($e->id))->values()??collect();

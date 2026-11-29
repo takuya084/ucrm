@@ -117,6 +117,12 @@ class BillingWorkflowTest extends TestCase
   $this->assertTrue($this->task('list:'.$child->id.':'.$external->id)['done']);
   $this->assertSame('一覧表の提出不要を通知済み',$this->task('list:'.$child->id.':'.$external->id)['label']);
  }
+ public function test_zero_cap_and_free_of_charge_children_do_not_get_impossible_management_tasks():void {
+  $cert=$this->capChild();$cert->update(['cap_managing_facility_id'=>$this->facility->id,'copayment_cap_monthly'=>0]);
+  $this->assertSame('none',$this->state()['roles'][0]['role']);$this->assertSame(0,$this->state()['steps'][2]['total']);
+  $cert->update(['copayment_cap_monthly'=>4600,'is_free_of_charge'=>true]);
+  $this->assertSame('none',$this->state()['roles'][0]['role']);$this->assertSame(0,$this->state()['steps'][2]['total']);
+ }
  public function test_confirmation_history_cannot_be_overwritten():void {
   $this->mark('actual');$event=BillingWorkflowEvent::sole();$this->expectException(\LogicException::class);$event->update(['source_hash'=>str_repeat('0',64)]);
  }
