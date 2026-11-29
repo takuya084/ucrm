@@ -1,4 +1,6 @@
 <script setup>
+import TimeInput from '@/Components/TimeInput.vue'
+import {useAttendanceTimeClipboard} from '@/lib/useAttendanceTimeClipboard.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
@@ -53,6 +55,15 @@ const isDirty = (id) => JSON.stringify(editable.value[id]) !== JSON.stringify(or
 const dirtyCount = computed(() =>
   Object.keys(editable.value).filter(id => isDirty(id)).length
 )
+
+const timeRows=computed(()=>props.grouped.flatMap(group=>group.records))
+const timeClipboard=useAttendanceTimeClipboard({
+  rows:()=>timeRows.value.length,
+  read:(row,col)=>editable.value[timeRows.value[row].id][col?'check_out_time':'check_in_time'],
+  write:(row,col,value)=>{editable.value[timeRows.value[row].id][col?'check_out_time':'check_in_time']=value},
+  save:()=>{},
+})
+watch(()=>props.grouped,()=>timeClipboard.reset())
 
 const save = () => {
   const changed = Object.values(editable.value)
@@ -112,12 +123,13 @@ const save = () => {
         </div>
 
         <!-- 児童別実績 -->
+        <p v-if="timeClipboard.status.value" role="status" class="mb-2 text-sm text-gray-600">{{timeClipboard.status.value}}「変更を保存」で反映してください。</p>
         <div v-for="group in grouped" :key="group.child.id" class="bg-white border border-gray-200 rounded-lg overflow-hidden">
           <div class="px-5 py-3 border-b bg-gray-50">
             <h3 class="text-sm font-semibold text-gray-700">{{ group.child.name }}（{{ group.child.name_kana }}）</h3>
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full text-sm">
+            <table class="w-full text-sm" @focusin="timeClipboard.focus" @pointerdown="timeClipboard.pointer" @copy="timeClipboard.copy" @paste="timeClipboard.paste" @keydown="timeClipboard.keydown">
               <thead class="bg-gray-50 text-gray-500 text-xs">
                 <tr>
                   <th class="px-3 py-2 text-left">日付</th>
@@ -140,13 +152,13 @@ const save = () => {
                     </span>
                   </td>
                   <td class="px-3 py-2 text-center text-xs">
-                    <input v-if="!locked" v-model="editable[rec.id].check_in_time" type="time"
-                      class="border border-gray-300 rounded-md px-1.5 py-1 text-xs w-24" />
+                    <TimeInput v-if="!locked" v-model="editable[rec.id].check_in_time"
+                      data-attendance-time :data-clip-row="timeRows.findIndex(row=>row.id===rec.id)" :data-clip-col="0" :class="{'shift-clipboard-selected':timeClipboard.selected(timeRows.findIndex(row=>row.id===rec.id),0)}" class="border border-gray-300 rounded-md px-1.5 py-1 text-xs w-28" :aria-label="group.child.name+' '+rec.date+'の来所時刻'" />
                     <span v-else>{{ rec.check_in_time ?? '-' }}</span>
                   </td>
                   <td class="px-3 py-2 text-center text-xs">
-                    <input v-if="!locked" v-model="editable[rec.id].check_out_time" type="time"
-                      class="border border-gray-300 rounded-md px-1.5 py-1 text-xs w-24" />
+                    <TimeInput v-if="!locked" v-model="editable[rec.id].check_out_time"
+                      data-attendance-time :data-clip-row="timeRows.findIndex(row=>row.id===rec.id)" :data-clip-col="1" :class="{'shift-clipboard-selected':timeClipboard.selected(timeRows.findIndex(row=>row.id===rec.id),1)}" class="border border-gray-300 rounded-md px-1.5 py-1 text-xs w-28" :aria-label="group.child.name+' '+rec.date+'の退所時刻'" />
                     <span v-else>{{ rec.check_out_time ?? '-' }}</span>
                   </td>
                   <td class="px-3 py-2 text-center text-xs">

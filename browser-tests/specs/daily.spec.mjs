@@ -74,6 +74,59 @@ test.afterEach(() => {
   expect(unexpectedExternal, 'unplanned external requests').toEqual([]);
 });
 
+test('attendance time picker reopens all choices without clearing saved times and saves each reselection once', async ({page}) => {
+  fixture('attendance-roster');await login(page,'staff');await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  const inputs=page.locator('[data-attendance-time]');
+  const arrival=inputs.nth(0),departure=inputs.nth(1);
+  let saves=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.method()==='POST')saves++});
+  const toggleFor=async input=>page.getByRole('button',{name:(await input.getAttribute('aria-label'))+'の候補をすべて表示',exact:true});
+  const optionsFor=async input=>page.getByRole('listbox',{name:(await input.getAttribute('aria-label'))+'の候補',exact:true});
+  const choose=async(input,time)=>{
+    await (await toggleFor(input)).click();const list=await optionsFor(input);
+    await expect(list.getByRole('option')).toHaveCount(288);
+    const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.request().method()==='POST');
+    await list.getByRole('option',{name:time,exact:true}).click();expect((await saved).status()).toBe(200);
+    await expect(input).toHaveValue(time);await expect(list).toBeHidden();
+  };
+  await choose(arrival,'15:00');expect(saves).toBe(1);
+  await (await toggleFor(arrival)).click();const list=await optionsFor(arrival);
+  await expect(arrival).toHaveValue('15:00');await expect(list.getByRole('option')).toHaveCount(288);
+  await expect(list.getByRole('option',{name:'09:00',exact:true})).toHaveCount(1);
+  const bounds=await list.boundingBox();const view=page.viewportSize();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(view.width);
+  await arrival.press('Escape');await expect(list).toBeHidden();await expect(arrival).toHaveValue('15:00');expect(saves).toBe(1);
+  await choose(arrival,'15:05');expect(saves).toBe(2);
+  await choose(departure,'17:30');expect(saves).toBe(3);await expect(arrival).toHaveValue('15:05');
+  await page.reload();await expect(inputs.nth(0)).toHaveValue('15:05');await expect(inputs.nth(1)).toHaveValue('17:30');
+  await (await toggleFor(inputs.nth(0))).click();await expect((await optionsFor(inputs.nth(0))).getByRole('option')).toHaveCount(288);
+  await page.goto('/children');await expect(page.getByRole('listbox')).toHaveCount(0);
+});
+
+test('school times and inquiry timestamps use the same picker and preserve one minute precision',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write']);await login(page);
+ await visit(page,'/schools/create');const schoolTime=page.getByRole('combobox',{name:'通常下校時刻',exact:true});
+ await schoolTime.fill('14:31');await schoolTime.press('Tab');await expect(schoolTime).toHaveValue('14:31');
+ await page.getByRole('button',{name:'通常下校時刻の候補をすべて表示',exact:true}).click();
+ const list=page.getByRole('listbox',{name:'通常下校時刻の候補',exact:true});await expect(list.getByRole('option')).toHaveCount(1440);
+ await expect(schoolTime).toHaveValue('14:31');await schoolTime.press('Escape');
+ await visit(page,'/inquiries/create');const date=page.getByLabel('問い合わせ日時の日付',{exact:true});const time=page.getByRole('combobox',{name:'問い合わせ日時の時刻',exact:true});
+ await date.fill('2026-07-01');await time.fill('09:31');await time.press('Tab');await expect(date).toHaveValue('2026-07-01');
+ await page.evaluate(()=>navigator.clipboard.writeText('９：３２'));await time.focus();await time.press('Control+V');await expect(time).toHaveValue('09:32');
+ await time.fill('');await time.press('Tab');await expect(date).toHaveValue('2026-07-01');expect(await time.evaluate(el=>el.validity.valueMissing)).toBe(true);
+ await time.fill('09:33');await time.press('Tab');await expect(date).toHaveValue('2026-07-01');await expect(time).toHaveValue('09:33');
+ await expect(page.locator('input[type="time"],input[type="datetime-local"]')).toHaveCount(0);
+});
+
+test('performance record time cells use the common picker and accept a two column clipboard range before explicit saving',async({page,context})=>{
+ fixture('attendance-roster');await context.grantPermissions(['clipboard-read','clipboard-write']);await login(page,'admin');
+ await visit(page,'/billing/daily-records?month=2026-12');const inputs=page.locator('[data-attendance-time]');await expect(inputs.first()).toBeVisible();
+ const label=await inputs.first().getAttribute('aria-label');await page.getByRole('button',{name:label+'の候補をすべて表示',exact:true}).click();
+ const list=page.getByRole('listbox',{name:label+'の候補',exact:true});await expect(list.getByRole('option')).toHaveCount(288);await inputs.first().press('Escape');
+ await page.evaluate(()=>navigator.clipboard.writeText('10:05\t17:35'));await inputs.first().focus();await inputs.first().press('Escape');await inputs.first().press('Control+V');
+ await expect(inputs.nth(0)).toHaveValue('10:05');await expect(inputs.nth(1)).toHaveValue('17:35');
+ await expect(page.getByRole('button',{name:/保存/}).filter({visible:true}).last()).toBeEnabled();
+ await expect(page.locator('input[type="time"]')).toHaveCount(0);
+});
+
 test('login rejects wrong password, permits real login and logout', async ({page,isMobile}) => {
   await visit(page,'/login');
   await page.locator('#email').fill('admin-a@example.test');
@@ -614,7 +667,9 @@ test('absence contacts keep drafts, appear below visits in one card and are reve
   await board.getByRole('button',{name:'欠席記録を追加',exact:true}).click();
   const form=board.locator('form[data-child]');
   await form.getByLabel('欠席理由',{exact:true}).fill('発熱のため自宅で休養');
-  await form.getByLabel('連絡日時（日本時間）',{exact:true}).fill('2026-07-01T09:00');
+  await form.getByLabel('連絡日時（日本時間）の日付',{exact:true}).fill('2026-07-01');
+  await form.getByRole('combobox',{name:'連絡日時（日本時間）の時刻',exact:true}).fill('09:00');
+  await form.getByRole('combobox',{name:'連絡日時（日本時間）の時刻',exact:true}).press('Tab');
   await form.getByLabel('連絡手段',{exact:true}).selectOption('line');
   await form.getByLabel('連絡者（母・父など）',{exact:true}).fill('母');
   await form.getByRole('button',{name:'この記録を保存',exact:true}).click();
@@ -922,6 +977,9 @@ test('work patterns keep dropdowns and accept native clipboard ranges; invalid p
   await page.getByRole('button',{name:'保存する',exact:true}).click()
   await expect(page.getByText('勤務パターンを保存しました。')).toBeVisible()
   await page.reload();await expect(first).toHaveValue('遅番');await expect(time).toHaveValue('10:15')
+  await page.getByRole('button',{name:'月曜日 開始時刻の候補をすべて表示',exact:true}).click()
+  const candidates=page.getByRole('listbox',{name:'月曜日 開始時刻の候補',exact:true})
+  await expect(candidates.getByRole('option')).toHaveCount(68);await expect(time).toHaveValue('10:15');await time.press('Escape')
 })
 
 test('ten staff monthly grid pastes across staff and days, rejects unknown labels and overflow, and persists',async({page,context,isMobile})=>{

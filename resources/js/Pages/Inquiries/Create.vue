@@ -1,4 +1,5 @@
 <script setup>
+import DateTimeInput from '@/Components/DateTimeInput.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -89,7 +90,7 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
 
             <div>
               <label :class="labelClass">問い合わせ日時 <span class="text-red-500">*</span></label>
-              <input v-model="form.contacted_at" type="datetime-local" :class="inputClass" required />
+              <DateTimeInput v-model="form.contacted_at" :class="inputClass" required aria-label="問い合わせ日時" />
             </div>
 
             <div>

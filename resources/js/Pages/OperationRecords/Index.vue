@@ -1,4 +1,5 @@
 <script setup>
+import DateTimeInput from '@/Components/DateTimeInput.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
@@ -260,7 +261,7 @@ const labelClass = 'block text-xs font-medium text-gray-600 mb-1'
                 </div>
                 <div>
                   <label :class="labelClass">実施日時 <span class="text-red-500">*</span></label>
-                  <input v-model="restraintForm.occurred_at" type="datetime-local" :class="inputClass" />
+                  <DateTimeInput v-model="restraintForm.occurred_at" :class="inputClass" aria-label="身体拘束の発生日時" />
                 </div>
                 <div>
                   <label :class="labelClass">実施時間（分）</label>
@@ -278,7 +279,7 @@ const labelClass = 'block text-xs font-medium text-gray-600 mb-1'
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <label :class="labelClass">保護者への報告日時（報告済みの場合）</label>
-                  <input v-model="restraintForm.guardian_notified_at" type="datetime-local" :class="inputClass" />
+                  <DateTimeInput v-model="restraintForm.guardian_notified_at" :class="inputClass" aria-label="保護者への報告日時" />
                 </div>
               </div>
               <div class="flex justify-end">

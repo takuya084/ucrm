@@ -1,7 +1,6 @@
 <script setup>
 import BillingUsageConditions from '@/Components/BillingUsageConditions.vue'
 import AttendanceTimeInput from '@/Components/AttendanceTimeInput.vue'
-import {attendanceTimes} from '@/lib/attendanceTimeClipboard.mjs'
 import {useAttendanceTimeClipboard} from '@/lib/useAttendanceTimeClipboard.mjs'
 import MenuDestination from '@/Components/MenuDestination.vue'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
@@ -321,13 +320,13 @@ const changeStatus = (row, newStatus) => {
                   <h4 class="attendance-field-title">利用時間（実績）</h4>
                   <div class="grid grid-cols-2 gap-3">
                     <label class="text-sm text-gray-600">来所
-                      <AttendanceTimeInput v-model="row.check_in_time" list-id="attendance-time-options" :aria-label="`${row.child_name}の来所時刻`"
+                      <AttendanceTimeInput v-model="row.check_in_time" :aria-label="`${row.child_name}の来所時刻`"
                         data-attendance-time :data-clip-row="timeRows.indexOf(row)" :data-clip-col="0"
                         :class="{'shift-clipboard-selected': timeClipboard.selected(timeRows.indexOf(row), 0)}"
                         class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave" />
                     </label>
                     <label class="text-sm text-gray-600">退所
-                      <AttendanceTimeInput v-model="row.check_out_time" list-id="attendance-time-options" :aria-label="`${row.child_name}の退所時刻`"
+                      <AttendanceTimeInput v-model="row.check_out_time" :aria-label="`${row.child_name}の退所時刻`"
                         data-attendance-time :data-clip-row="timeRows.indexOf(row)" :data-clip-col="1"
                         :class="{'shift-clipboard-selected': timeClipboard.selected(timeRows.indexOf(row), 1)}"
                         class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave" />
@@ -370,7 +369,6 @@ const changeStatus = (row, newStatus) => {
             </article>
           </div>
 
-          <datalist id="attendance-time-options"><option v-for="time in attendanceTimes" :key="time" :value="time" /></datalist>
           <p v-if="timeClipboard.status.value" role="status" aria-live="polite" class="px-4 py-2 text-sm text-gray-600">{{ timeClipboard.status.value }}</p>
           <div class="p-4 border-t bg-gray-50">
             <DisclosurePanel id="attendance-time-copy-help" title="利用時間のコピー・貼り付け" class="mb-3">

@@ -1,4 +1,5 @@
 <script setup>
+import TimeInput from './TimeInput.vue'
 const props = defineProps({
   modelValue: Object,   // { start_time, work_type, note }
   disabled: Boolean,
@@ -43,18 +44,16 @@ const isOff = (type) => {
       <option value="" class="text-gray-700">―</option>
       <option v-for="l in labels" :key="l.name" :value="l.name" class="text-gray-700">{{ l.name }}</option>
     </select>
-    <select
+    <TimeInput
       data-shift-cell :data-clip-row="rowIndex" :data-clip-col="colOffset + 1"
       :aria-label="`${contextLabel} 開始時刻`"
       :class="{'shift-clipboard-selected': selected?.(rowIndex, colOffset + 1)}"
       v-if="!isOff(modelValue.work_type)"
-      :value="modelValue.start_time || ''"
-      @change="update('start_time', $event.target.value || null)"
+      :model-value="modelValue.start_time || ''"
+      @update:model-value="update('start_time', $event || null)"
       :disabled="disabled"
       class="w-full text-xs px-1 py-0.5 bg-transparent"
-    >
-      <option value="">--:--</option>
-      <option v-for="t in timeOptions" :key="t" :value="t">{{ t }}</option>
-    </select>
+      :choices="timeOptions"
+    />
   </div>
 </template>
