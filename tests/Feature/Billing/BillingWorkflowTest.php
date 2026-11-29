@@ -47,7 +47,7 @@ class BillingWorkflowTest extends TestCase
   $this->assertStringStartsWith('pii:v1:',$payload);$this->assertStringNotContainsString('架空の実績確認メモ',$payload);
   UsageRecord::where('child_id',$this->fixture['children'][0]->id)->first()->update(['check_out_time'=>'16:05']);
   $this->assertTrue($this->task('actual')['stale']);$this->assertFalse($this->task('actual')['done']);
-  $this->post('/billing/'.$this->fixture['period']->id.'/confirm')->assertSessionHasErrors('billing');
+  $this->postJson('/billing/'.$this->fixture['period']->id.'/confirm')->assertStatus(422)->assertJsonValidationErrors('billing');
   $this->assertSame(0,Artisan::call('privacy:verify'));
  }
  public function test_missing_checkout_and_early_month_closing_are_blocked():void {
@@ -102,9 +102,21 @@ class BillingWorkflowTest extends TestCase
   $this->fixture['invoices'][0]->update(['payment_status'=>'paid','paid_amount'=>100,'paid_at'=>'2026-08-01']);$this->assertTrue($this->task('invoice:'.$child->id)['done']);
  }
  public function test_ordinary_staff_and_foreign_counterparties_cannot_record_progress():void {
-  $this->capChild();$other=Facility::create(['name'=>'架空別施設','capacity_per_day'=>10]);$external=ExternalFacility::create(['facility_id'=>$other->id,'name'=>'架空他施設の相手']);$row=$this->state()['roles'][0];
+  $this->capChild();$other=Facility::create(['name'=>'架空別施設','capacity_per_day'=>10]);$external=ExternalFacility::create(['facility_id'=>$other->id,'name'=>'架空他施設の相手','service_type'=>'after_school']);$row=$this->state()['roles'][0];
   $input=['month'=>'2026-07','key'=>'role:'.$row['child_id'],'token'=>$row['token'],'revision'=>0,'confirmed'=>true,'data'=>['role'=>'other','manager_id'=>$external->id]];
   $this->postJson('/billing/workflow/record',$input)->assertStatus(422);$this->assertDatabaseCount('billing_workflow_events',0);
   auth()->user()->staff->update(['role'=>'staff']);$this->get('/billing/workflow?month=2026-07')->assertForbidden();$this->postJson('/billing/workflow/record',$input)->assertForbidden();
  }
+ public function test_self_manager_can_record_a_verified_no_list_notification_only_when_own_cap_is_reached():void {
+  $cert=$this->capChild();$cert->update(['cap_managing_facility_id'=>$this->facility->id,'copayment_cap_monthly'=>50]);$external=$this->external();$cert->externalFacilities()->attach($external->id);
+  $child=$this->fixture['children'][0];$bill=$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole();
+  $bill->update(['copayment_cap'=>50,'copayment_cap_applied'=>50,'insurance_amount'=>950]);
+  $this->mark('actual');$this->mark('list:'.$child->id.':'.$external->id,['waived'=>true,'reason'=>'架空：自事業所のみで上限に達したため不要通知済み']);
+  $this->assertTrue($this->task('list:'.$child->id.':'.$external->id)['done']);
+  $this->assertSame('一覧表の提出不要を通知済み',$this->task('list:'.$child->id.':'.$external->id)['label']);
+ }
+ public function test_confirmation_history_cannot_be_overwritten():void {
+  $this->mark('actual');$event=BillingWorkflowEvent::sole();$this->expectException(\LogicException::class);$event->update(['source_hash'=>str_repeat('0',64)]);
+ }
+
 }

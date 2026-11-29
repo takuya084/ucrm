@@ -73,7 +73,7 @@ jobs:
             docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
               --memory 768m --pids-limit 128 --tmpfs /tmp:rw,nosuid,size=128m \
               --tmpfs /app/storage:rw,nosuid,size=$storage_size --tmpfs /app/bootstrap/cache:rw,nosuid,size=8m \
-              --tmpfs /data:rw,nosuid,size=192m --env DEMO_APP=u --env MANUAL_DEMO=1 \
+              --tmpfs /data:rw,nosuid,size=192m --env DEMO_APP=u --env MANUAL_DEMO=1 --env WORKFLOW_EXISTING_RULES=$storage_size \
               --env APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
               ucrm-native-pdf-check sh /demo/run-native.sh
           done
