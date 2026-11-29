@@ -1,5 +1,6 @@
 <script setup>
 import TimeInput from '@/Components/TimeInput.vue'
+import {displayTime} from '@/lib/timeInput.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -16,8 +17,8 @@ const form = reactive({
   name_kana:        props.school.name_kana ?? '',
   address:          props.school.address ?? '',
   school_type:      props.school.school_type ?? 'elementary',
-  end_time_regular: props.school.end_time_regular ?? '',
-  end_time_early:   props.school.end_time_early ?? '',
+  end_time_regular: displayTime(props.school.end_time_regular),
+  end_time_early:   displayTime(props.school.end_time_early),
   memo:             props.school.memo ?? '',
 })
 

@@ -108,6 +108,9 @@ test('school times and inquiry timestamps use the same picker and preserve one m
  await page.getByRole('button',{name:'通常下校時刻の候補をすべて表示',exact:true}).click();
  const list=page.getByRole('listbox',{name:'通常下校時刻の候補',exact:true});await expect(list.getByRole('option')).toHaveCount(1440);
  await expect(schoolTime).toHaveValue('14:31');await schoolTime.press('Escape');
+ fixture('school-times');await visit(page,`/schools/${school('a').id}/edit`);
+ await expect(page.getByRole('combobox',{name:'通常下校時刻',exact:true})).toHaveValue('14:31');
+ await page.getByRole('button',{name:'更新する',exact:true}).click();await expect(page).toHaveURL(/\/schools$/);
  await visit(page,'/inquiries/create');const date=page.getByLabel('問い合わせ日時の日付',{exact:true});const time=page.getByRole('combobox',{name:'問い合わせ日時の時刻',exact:true});
  await date.fill('2026-07-01');await time.fill('09:31');await time.press('Tab');await expect(date).toHaveValue('2026-07-01');
  await page.evaluate(()=>navigator.clipboard.writeText('９：３２'));await time.focus();await time.press('Control+V');await expect(time).toHaveValue('09:32');
@@ -335,8 +338,10 @@ test('attendance time options use five minutes and save, reload and clear', asyn
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   const departure=page.getByRole('combobox',{name:ownChild().name+'の退所時刻',exact:true});
   const expected=Array.from({length:288},(_,i)=>`${String(Math.floor(i/12)).padStart(2,'0')}:${String(i%12*5).padStart(2,'0')}`);
-  expect(await page.locator('#attendance-time-options option').evaluateAll(options=>options.map(o=>o.value))).toEqual(expected);
-  await expect(page.locator('#attendance-time-options option[value="15:01"]')).toHaveCount(0);
+  await page.getByRole('button',{name:ownChild().name+'の来所時刻の候補をすべて表示',exact:true}).click();
+  const options=page.getByRole('listbox',{name:ownChild().name+'の来所時刻の候補',exact:true}).getByRole('option');
+  expect(await options.allTextContents()).toEqual(expected);
+  await expect(options.filter({hasText:'15:01'})).toHaveCount(0);await arrival.press('Escape');
   async function choose(control,value) {
     const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
     await control.fill(value); await control.press('Tab'); expect((await saved).status()).toBe(200);
@@ -980,6 +985,7 @@ test('work patterns keep dropdowns and accept native clipboard ranges; invalid p
   await page.getByRole('button',{name:'月曜日 開始時刻の候補をすべて表示',exact:true}).click()
   const candidates=page.getByRole('listbox',{name:'月曜日 開始時刻の候補',exact:true})
   await expect(candidates.getByRole('option')).toHaveCount(68);await expect(time).toHaveValue('10:15');await time.press('Escape')
+  await time.fill('11:1');await nativePaste(page,time,'10:15');await expect(time).toHaveValue('10:15');await time.press('Escape')
 })
 
 test('ten staff monthly grid pastes across staff and days, rejects unknown labels and overflow, and persists',async({page,context,isMobile})=>{

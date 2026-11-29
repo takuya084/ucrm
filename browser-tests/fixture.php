@@ -32,6 +32,8 @@ if ($command === 'reset') {
             }
         }
     }
+ } elseif ($command === 'school-times') {
+    School::where('name','架空学校a')->firstOrFail()->update(['end_time_regular'=>'14:31:00','end_time_early'=>'12:05:00']);
  } elseif ($command === 'billing-evidence') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
