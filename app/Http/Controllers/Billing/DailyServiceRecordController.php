@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\Child;
-use App\Models\DailyServiceRecord;
+use App\Services\Billing\BillingWorkflow;
+use App\Services\SchoolDayCalendar;
+use Illuminate\Validation\Rule;
 use App\Models\UsageRecord;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,17 +14,19 @@ use Inertia\Inertia;
 class DailyServiceRecordController extends Controller
 {
     /**
-     * 実績記録票の表示（月×児童一覧）
+     * 月別の利用実績・請求確認（入力・修正は日別画面）
      */
     public function index(Request $request)
     {
         $facilityId = $this->facilityId();
         $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request, true);
-        $childId    = $request->input('child_id');
+        $validated = $request->validate([
+            'child_id' => ['nullable', 'integer', Rule::exists('children', 'id')->where('facility_id', $facilityId)],
+        ]);
+        $childId = isset($validated['child_id']) ? (int) $validated['child_id'] : null;
 
         $query = UsageRecord::where('facility_id', $facilityId)
             ->where('date', 'like', $yearMonth . '%')
-            ->where('billing_target', true)
             ->with(['child:id,name,name_kana', 'dailyServiceRecords.serviceCodeMaster'])
             ->orderBy('date');
 
@@ -33,15 +37,19 @@ class DailyServiceRecordController extends Controller
         $records = $query->get();
 
         // 児童別にグルーピング
-        $grouped = $records->groupBy('child_id')->map(function ($childRecords) {
+        $grouped = $records->groupBy('child_id')->map(function ($childRecords) use ($facilityId) {
             $child = $childRecords->first()->child;
             return [
                 'child'   => $child,
-                'records' => $childRecords->map(function ($record) {
-                    return [
+                'records' => $childRecords->map(function ($record) use ($facilityId) {
+                    $date = $record->date->format('Y-m-d');
+                    $metadata = SchoolDayCalendar::metadata($facilityId, $record->child_id, $date);
+                    return $metadata + [
                         'id'                   => $record->id,
                         'date'                 => $record->date->format('Y-m-d'),
                         'status'               => $record->status,
+                        'status_label'         => UsageRecord::STATUS_LABELS[$record->status] ?? $record->status,
+                        'billing_target'       => (bool) $record->billing_target,
                         'check_in_time'        => $record->check_in_time ? substr($record->check_in_time, 0, 5) : null,
                         'check_out_time'       => $record->check_out_time ? substr($record->check_out_time, 0, 5) : null,
                         'is_school_day'        => (bool) $record->is_school_day,
@@ -59,16 +67,21 @@ class DailyServiceRecordController extends Controller
             ];
         })->values();
 
+        // 過去月の退所児童も選択できるよう、所属施設の全児童を表示する。
         $children = Child::where('facility_id', $facilityId)
-            ->where('contract_status', 'active')
             ->orderBy('name_kana')
             ->get(['id', 'name', 'name_kana']);
 
-        // 請求確定済みの月は編集不可（UI 側で入力を無効化する）
+        // 月別画面は閲覧専用。確定済み月は日別画面でも既存の変更防止を適用する。
         $locked = \App\Models\BillingPeriod::where('facility_id', $facilityId)
             ->where('year_month', $yearMonth)
             ->whereIn('status', ['confirmed', 'submitted', 'completed'])
             ->exists();
+
+        $issues = app(BillingWorkflow::class)->overview($facilityId, $yearMonth, false)['actual_issues'];
+        if ($childId) {
+            $issues = array_values(array_filter($issues, fn ($issue) => $issue['child_id'] === $childId));
+        }
 
         return Inertia::render('Billing/DailyRecords/Index', [
             'grouped'   => $grouped,
@@ -76,6 +89,7 @@ class DailyServiceRecordController extends Controller
             'childId'   => $childId,
             'children'  => $children,
             'locked'    => $locked,
+            'actualIssues' => $issues,
         ]);
     }
 

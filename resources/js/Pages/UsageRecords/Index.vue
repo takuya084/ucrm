@@ -5,7 +5,7 @@ import {useAttendanceTimeClipboard} from '@/lib/useAttendanceTimeClipboard.mjs'
 import MenuDestination from '@/Components/MenuDestination.vue'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import ContactNoteStatus from '@/Components/ContactNoteStatus.vue'
 import { ref, computed, watch } from 'vue'
@@ -21,6 +21,9 @@ const props = defineProps({
   availableChildren: Array,
   serverTs:          Number, // サーバーが毎回発行するタイムスタンプ（prop変更検知用）
 })
+
+const page=usePage()
+const canReviewMonthly=computed(()=>['admin','leader'].includes(page.props.auth.staff_role))
 
 const LOCATION_LABELS = { school: '学校', home: '自宅', parents: '親送迎', others: 'その他' }
 const locationLabel = (loc) => LOCATION_LABELS[loc] ?? loc
@@ -200,11 +203,12 @@ const changeStatus = (row, newStatus) => {
 </script>
 
 <template>
-  <Head title="出欠・利用実績" />
+  <Head title="日別の出欠・利用実績" />
   <BreezeAuthenticatedLayout>
     <template #header>
       <div class="flex items-center gap-3 flex-wrap">
-        <h2 class="font-semibold text-xl text-gray-800">出欠・利用実績</h2>
+        <h2 class="font-semibold text-xl text-gray-800">日別の出欠・利用実績</h2>
+        <Link v-if="canReviewMonthly" :href="route('billing.daily-records.index',{month:date.slice(0,7)})" class="text-sm text-primary-700 underline">月別の利用実績・請求確認</Link>
         <MenuDestination label="欠席連絡・相談記録" :href="route('absences.index', {date})" />
 
         <!-- データソースバッジ -->

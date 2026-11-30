@@ -48,7 +48,7 @@ const changeDate = () => { if (selectedDate.value) router.get(route('dashboard')
     <section aria-labelledby="daily-attendance" class="overflow-hidden rounded-xl border bg-white">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <h3 id="daily-attendance" class="workspace-section-title text-gray-900">利用・欠席</h3>
-        <MenuDestination label="出欠・利用実績" :href="route('usage-records.index', { date })" />
+        <MenuDestination label="日別の出欠・利用実績" :href="route('usage-records.index', { date })" />
       </div>
       <h4 id="daily-visits" class="px-4 pt-4 font-semibold text-gray-900">利用児童</h4>
       <p v-if="!visits.length" class="px-4 py-5 text-sm text-gray-700">選択日の利用児童は表示されていません。</p>

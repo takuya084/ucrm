@@ -124,7 +124,7 @@ const nextDay = () => {
                   {{ absentChildren.length }}名
                 </span>
               </h3>
-              <span class="text-xs text-gray-600"><MenuDestination prefix="出欠の変更：メニュー" label="出欠・利用実績" :href="route('usage-records.index', { date })" /></span>
+              <span class="text-xs text-gray-600"><MenuDestination prefix="出欠の変更：メニュー" label="日別の出欠・利用実績" :href="route('usage-records.index', { date })" /></span>
             </div>
 
             <div v-if="absentChildren.length === 0" class="px-5 py-8 text-center text-sm text-gray-400">

@@ -1,7 +1,7 @@
 <script setup>
 import {reactive,computed} from 'vue'
 import {router} from '@inertiajs/vue3'
-const props=defineProps({task:Object,month:String,revision:Number})
+const props=defineProps({task:Object,month:String,revision:Number,compact:Boolean,hideReason:Boolean})
 const form=reactive({reference:'',total_amount:'',copayment_amount:'',amount:props.task.amount??'',result_code:props.task.result_code??'2',date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}),receipt_status:'accepted',waived:false,reason:''})
 const sending=reactive({busy:false})
 const title=computed(()=>props.task.name?`${props.task.name}${props.task.party_name?' ／ '+props.task.party_name:''}`:props.task.label)
@@ -21,11 +21,12 @@ function save(undo=false){
 }
 </script>
 <template>
- <div class="rounded-md border p-3" :class="task.stale?'border-amber-300 bg-amber-50':'border-gray-200 bg-white'">
-  <div class="flex flex-wrap items-start justify-between gap-2"><div><p class="text-sm font-semibold">{{title}}</p><p v-if="task.name" class="mt-1 text-xs text-gray-600">{{task.label}}</p></div><span class="text-xs" :class="task.done?'text-green-700':task.stale?'text-amber-800':'text-gray-600'">{{task.done?'確認済み':task.stale?'内容変更・再確認':task.waiting?'相手からの受領待ち':'未完了'}}</span></div>
-  <p v-if="task.reason&&!task.done" class="mt-2 text-sm text-amber-800">{{task.reason}}</p>
+ <div :class="compact?'':task.stale?'rounded-md border border-amber-300 bg-amber-50 p-3':'rounded-md border border-gray-200 bg-white p-3'">
+  <div v-if="!compact" class="flex flex-wrap items-start justify-between gap-2"><div><p class="text-sm font-semibold">{{title}}</p><p v-if="task.name" class="mt-1 text-xs text-gray-600">{{task.label}}</p></div><span class="text-xs" :class="task.done?'text-green-700':task.stale?'text-amber-800':'text-gray-600'">{{task.done?'確認済み':task.stale?'内容変更・再確認':task.waiting?'相手からの受領待ち':'未完了'}}</span></div>
+  <p v-else-if="task.done||task.stale" class="text-sm" :class="task.done?'text-green-700':'text-amber-800'">{{task.done?'実績を締めました。':'実績に変更があります。もう一度確認して締めてください。'}}</p>
+  <p v-if="!hideReason&&task.reason&&!task.done" class="mt-2 text-sm text-amber-800">{{task.reason}}</p>
   <p v-if="task.recorded_at" class="mt-1 text-xs text-gray-500">記録 {{new Date(task.recorded_at).toLocaleString('ja-JP')}}</p>
-  <details v-if="!task.done&&task.can_record" class="mt-2"><summary class="cursor-pointer text-sm text-primary-700">確認内容を入力して記録</summary>
+  <component :is="compact?'div':'details'" v-if="!task.done&&task.can_record" class="mt-2"><summary v-if="!compact" class="cursor-pointer text-sm text-primary-700">確認内容を入力して記録</summary>
    <fieldset :disabled="sending.busy" class="mt-3 space-y-3">
     <template v-if="['list_received','list_sent'].includes(task.action)"><label class="flex items-start gap-2 text-sm"><input v-model="form.waived" type="checkbox" class="mt-1" /><span>{{task.action==='list_received'?'自事業所だけで上限額に達し、一覧表の提出不要を相手へ通知済み':'管理事業所から一覧表の提出不要の連絡を受領済み'}}</span></label><label v-if="form.waived" class="block text-sm">不要の理由・確認した連絡<input v-model="form.reason" maxlength="1000" class="mt-1 block w-full rounded border-gray-300" /></label></template>
     <div v-if="task.action==='list_received'&&!form.waived" class="grid gap-3 sm:grid-cols-2"><label class="text-sm">一覧表の総費用額（円）<input v-model.number="form.total_amount" type="number" min="0" step="1" class="mt-1 block w-full rounded border-gray-300" /></label><label class="text-sm">一覧表の利用者負担額（円）<input v-model.number="form.copayment_amount" type="number" min="0" step="1" class="mt-1 block w-full rounded border-gray-300" /></label></div>
@@ -33,10 +34,11 @@ function save(undo=false){
     <p v-if="['result_self','result_other'].includes(task.action)" class="text-sm">管理事業所番号：{{task.manager_code||'未登録'}}<span v-if="task.action==='result_self'"> ／ 管理後の自事業所負担額：{{Number(task.amount??0).toLocaleString()}}円</span></p>
     <label v-if="task.action==='acceptance'" class="block text-sm">外部システムで確認した受付結果<select v-model="form.receipt_status" class="mt-1 block w-full rounded border-gray-300"><option value="accepted">受付結果を確認・エラーなし</option><option value="rejected">受付結果にエラーあり</option></select></label>
     <div v-if="task.action==='grant'" class="grid gap-3 sm:grid-cols-2"><label class="text-sm">実際に入金を確認した額（円）<input v-model.number="form.amount" type="number" min="0" step="1" class="mt-1 block w-full rounded border-gray-300" /></label><label class="text-sm">入金日<input v-model="form.date" type="date" class="mt-1 block w-full rounded border-gray-300" /></label></div>
-    <label class="block text-sm">書類番号・確認メモ（任意）<input v-model="form.reference" maxlength="300" class="mt-1 block w-full rounded border-gray-300" /></label>
-    <button type="button" class="rounded bg-primary-600 px-3 py-2 text-sm text-white disabled:opacity-50" @click="save(false)">{{sending.busy?'保存中…':'確認して記録する'}}</button>
+    <details v-if="compact"><summary class="cursor-pointer text-xs text-gray-600">確認メモを残す（任意）</summary><label class="mt-2 block text-sm">確認メモ<input v-model="form.reference" maxlength="300" class="mt-1 block w-full rounded border-gray-300" /></label></details>
+    <label v-else class="block text-sm">書類番号・確認メモ（任意）<input v-model="form.reference" maxlength="300" class="mt-1 block w-full rounded border-gray-300" /></label>
+    <button type="button" class="rounded bg-primary-600 px-3 py-2 text-sm text-white disabled:opacity-50" @click="save(false)">{{sending.busy?'保存中…':task.action==='actual'?'実績を締める':'確認して記録する'}}</button>
    </fieldset>
-  </details>
+  </component>
   <button v-if="task.done||task.stale" type="button" :disabled="sending.busy" class="mt-2 text-xs text-gray-600 underline" @click="save(true)">確認を取り消す</button>
  </div>
 </template>

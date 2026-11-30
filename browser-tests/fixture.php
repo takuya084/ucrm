@@ -38,12 +38,13 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
- } elseif (in_array($command,['billing-workflow','billing-workflow-no-bill'],true)) {
+ } elseif (in_array($command,['billing-workflow','billing-workflow-no-bill','billing-workflow-issues'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
     $flowFixture['period']->update(['status'=>'draft']);
     $flowFixture['period']->billingDetails()->update(['status'=>'draft']);
     if($command==='billing-workflow-no-bill')$flowFixture['period']->delete();
+    if($command==='billing-workflow-issues')foreach($flowFixture['children'] as $child)UsageRecord::where('child_id',$child->id)->update(['check_out_time'=>null]);
  } elseif ($command === 'guardian-print') {
     require_once base_path('tests/Fixtures/guardian-print.php');
     guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
@@ -61,7 +62,7 @@ if ($command === 'reset') {
                 'location'=>$direction==='pickup'?'学校':'自宅','created_at'=>now(),'updated_at'=>now()]);
         }
     }
- } elseif ($command === 'attendance-roster') {
+ } elseif (in_array($command, ['attendance-roster','monthly-review'], true)) {
     $own=Child::where('name','架空児童a-active')->firstOrFail();
     foreach (['第二児童','第三児童'] as $name) {
         Child::create(['facility_id'=>$own->facility_id,'school_id'=>$own->school_id,
@@ -69,7 +70,7 @@ if ($command === 'reset') {
     }
     foreach (Child::where('contract_status','active')->get() as $child) {
         UsageRecord::create(['facility_id'=>$child->facility_id,'child_id'=>$child->id,
-            'date'=>'2026-12-02','status'=>'attended','memo'=>'元の記録']);
+            'date'=>'2026-12-02','status'=>'attended','memo'=>'元の記録','billing_target'=>$command==='attendance-roster'||$child->id===$own->id]);
     }
 } elseif ($command === 'legacy-attendance-times') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();
