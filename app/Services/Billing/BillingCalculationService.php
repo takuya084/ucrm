@@ -11,8 +11,12 @@ use App\Models\DailyServiceRecord;
 use App\Models\Facility;
 use App\Models\RecipientCertificate;
 use App\Models\UsageRecord;
+use App\Models\AuditLog;
+use App\Models\ClaimReturn;
+use App\Models\GuardianInvoice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * 月次請求計算のメインエンジン
@@ -57,18 +61,45 @@ class BillingCalculationService
                 ['status' => 'calculating']
             );
 
-            // 既存の明細をクリア（再計算）
-            $period->billingDetails()->delete();
+            // Keep detail IDs: invoices, payments, returns and correction requests refer to them.
+            $previous = $period->billingDetails()->lockForUpdate()->get();
+            $invoices = GuardianInvoice::whereIn('billing_detail_id', $previous->modelKeys())
+                ->lockForUpdate()->get();
 
             // 対象の児童を取得（当月に請求対象の利用記録がある児童）
             $children = $this->getTargetChildren($facility->id, $yearMonth);
 
+            $retained = [];
             foreach ($children as $child) {
-                $this->calculateChildBilling($period, $child, $facility, $yearMonth);
+                $detail = $this->calculateChildBilling($period, $child, $facility, $yearMonth);
+                if ($detail) $retained[] = $detail->id;
+            }
+
+            foreach ($previous->whereNotIn('id', $retained) as $obsolete) {
+                if ($invoices->contains('billing_detail_id', $obsolete->id)
+                    || $obsolete->errorClaims()->exists()
+                    || $obsolete->claimReturns()->exists()
+                    || ClaimReturn::where('resubmitted_billing_detail_id', $obsolete->id)->exists()) {
+                    throw ValidationException::withMessages(['billing' => $yearMonth
+                        . '：請求対象から外れた児童に請求書・返戻・過誤申立の記録があります。関連する記録を保持して処理を中止しました。訂正内容を確認してください。']);
+                }
+                $obsolete->dailyServiceRecords()->delete();
+                $obsolete->delete();
+            }
+            foreach ($invoices as $invoice) {
+                $paid = (int) $invoice->paid_amount > 0 || $invoice->paid_at
+                    || in_array($invoice->payment_status, ['paid', 'partial'], true);
+                $detail = $period->billingDetails()->find($invoice->billing_detail_id);
+                if ($paid && (!$detail || (int) $invoice->copayment_amount !== (int) $detail->copayment_cap_applied)) {
+                    throw ValidationException::withMessages(['billing' => $yearMonth
+                        . '：入金記録のある請求書の利用者負担額が変わるため、再計算を中止しました。請求書・入金記録は変更していません。訂正内容を確認してください。']);
+                }
             }
 
             $this->completeness->assertCalculation($period);
             $period->update(['status' => 'draft']);
+            AuditLog::record('billing.recalculated', $period,
+                ['detail_ids' => $previous->modelKeys()], ['detail_ids' => $retained]);
 
             return $period->load('billingDetails.child', 'billingDetails.billingDetailLines');
         });
@@ -101,8 +132,18 @@ class BillingCalculationService
         $certificate=RecipientCertificate::findOrFail($info['certificate_id']);
         $serviceType=$info['type'];
 
-        // 請求明細を作成
-        $detail = BillingDetail::create([
+        $existing = $period->billingDetails()->where('child_id', $child->id)->lockForUpdate()->get();
+        if ($existing->count() > 1) {
+            throw ValidationException::withMessages(['billing' => $yearMonth
+                . '：同じ児童に複数のサービス種別の明細があります。元の明細を保持して処理を中止しました。受給者証と明細を確認してください。']);
+        }
+        $detail = $existing->first() ?? new BillingDetail();
+        // These are derived calculation rows; original attendance and linked financial records stay intact.
+        if ($detail->exists) {
+            $detail->dailyServiceRecords()->delete();
+            $detail->billingDetailLines()->delete();
+        }
+        $detail->fill([
             'billing_period_id'        => $period->id,
             'child_id'                 => $child->id,
             'recipient_certificate_id' => $certificate->id,
@@ -116,7 +157,13 @@ class BillingCalculationService
             'copayment_cap'            => $certificate->copayment_cap_monthly ?? 0,
             'copayment_cap_applied'    => 0,
             'status'                   => 'draft',
-        ]);
+            'cap_management_result_code' => null,
+            'cap_managing_facility_code' => null,
+            'cap_result_amount' => null,
+            'adjustment_note' => null,
+            'adjusted_by' => null,
+            'adjusted_at' => null,
+        ])->save();
 
         // 日別サービス実績を生成（加算の月回数上限をカウントしながら適用）
         $totalDays = 0;

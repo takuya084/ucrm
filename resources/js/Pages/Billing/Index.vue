@@ -35,7 +35,7 @@ const calculate = () => {
   const existing = props.periods.data.find(p => p.year_month === selectedMonth.value)
   let message = `${selectedMonth.value} の請求計算を実行しますか？`
   if (existing && existing.status === 'draft') {
-    message = `${selectedMonth.value} には計算済みの下書きがあります。\n再計算すると既存の明細（明細編集画面での手動調整を含む）はすべて削除され、出席実績から作り直されます。\n\n実行しますか？`
+    message = `${selectedMonth.value} には計算済みの下書きがあります。\n再計算すると、実績・設定から明細の計算内容を作り直します（手動調整を含む）。請求書・入金・返戻・過誤申立の記録との関連は保持します。\n\n実行しますか？`
   }
   if (!confirm(message)) return
   router.post(route('billing.calculate'), { year_month: selectedMonth.value })
