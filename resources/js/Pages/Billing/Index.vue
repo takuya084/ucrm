@@ -51,8 +51,10 @@ const calculate = () => {
 
     <div class="py-8">
       <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-4">
-        <FlashMessage />
-        <p v-for="(error,key) in $page.props.errors" :key="key" role="alert" class="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{{error}}</p>
+        <FlashMessage v-if="!['error','danger'].includes($page.props.flash?.status)" />
+        <template v-for="(error,key) in $page.props.errors" :key="key">
+          <p v-if="key !== 'billing'" role="alert" class="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{{error}}</p>
+        </template>
         <p v-if="['error','danger'].includes($page.props.flash?.status)" role="alert" class="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{{$page.props.flash.message}}</p>
 
         <!-- 毎月の流れ -->
