@@ -936,9 +936,9 @@ test('setup checklist persists locally and secondary menu opens on demand', asyn
   await setup.locator('summary').click();await expect(setup.getByRole('checkbox').first()).toBeChecked();
   if(isMobile)await page.getByRole('button',{name:'メニュー',exact:true}).click();
   const nav=page.getByRole('navigation',{name:'業務メニュー'}).filter({visible:true});
-  await expect(nav.getByRole('link',{name:'国保連請求（詳細）',exact:true})).not.toBeVisible();
+  await expect(nav.getByRole('link',{name:'請求業務（5ステップ）',exact:true})).not.toBeVisible();
   await nav.locator('summary').filter({hasText:'請求・会計'}).click();
-  await expect(nav.getByRole('link',{name:'国保連請求（詳細）',exact:true})).toBeVisible();
+  await expect(nav.getByRole('link',{name:'請求業務（5ステップ）',exact:true})).toBeVisible();
 });
 
 test('public-body preview excludes private records and cannot publish', async ({page}) => {

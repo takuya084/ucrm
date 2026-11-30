@@ -22,7 +22,7 @@ class GuardianInvoiceController extends Controller
     public function index(Request $request)
     {
         $facilityId = $this->facilityId();
-        $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request);
+        $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request, true);
 
         $invoices = GuardianInvoice::where('facility_id', $facilityId)
             ->where('year_month', $yearMonth)

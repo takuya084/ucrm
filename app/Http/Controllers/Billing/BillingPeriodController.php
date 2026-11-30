@@ -136,7 +136,7 @@ class BillingPeriodController extends Controller
 
         return Inertia::render('Billing/Index', [
             'periods'      => $periods,
-            'currentMonth' => \App\Services\Billing\BillingMonth::resolve($request),
+            'currentMonth' => \App\Services\Billing\BillingMonth::resolve($request, true),
         ]);
     }
 

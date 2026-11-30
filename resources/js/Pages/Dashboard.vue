@@ -4,6 +4,7 @@ import MenuDestination from '@/Components/MenuDestination.vue'
 
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head } from '@inertiajs/vue3'
+import { computed } from 'vue'
 import DailyWorkBoard from '@/Components/DailyWorkBoard.vue'
 import DailyTransportBoard from '@/Components/DailyTransportBoard.vue'
 
@@ -29,7 +30,7 @@ const props = defineProps({
   pendingAgreements:     Array,
   openInquiries:         Array,
   billingMonth:          String,
-  billingPeriod:         Object,
+  billingGuide:          Object,
   officeTasks: { type: Array, default: () => [] },
 })
 
@@ -40,18 +41,16 @@ const daysUntil = (dateStr) => {
   return diff
 }
 
-// 前月分の請求業務ガイド（毎月1〜10日は請求期間として強調）
-const isBillingWindow = new Date().getDate() <= 10
-const BILLING_GUIDE = {
-  none:        { label: '未計算',   cls: 'bg-red-100 text-red-700',     text: '請求管理で「計算実行」を押してください。' },
-  draft:       { label: '下書き',   cls: 'bg-amber-100 text-amber-700', text: '内容を確認して「確定」してください。' },
-  calculating: { label: '計算中',   cls: 'bg-amber-100 text-amber-700', text: '計算が終わるまでお待ちください。' },
-  confirmed:   { label: '確定済',   cls: 'bg-blue-100 text-blue-700',   text: 'CSVを出力し、国保連へ伝送してください。' },
-  submitted:   { label: '提出済',   cls: 'bg-green-100 text-green-700', text: '支払決定通知が届いたら金額を突合してください。' },
-  completed:   { label: '完了',     cls: 'bg-green-200 text-green-800', text: '前月分の請求業務は完了しています。' },
-  error:       { label: 'エラー',   cls: 'bg-red-100 text-red-700',     text: '請求管理でエラー内容を確認してください。' },
-}
-const billingGuide = BILLING_GUIDE[props.billingPeriod?.status ?? 'none'] ?? BILLING_GUIDE.none
+// 前月分の請求業務（5ステップ）の「いまやること」。判定は BillingWorkflowGuide（サーバー側）
+const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.billingMonth.slice(0,4))}年${Number(props.billingMonth.slice(5,7))}月利用分` : '')
+const billingDays = d => d == null ? '' : d < 0 ? `${-d}日超過` : d === 0 ? '今日まで' : `あと${d}日`
+const billingTone = computed(() => {
+  const g = props.billingGuide
+  if (!g || g.all_done) return { box: 'bg-white border-gray-200', chip: 'bg-green-100 text-green-800' }
+  if (g.urgency === 'overdue') return { box: 'bg-red-50 border-red-200', chip: 'bg-red-100 text-red-800' }
+  if (g.urgency === 'soon') return { box: 'bg-amber-50 border-amber-200', chip: 'bg-amber-100 text-amber-900' }
+  return { box: 'bg-white border-gray-200', chip: 'bg-primary-50 text-primary-800' }
+})
 </script>
 
 <template>
@@ -265,14 +264,16 @@ const billingGuide = BILLING_GUIDE[props.billingPeriod?.status ?? 'none'] ?? BIL
         <section v-if="canManage" id="office-work" aria-labelledby="office-heading" class="workspace-role-area workspace-role-office scroll-mt-4">
           <div class="workspace-role-header"><h3 id="office-heading" class="workspace-section-title">事務の確認事項</h3><span class="text-sm">請求・集金</span></div>
           <div class="space-y-3 p-4">
-            <!-- 前月分 請求業務の状態 -->
-          <div class="rounded-lg border px-4 py-3" :class="isBillingWindow && billingPeriod?.status !== 'completed' ? 'bg-amber-50 border-amber-200' : 'bg-white border-gray-200'">
-            <div class="flex flex-wrap items-center gap-3 text-sm">
-              <span class="font-semibold text-gray-700">{{ billingMonth }}分の国保連請求</span>
-              <span :class="['text-xs font-medium px-2 py-0.5 rounded-full', billingGuide.cls]">{{ billingGuide.label }}</span>
-              <span class="text-gray-600">{{ billingGuide.text }}</span>
+            <!-- 前月分 請求業務（5ステップ）の「いまやること」 -->
+          <div v-if="billingGuide" class="rounded-lg border px-4 py-3" :class="billingTone.box">
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              <span class="font-semibold text-gray-700">{{ billingMonthLabel }}の請求業務</span>
+              <span :class="['text-xs font-medium px-2 py-0.5 rounded-full', billingTone.chip]">{{ billingGuide.all_done ? '完了' : billingGuide.step ? `STEP${billingGuide.step}` : '入金待ち' }}</span>
+              <span v-if="billingGuide.step && billingGuide.deadline" class="text-xs text-gray-700">期限 {{ billingGuide.deadline.slice(5).replace('-','/') }}<template v-if="billingGuide.days_left != null">・{{ billingDays(billingGuide.days_left) }}</template></span>
             </div>
-            <p class="mt-2 text-xs text-gray-600"><MenuDestination prefix="対応先：メニュー" label="月次請求" :href="route('billing.index', { month: billingMonth })" /></p>
+            <p class="mt-1 text-sm text-gray-800">{{ billingGuide.message }}</p>
+            <p v-if="billingGuide.reason" class="mt-1 text-xs text-amber-800">先に必要なこと：{{ billingGuide.reason }}</p>
+            <p class="mt-2 text-xs text-gray-600"><MenuDestination prefix="対応先：メニュー" label="請求業務（5ステップ）" :href="route('billing.workflow.index', { month: billingMonth })" /></p>
           </div>
           <div v-for="task in officeTasks" :key="task.key" class="rounded-lg border bg-white px-4 py-3">
             <h4 class="workspace-section-title flex items-center gap-3 font-semibold text-gray-800">{{ task.label }}<span class="rounded-full bg-amber-50 px-2 py-1 text-sm text-amber-900">{{ task.rows.length }}件</span></h4>

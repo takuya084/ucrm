@@ -31,7 +31,7 @@ class CopaymentCapController extends Controller
     public function index(Request $request)
     {
         $facilityId = $this->facilityId();
-        $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request);
+        $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request, true);
 
         // 上限管理対象の利用者（受給者証ベース）
         $children = Child::where('facility_id', $facilityId)

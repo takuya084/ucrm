@@ -4,7 +4,7 @@ import FlashMessage from '@/Components/FlashMessage.vue'
 import BillingWorkflowTask from '@/Components/BillingWorkflowTask.vue'
 import {Head,Link,router,usePage} from '@inertiajs/vue3'
 import {ref,reactive,computed,watch} from 'vue'
-const props=defineProps({workflow:Object})
+const props=defineProps({workflow:Object,guide:Object})
 const page=usePage();const month=ref(props.workflow.month)
 const firstOpen=()=>props.workflow.steps.find(s=>!['complete','not_required'].includes(s.status))?.number??5
 const open=ref(firstOpen());const filter=ref('all');const roles=reactive({})
@@ -21,6 +21,9 @@ function saveRole(row){
  router.post(route('billing.workflow.record'),{month:props.workflow.month,key:'role:'+row.child_id,token:row.token,revision:props.workflow.revision,confirmed:true,data},{preserveScroll:true})
 }
 const calculate=()=>{if(confirm(`${formatted(props.workflow.month)}利用分を計算します。既存の下書き明細は作り直されます。続けますか？`))router.post(route('billing.calculate'),{year_month:props.workflow.month,return_to_workflow:true})}
+const daysLabel=d=>d==null?'':d<0?`${-d}日超過`:d===0?'今日まで':`あと${d}日`
+const urgencyClass=u=>u==='overdue'?'bg-red-100 text-red-800':u==='soon'?'bg-amber-100 text-amber-900':'bg-white text-gray-700'
+const openGuideStep=()=>{if(props.guide?.step){open.value=props.guide.step;filter.value='all'}}
 const calculateCap=child=>router.post(route('billing.workflow.calculate-cap'),{month:props.workflow.month,child_id:child},{preserveScroll:true})
 </script>
 <template>
@@ -30,7 +33,15 @@ const calculateCap=child=>router.post(route('billing.workflow.calculate-cap'),{m
   <div class="py-6"><div class="mx-auto max-w-6xl space-y-4 px-4 sm:px-6">
    <FlashMessage />
    <p v-for="(error,key) in page.props.errors" :key="key" role="alert" class="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{{error}}</p>
-   <div class="grid gap-2 sm:grid-cols-5"><button v-for="step in workflow.steps" :key="step.number" type="button" class="rounded-lg border p-3 text-left" :class="open===step.number?'border-primary-500 bg-primary-50':'border-gray-200 bg-white'" @click="open=step.number;filter='all'"><span class="block text-xs text-gray-600">STEP {{step.number}}<span v-if="step.deadline" class="ml-2" :class="step.overdue?'text-red-700':''">{{step.deadline.slice(5).replace('-','/')}}まで</span><span v-else class="ml-2">事業所の請求日程</span></span><strong class="mt-1 block text-sm">{{step.title}}</strong><span class="mt-2 block text-xs" :class="step.status==='complete'?'text-green-700':'text-gray-700'">{{status[step.status]}}<span v-if="step.total">・{{step.done}}／{{step.total}}件</span></span></button></div>
+   <section v-if="guide" aria-labelledby="guide-heading" class="rounded-lg border p-4" :class="guide.all_done?'border-green-200 bg-green-50':'border-primary-200 bg-primary-50'">
+    <div class="flex flex-wrap items-center gap-2"><h3 id="guide-heading" class="text-sm font-semibold text-gray-800">いまやること</h3><span v-if="guide.step" class="rounded-full bg-primary-600 px-2 py-0.5 text-xs font-semibold text-white">STEP {{guide.step}}</span><span v-if="guide.step&&guide.deadline" class="rounded-full border px-2 py-0.5 text-xs" :class="urgencyClass(guide.urgency)">期限 {{guide.deadline.slice(5).replace('-','/')}}<template v-if="guide.days_left!=null">・{{daysLabel(guide.days_left)}}</template></span></div>
+    <p class="mt-2 text-base font-semibold text-gray-900">{{guide.message}}</p>
+    <p v-if="guide.reason" class="mt-1 text-sm text-amber-800">先に必要なこと：{{guide.reason}}</p>
+    <p v-else-if="guide.waiting" class="mt-1 text-sm text-gray-700">相手事業所から書類が届いたら記録します。</p>
+    <p v-if="guide.phase==='step'&&guide.remaining>1" class="mt-1 text-xs text-gray-600">このステップの残り {{guide.remaining}}件</p>
+    <button v-if="guide.phase==='step'&&guide.step&&open!==guide.step" type="button" class="mt-3 rounded bg-primary-600 px-4 py-2 text-sm text-white" @click="openGuideStep">この作業を開く</button>
+   </section>
+   <div class="grid gap-2 sm:grid-cols-5"><button v-for="step in workflow.steps" :key="step.number" type="button" class="rounded-lg border p-3 text-left" :class="open===step.number?'border-primary-500 bg-primary-50':'border-gray-200 bg-white'" @click="open=step.number;filter='all'"><span class="block text-xs text-gray-600">STEP {{step.number}}<span v-if="step.deadline" class="ml-2" :class="step.overdue?'text-red-700':''">{{step.deadline.slice(5).replace('-','/')}}まで</span><span v-if="guide?.deadlines?.[step.number]?.urgency" class="ml-1 rounded px-1" :class="urgencyClass(guide.deadlines[step.number].urgency)">{{daysLabel(guide.deadlines[step.number].days_left)}}</span><span v-else class="ml-2">事業所の請求日程</span></span><strong class="mt-1 block text-sm">{{step.title}}</strong><span class="mt-2 block text-xs" :class="step.status==='complete'?'text-green-700':'text-gray-700'">{{status[step.status]}}<span v-if="step.total">・{{step.done}}／{{step.total}}件</span></span></button></div>
    <div v-if="!workflow.period_id&&workflow.steps[0].status==='complete'" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50 p-4"><p class="text-sm">実績確認が済みました。次に請求の下書きを計算します。</p><button type="button" class="rounded bg-primary-600 px-4 py-2 text-sm text-white" @click="calculate">月次請求を計算する</button></div>
    <section class="rounded-lg border bg-white p-4 sm:p-5">
     <div class="flex flex-wrap items-center justify-between gap-3"><h3 class="text-lg font-semibold">STEP {{selected.number}}．{{selected.title}}</h3><span v-if="selected.overdue" class="text-sm text-red-700">未完了の作業が期限を過ぎています</span></div>

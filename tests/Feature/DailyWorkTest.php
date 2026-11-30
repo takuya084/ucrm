@@ -37,7 +37,7 @@ class DailyWorkTest extends TestCase
             ->where('dailyWork.counts.home',2)->where('dailyWork.counts.record',1)->where('dailyWork.counts.report',1)->where('dailyWork.counts.draft',0)
             ->where('dailyWork.rows.0.child_id',$children[0]->id)
             ->where('dailyWork.rows.1.record','対象外')->missing('dailyWork.rows.1.record_url')
-            ->where('billingPeriod',null));
+            ->where('billingGuide',null));
         $this->get('/dashboard?date=2026-12-02')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('dailyWork.rows',1)->where('dailyWork.counts.home',0));
         $this->get('/dashboard?date=bad-date')->assertSessionHasErrors('date');
@@ -198,7 +198,7 @@ class DailyWorkTest extends TestCase
             ->has('officeTasks', 3)->has('officeTasks.0.rows', 3)->has('officeTasks.1.rows', 3)->has('officeTasks.2.rows', 2)
             ->where('officeTasks.0.rows.0.child_name', '事業所A児童')->has('openInquiries', 7));
         $this->actingAs($worker)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('officeTasks', 0)->has('openInquiries', 0)->where('billingPeriod', null));
+            ->has('officeTasks', 0)->has('openInquiries', 0)->where('billingGuide', null));
     }
 
     public function test_pending_links_filter_the_canonical_record_list_by_same_day_and_facility(): void
