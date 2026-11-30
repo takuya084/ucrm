@@ -148,6 +148,13 @@ test('blocked workflow shows each issue once without an inert close card and kee
  await expect(page.locator('#later-work')).not.toHaveAttribute('open','');
  await expect(page.getByRole('link',{name:'支払決定額・日付を記録',exact:true})).toBeHidden();
  await expect(page.getByRole('link',{name:'出欠・利用実績を確認',exact:true})).toHaveCount(0);
+ await page.getByRole('button').filter({hasText:'STEP 2'}).click();
+ await expect(page.getByText('児童ごとの管理役割を設定してください。',{exact:true})).toHaveCount(1);
+ await expect(page.getByText('利用実績を締めてください。',{exact:true})).toHaveCount(1);
+ await page.getByRole('button',{name:'自事業所で管理',exact:true}).click();
+ await expect(page.getByText('児童ごとの管理役割を設定してください。',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('利用実績を締めてください。',{exact:true})).toHaveCount(1);
+ await page.getByRole('button').filter({hasText:'STEP 1'}).click();
  await page.getByRole('link',{name:'月別の利用実績・請求確認',exact:true}).click();
  await expect(page).toHaveURL(/\/billing\/daily-records\?month=2026-07/);
  await expect(page.getByText('来所・退所の実績時刻を確認してください。',{exact:true})).toHaveCount(1);

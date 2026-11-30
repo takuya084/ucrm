@@ -11,7 +11,7 @@ const open=ref(firstOpen());const filter=ref('all');const roles=reactive({})
 watch(()=>props.workflow.revision,()=>{if(['complete','not_required'].includes(props.workflow.steps[open.value-1]?.status))open.value=firstOpen()})
 const selected=computed(()=>props.workflow.steps[open.value-1])
 const tasks=computed(()=>selected.value.tasks.filter(t=>(filter.value==='all'||t.role===filter.value)&&(selected.value.number!==1||t.can_record||t.done||t.stale)))
-const reasons=computed(()=>[...new Set(selected.value.tasks.filter(t=>!t.done&&t.reason).map(t=>t.reason))].filter(reason=>selected.value.number!==1||!props.workflow.actual_issues.length))
+const reasons=computed(()=>[...new Set(selected.value.tasks.filter(t=>(filter.value==='all'||t.role===filter.value)&&!t.done&&t.reason).map(t=>t.reason))].filter(reason=>selected.value.number!==1||!props.workflow.actual_issues.length))
 const issueGroups=computed(()=>{
  const groups=new Map()
  for(const issue of props.workflow.actual_issues){

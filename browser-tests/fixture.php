@@ -44,7 +44,14 @@ if ($command === 'reset') {
     $flowFixture['period']->update(['status'=>'draft']);
     $flowFixture['period']->billingDetails()->update(['status'=>'draft']);
     if($command==='billing-workflow-no-bill')$flowFixture['period']->delete();
-    if($command==='billing-workflow-issues')foreach($flowFixture['children'] as $child)UsageRecord::where('child_id',$child->id)->update(['check_out_time'=>null]);
+    if($command==='billing-workflow-issues'){
+        foreach($flowFixture['children'] as $child)UsageRecord::where('child_id',$child->id)->update(['check_out_time'=>null]);
+        $flowFixture['children'][0]->recipientCertificates()->firstOrFail()->update(['is_cap_management_target'=>true]);
+        $self=$flowFixture['children'][1];$cert=$self->recipientCertificates()->firstOrFail();
+        $cert->update(['is_cap_management_target'=>true,'cap_managing_facility_id'=>$self->facility_id]);
+        $external=\App\Models\ExternalFacility::create(['facility_id'=>$self->facility_id,'name'=>'架空一覧表提出先','facility_number'=>'9876543210','service_type'=>'after_school']);
+        $cert->externalFacilities()->attach($external->id);
+    }
  } elseif ($command === 'guardian-print') {
     require_once base_path('tests/Fixtures/guardian-print.php');
     guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
