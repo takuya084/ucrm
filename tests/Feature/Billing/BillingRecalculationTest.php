@@ -59,7 +59,7 @@ class BillingRecalculationTest extends TestCase
     public function test_http_recalculation_preserves_referenced_details_invoices_and_correction_history(): void
     {
         [$detail,$error,$return]=$this->histories();
-        $errorBefore=$error->getRawOriginal();$returnBefore=$return->getRawOriginal();
+        $errorBefore=$error->fresh()->getRawOriginal();$returnBefore=$return->fresh()->getRawOriginal();
         $invoicesBefore=DB::table('guardian_invoices')->orderBy('id')->get()->toJson();
         $ids=$this->fixture['period']->billingDetails()->orderBy('id')->pluck('id')->all();
         $this->from('/billing?month=2026-07')->post('/billing/calculate',['year_month'=>'2026-07'])

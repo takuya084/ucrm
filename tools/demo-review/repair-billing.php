@@ -39,9 +39,10 @@ function repairReviewBillingSamples(int $facilityId, string $yearMonth): array
         foreach(['guardian_invoices','error_claims','claim_returns'] as $table){
             $saved[$table]=DB::table($table)->whereIn('billing_detail_id',$oldIds)->get()->map(fn($row)=>(array)$row)->all();
         }
-        // Error claims have a restrictive FK. Retain the rows in memory while
-        // recalculation replaces their synthetic source details, then relink them.
-        DB::table('error_claims')->whereIn('billing_detail_id',$oldIds)->delete();
+        // Only this explicitly labelled synthetic-data repair may correct legacy
+        // invoice amounts. Keep exact invoice/payment rows in memory and restore
+        // them atomically below; normal recalculation never removes an invoice.
+        DB::table('guardian_invoices')->whereIn('billing_detail_id',$oldIds)->delete();
         $fresh=app(BillingCalculationService::class)->calculateMonthlyBilling($facilityId,$yearMonth);
         $newDetails=$fresh->billingDetails()->get()->keyBy(fn($d)=>$d->child_id.':'.$d->service_type);
         foreach($saved as $table=>$rows){
@@ -60,14 +61,14 @@ function repairReviewBillingSamples(int $facilityId, string $yearMonth): array
                     elseif(!in_array($row['payment_status'],['unpaid','overdue'],true))$row['payment_status']='unpaid';
                     $row['pdf_path']=null;
                 }
-                // claim_returns are retained with their original ID by nullOnDelete.
-                if($table==='claim_returns')DB::table($table)->where('id',$row['id'])->update($row);
-                else DB::table($table)->insert($row);
+                // Detail IDs and correction/return rows now survive recalculation.
+                DB::table($table)->updateOrInsert(['id'=>$row['id']],$row);
             }
         }
         $invoices=app(GuardianInvoicePdfService::class)->createInvoicesFromBillingPeriod($fresh);
         app(BillingCompletenessGuard::class)->assertPeriod($fresh);
         foreach($invoices as $invoice)app(BillingCompletenessGuard::class)->assertInvoice($invoice);
+        \App\Models\AuditLog::record('demo.billing_samples_repaired',$fresh,['detail_ids'=>$oldIds],['detail_ids'=>$fresh->billingDetails()->pluck('id')->all()]);
         return ['month'=>$yearMonth,'details'=>$fresh->billingDetails()->count(),'invoices'=>count($invoices),'synthetic_rates_only'=>true];
     });
 }
