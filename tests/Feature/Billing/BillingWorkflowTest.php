@@ -35,6 +35,33 @@ class BillingWorkflowTest extends TestCase
   $s=$this->state();$row=$s['roles'][0];$data=['role'=>$role];if($manager)$data['manager_id']=$manager;
   $this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>'role:'.$row['child_id'],'token'=>$row['token'],'revision'=>$s['revision'],'confirmed'=>true,'data'=>$data])->assertRedirect();
  }
+ public function test_monthly_review_includes_non_billing_and_ended_children_with_the_daily_calendar_labels():void {
+  $child=$this->fixture['children'][0];$child->update(['contract_status'=>'ended']);
+  $record=UsageRecord::where('child_id',$child->id)->firstOrFail();
+  $record->update(['billing_target'=>false,'status'=>'cancel','is_school_day'=>false,'service_type'=>null]);
+  $before=$record->fresh()->getRawOriginal();
+  $this->get('/billing/daily-records?month=2026-07&child_id='.$child->id)->assertOk()->assertInertia(fn($p)=>$p
+   ->component('Billing/DailyRecords/Index')->where('childId',$child->id)->has('grouped',1)
+   ->where('grouped.0.records.0.billing_target',false)->where('grouped.0.records.0.status_label','キャンセル')
+   ->where('grouped.0.records.0.service_type','houday')->where('grouped.0.records.0.school_day_label','学校日')
+   ->where('children',fn($rows)=>collect($rows)->contains('id',$child->id)));
+  $this->assertSame($before,$record->fresh()->getRawOriginal());$this->assertDatabaseCount('billing_workflow_events',0);
+ }
+ public function test_monthly_review_reuses_workflow_issues_including_missing_daily_entries_and_scopes_the_child_filter():void {
+  $child=$this->fixture['children'][0];UsageRecord::where('child_id',$child->id)->firstOrFail()->update(['check_out_time'=>null]);
+  $staff=Staff::where('facility_id',$this->facility->id)->firstOrFail();
+  foreach(['pickup','dropoff'] as $direction)DB::table('daily_transport_assignments')->insert(['facility_id'=>$this->facility->id,'child_id'=>$child->id,'staff_id'=>$staff->id,
+   'service_date'=>'2026-07-02','direction'=>$direction,'created_at'=>now(),'updated_at'=>now()]);
+  $issues=$this->state()['actual_issues'];$this->assertCount(2,$issues);
+  $this->get('/billing/daily-records?month=2026-07&child_id='.$child->id)->assertOk()->assertInertia(fn($p)=>$p->where('actualIssues',$issues));
+  $this->get('/billing/daily-records?month=2026-07&child_id='.$this->fixture['children'][1]->id)->assertInertia(fn($p)=>$p->has('actualIssues',0));
+  $foreign=Facility::create(['name'=>'別施設']);$other=\App\Models\Child::create(['facility_id'=>$foreign->id,'name'=>'別施設児童','contract_status'=>'active']);
+  $this->getJson('/billing/daily-records?month=2026-07&child_id='.$other->id)->assertStatus(422)->assertJsonValidationErrors('child_id');
+  $this->fixture['period']->update(['status'=>'confirmed']);
+  $this->get('/billing/daily-records?month=2026-07')->assertInertia(fn($p)=>$p->where('locked',true));
+  $staff->update(['role'=>'staff']);$this->get('/billing/daily-records?month=2026-07')->assertForbidden();
+  $this->assertDatabaseCount('billing_workflow_events',0);
+ }
  public function test_reading_progress_does_not_fabricate_confirmation_and_the_month_is_shared():void {
   $this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Workflow/Index')->has('workflow.steps',5)->where('workflow.steps.0.done',0)->where('workflow.claim_month','2026-08'));
   $this->get('/billing/cap-management')->assertInertia(fn($p)=>$p->where('yearMonth','2026-07'));

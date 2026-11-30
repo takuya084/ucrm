@@ -75,7 +75,8 @@ test.afterEach(() => {
 });
 
 test('attendance time picker reopens all choices without clearing saved times and saves each reselection once', async ({page}) => {
-  fixture('attendance-roster');await login(page,'staff');await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  fixture('attendance-roster');await login(page,'staff');await visit(page,'/usage-records?date=2026-12-02','日別の出欠・利用実績');
+  await expect(page.getByRole('link',{name:'月別の利用実績・請求確認',exact:true})).toHaveCount(0);
   const inputs=page.locator('[data-attendance-time]');
   const arrival=inputs.nth(0),departure=inputs.nth(1);
   let saves=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.method()==='POST')saves++});
@@ -119,21 +120,50 @@ test('school times and inquiry timestamps use the same picker and preserve one m
  await expect(page.locator('input[type="time"],input[type="datetime-local"]')).toHaveCount(0);
 });
 
-test('performance record time cells use the common picker and accept a two column clipboard range before explicit saving',async({page,context})=>{
- fixture('attendance-roster');await context.grantPermissions(['clipboard-read','clipboard-write']);await login(page,'admin');
- await visit(page,'/billing/daily-records?month=2026-12');const inputs=page.locator('[data-attendance-time]');await expect(inputs.first()).toBeVisible();
- const label=await inputs.first().getAttribute('aria-label');await page.getByRole('button',{name:label+'の候補をすべて表示',exact:true}).click();
- const list=page.getByRole('listbox',{name:label+'の候補',exact:true});await expect(list.getByRole('option')).toHaveCount(288);await inputs.first().press('Escape');
- await page.evaluate(()=>navigator.clipboard.writeText('10:05\t17:35'));await inputs.first().focus();await inputs.first().press('Escape');await inputs.first().press('Control+V');
- await expect(inputs.nth(0)).toHaveValue('10:05');await expect(inputs.nth(1)).toHaveValue('17:35');
- await expect(page.getByRole('button',{name:/保存/}).filter({visible:true}).last()).toBeEnabled();
- await expect(page.locator('input[type="time"]')).toHaveCount(0);
+test('monthly review includes unchecked records and daily entry is the single editor with a round trip back to the same month',async({page,context})=>{
+ fixture('monthly-review');await context.grantPermissions(['clipboard-read','clipboard-write']);await login(page,'admin');
+ await visit(page,'/billing/daily-records?month=2026-12','月別の利用実績・請求確認');
+ await expect(page.locator('tbody tr')).toHaveCount(3);await expect(page.locator('tbody').getByText('対象外',{exact:true})).toHaveCount(2);
+ await expect(page.locator('[data-attendance-time],tbody input,tbody select')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'変更を保存',exact:true})).toHaveCount(0);
+ await page.locator('tbody').getByRole('link',{name:'2026-12-02',exact:true}).first().click();
+ await expect(page.getByRole('heading',{name:'日別の出欠・利用実績',exact:true})).toBeVisible();
+ const arrival=page.locator('[data-attendance-time]').first();
+ const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.request().method()==='POST');
+ await page.evaluate(()=>navigator.clipboard.writeText('10:05\t17:35'));await arrival.focus();await arrival.press('Escape');await arrival.press('Control+V');expect((await saved).status()).toBe(200);
+ await page.getByRole('link',{name:'月別の利用実績・請求確認',exact:true}).click();
+ await expect(page).toHaveURL(/\/billing\/daily-records\?month=2026-12/);
+ await expect(page.locator('tbody').getByText('10:05',{exact:true})).toHaveCount(1);await expect(page.locator('tbody').getByText('17:35',{exact:true})).toHaveCount(1);
+ await expect(page.locator('tbody tr')).toHaveCount(3);
+});
+
+test('blocked workflow shows each issue once without an inert close card and keeps later work collapsed',async({page})=>{
+ fixture('billing-workflow-issues');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
+ await expect(page.getByText('いまやること',{exact:true})).toHaveCount(1);
+ await expect(page.getByText('来所・退所の実績時刻を確認してください。',{exact:true})).toHaveCount(1);
+ await expect(page.getByText('未入力・不整合の実績があります。',{exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'実績を締める',exact:true})).toHaveCount(0);
+ await expect(page.getByText('利用実績を確認して締める',{exact:true})).toHaveCount(0);
+ await expect(page.getByText(/期限 07\/31/)).toHaveCount(1);
+ await expect(page.locator('#later-work')).not.toHaveAttribute('open','');
+ await expect(page.getByRole('link',{name:'支払決定額・日付を記録',exact:true})).toBeHidden();
+ await expect(page.getByRole('link',{name:'出欠・利用実績を確認',exact:true})).toHaveCount(0);
+ await page.getByRole('button').filter({hasText:'STEP 2'}).click();
+ await expect(page.getByText('児童ごとの管理役割を設定してください。',{exact:true})).toHaveCount(1);
+ await expect(page.getByText('利用実績を締めてください。',{exact:true})).toHaveCount(1);
+ await page.getByRole('button',{name:'自事業所で管理',exact:true}).click();
+ await expect(page.getByText('児童ごとの管理役割を設定してください。',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('利用実績を締めてください。',{exact:true})).toHaveCount(1);
+ await page.getByRole('button').filter({hasText:'STEP 1'}).click();
+ await page.getByRole('link',{name:'月別の利用実績・請求確認',exact:true}).click();
+ await expect(page).toHaveURL(/\/billing\/daily-records\?month=2026-07/);
+ await expect(page.getByText('来所・退所の実績時刻を確認してください。',{exact:true})).toHaveCount(1);
 });
 
 test('billing workflow offers its first draft calculation after actual closing before cap paperwork',async({page})=>{
  fixture('billing-workflow-no-bill');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
- await page.getByText('確認内容を入力して記録',{exact:true}).first().click();page.once('dialog',d=>d.accept());
- await page.getByRole('button',{name:'確認して記録する',exact:true}).click();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'実績を締める',exact:true}).click();
  await expect(page.getByRole('button',{name:'月次請求を計算する',exact:true})).toBeVisible();
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'月次請求を計算する',exact:true}).click();
  await expect(page.getByText('実績確認が済みました。次に請求の下書きを計算します。',{exact:true})).toHaveCount(0);
@@ -296,7 +326,7 @@ test('admin deactivation blocks an already logged-in staff member on next reques
 
 test('attendance save and support record survive navigation and reload', async ({page}) => {
   await login(page,'staff');
-  await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   await expect(page.locator('main')).not.toContainText('架空児童b');
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
   await page.getByRole('button',{name:'このメンバーで確定',exact:true}).click();
@@ -344,7 +374,7 @@ test('attendance save and support record survive navigation and reload', async (
 
 test('attendance time options use five minutes and save, reload and clear', async ({page}) => {
   await login(page,'staff');
-  await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   const departure=page.getByRole('combobox',{name:ownChild().name+'の退所時刻',exact:true});
   const expected=Array.from({length:288},(_,i)=>`${String(Math.floor(i/12)).padStart(2,'0')}:${String(i%12*5).padStart(2,'0')}`);
@@ -368,7 +398,7 @@ test('attendance time options use five minutes and save, reload and clear', asyn
 test('existing minute-precision attendance is displayed and preserved until explicitly changed', async ({page}) => {
   fixture('legacy-attendance-times');
   await login(page,'staff');
-  await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   const departure=page.getByRole('combobox',{name:ownChild().name+'の退所時刻',exact:true});
   await expect(arrival).toHaveValue('14:31'); await expect(departure).toHaveValue('17:33');
@@ -496,7 +526,7 @@ test('categorized navigation has one child entry, preserves tabs and date', asyn
   await expect(page.getByRole('heading',{name:'個別支援計画',exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading',{name:'個別支援計画',exact:true})).toBeVisible();
-  await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   await expect(page.getByRole('navigation',{name:'同じ日の業務',exact:true})).toHaveCount(0);
   await openModule(page,'記録・連絡帳');
   await expect(page).toHaveURL(/\/contact-notes\?date=2026-07-01$/);
@@ -627,7 +657,7 @@ test('overview names, menu guidance, no-op allergy notes and role sections stay 
   }
   const colors=await page.locator('.workspace-role-header').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundColor));
   expect(new Set(colors).size).toBe(3);
-  await visits.getByRole('link',{name:'出欠・利用実績を開く',exact:true}).click();
+  await visits.getByRole('link',{name:'日別の出欠・利用実績を開く',exact:true}).click();
   await expect(page).toHaveURL(/\/usage-records\?date=2026-07-01$/);
   await expect(page.getByRole('article',{name:ownChild().name+'の出席記録',exact:true})).not.toContainText('特記事項なし');
   await expect(page.getByRole('group',{name:ownChild().name+'の利用時間',exact:true})).toBeVisible();
@@ -717,7 +747,7 @@ test('repeated absence clicks stay on the same child, highlight immediately and 
   fixture('attendance-roster');
   const before=snapshot();
   await login(page,'staff');
-  await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  await visit(page,'/usage-records?date=2026-12-02','日別の出欠・利用実績');
   const cards=page.locator('.attendance-entry');
   const order=await cards.evaluateAll(rows=>rows.map(r=>r.getAttribute('aria-label')));
   expect(order).toHaveLength(3);
@@ -757,7 +787,7 @@ test('repeated absence clicks stay on the same child, highlight immediately and 
 
 test('rapid attendance edits wait for the preceding save and persist the latest selection', async ({page}) => {
   fixture('attendance-roster');
-  await login(page,'staff');await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  await login(page,'staff');await visit(page,'/usage-records?date=2026-12-02','日別の出欠・利用実績');
   let release;
   const gate=new Promise(resolve=>{release=resolve});
   const writes=[];
@@ -785,7 +815,7 @@ test('rapid attendance edits wait for the preceding save and persist the latest 
 });
 
 test('failed attendance save keeps the edit visible and can be explicitly retried', async ({page}) => {
-  fixture('attendance-roster');await login(page,'staff');await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  fixture('attendance-roster');await login(page,'staff');await visit(page,'/usage-records?date=2026-12-02','日別の出欠・利用実績');
   let fail=true;
   await page.route('**/usage-records/bulk-store',route=>fail?route.fulfill({status:419,contentType:'application/json',body:'{"message":"expired"}'}):route.continue());
   const row=page.getByRole('article',{name:ownChild().name+'の出席記録',exact:true});
@@ -854,7 +884,7 @@ test('monthly school calendar supports cells, Excel paste and bulk settings and 
   await page.getByRole('button',{name:'変更をまとめて保存',exact:true}).click();
   await expect(page.getByRole('status')).toHaveText('学校日・休業日を保存しました。');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-  await visit(page,'/usage-records?date=2026-07-02','出欠・利用実績');
+  await visit(page,'/usage-records?date=2026-07-02','日別の出欠・利用実績');
   const article=page.getByRole('article',{name:ownChild().name+'の出席記録',exact:true});
   await expect(article.getByText('休業日',{exact:true})).toBeVisible();
   await expect(article.getByText('放課後等デイサービス',{exact:true})).toBeVisible();
@@ -943,7 +973,7 @@ test('setup checklist persists locally and secondary menu opens on demand', asyn
 
 test('public-body preview excludes private records and cannot publish', async ({page}) => {
   await login(page,'staff');
-  await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
   await page.getByRole('button',{name:'このメンバーで確定',exact:true}).click();await saved;
   await openModule(page,'記録・連絡帳');
@@ -1083,7 +1113,7 @@ test('shift print excludes operation help and wraps names inside all ten staff c
 
 test('attendance time clipboard saves a rectangular paste once and rejects invalid ranges atomically', async ({page, context}) => {
   fixture('attendance-roster'); await context.grantPermissions(['clipboard-read','clipboard-write']);
-  await login(page,'staff'); await visit(page,'/usage-records?date=2026-12-02','出欠・利用実績');
+  await login(page,'staff'); await visit(page,'/usage-records?date=2026-12-02','日別の出欠・利用実績');
   const inputs=page.locator('[data-attendance-time]');
   let saves=0; page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store' && r.method()==='POST') saves++});
   const paste=async text=>{
@@ -1111,7 +1141,7 @@ test('attendance time clipboard saves a rectangular paste once and rejects inval
 });
 
 test('invalid typed attendance time is restored without a save',async({page})=>{
-  fixture('legacy-attendance-times'); await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+  fixture('legacy-attendance-times'); await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   const arrival=page.getByRole('combobox',{name:ownChild().name+'の来所時刻',exact:true});
   let saves=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/usage-records/bulk-store' && r.method()==='POST') saves++});
   await arrival.fill('14:32');const warning=page.waitForEvent('dialog');const action=arrival.press('Tab');
@@ -1121,7 +1151,7 @@ test('invalid typed attendance time is restored without a save',async({page})=>{
 
 
 test('billing conditions preserve actual transport defaults and save shortening and extension evidence',async({page})=>{
- fixture('billing-evidence');await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','出欠・利用実績');
+ fixture('billing-evidence');await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
  await expect(page.getByLabel('迎え完了',{exact:true})).not.toBeChecked();await expect(page.getByLabel('送り完了',{exact:true})).not.toBeChecked();
  await page.getByText('請求条件（短縮・延長）',{exact:true}).click();
  async function change(action){const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.request().method()==='POST');await action();expect((await saved).status()).toBe(200)}
@@ -1172,10 +1202,9 @@ test('monthly billing workspace exposes five real stages and preserves its month
  await expect(page.getByText('2026年7月利用分 ／ 2026年8月請求',{exact:true})).toBeVisible();
  await expect(page.getByRole('button').filter({hasText:'STEP 1'})).toBeVisible();
  await expect(page.getByRole('button').filter({hasText:'STEP 5'})).toBeVisible();
- await expect(page.getByText('利用実績を確認して締める',{exact:true}).first()).toBeVisible();
- await page.getByText('確認内容を入力して記録',{exact:true}).first().click();
+ await expect(page.getByText('いまやること',{exact:true})).toHaveCount(1);
  page.once('dialog',dialog=>dialog.accept());
- await page.getByRole('button',{name:'確認して記録する',exact:true}).click();
+ await page.getByRole('button',{name:'実績を締める',exact:true}).click();
  await expect(page.getByText('業務の確認記録を保存しました。',{exact:true})).toBeVisible();
  await expect(page.getByRole('button').filter({hasText:'STEP 1'})).toContainText('完了');
  await page.reload();

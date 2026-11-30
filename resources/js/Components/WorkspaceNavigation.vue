@@ -11,7 +11,7 @@ const item = (label, name, patterns, roles, params = {}) => ({ label, name, patt
 const groups = computed(() => [
   { label: 'ホーム', items: [item('今日の業務', 'dashboard', ['dashboard'])] },
   { label: '日々の業務', items: [
-    item('出欠・利用実績', 'usage-records.index', ['usage-records.*']),
+    item('日別の出欠・利用実績', 'usage-records.index', ['usage-records.*']),
     item('欠席連絡・相談記録', 'absences.index', ['absences.*']),
     item('送迎一覧', 'transport.index', ['transport.*']),
     item('療育予定・年間行事', 'daily-activities.index', ['daily-activities.*'], ['admin','leader']),
