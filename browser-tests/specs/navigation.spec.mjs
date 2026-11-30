@@ -103,7 +103,7 @@ test('navigation keeps manually closed daily work and other open groups when ope
   await nav.locator('details[aria-label="日々の業務"] > summary').focus();
   await page.keyboard.press('Enter');
   await expect(nav.locator('details[aria-label="日々の業務"]')).toHaveAttribute('open','');
-  await nav.getByRole('link',{name:'出欠・利用実績',exact:true}).click();
+  await nav.getByRole('link',{name:'日別の出欠・利用実績',exact:true}).click();
   await expect(page).toHaveURL(/\/usage-records(?:\?|$)/);
   nav=await navigation();
   await expect(nav.locator('details[aria-label="日々の業務"]')).toHaveAttribute('open','');
