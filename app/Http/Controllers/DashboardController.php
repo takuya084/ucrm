@@ -70,7 +70,7 @@ class DashboardController extends Controller
 
         $expiringCertificates = $monitoringDue = $pendingAgreements = $openInquiries = [];
         $officeTasks = [];
-        $billingPeriod = null;
+        $billingGuide = null;
         $billingMonth = today()->subMonthNoOverflow()->format('Y-m');
 
         if ($canManage) {
@@ -96,10 +96,10 @@ class DashboardController extends Controller
                 ->orderBy('valid_from')
                 ->get(['id', 'child_id', 'valid_from', 'valid_to', 'plan_date']);
 
-            // 前月分の請求業務の進み具合（月初1〜10日が請求期間）
-            $billingPeriod = \App\Models\BillingPeriod::where('facility_id', $facilityId)
-                ->where('year_month', $billingMonth)
-                ->first(['id', 'year_month', 'status']);
+            // 前月分の請求業務（5ステップ）の「いまやること」と期限
+            $billingGuide = app(\App\Services\Billing\BillingWorkflowGuide::class)->summarize(
+                app(\App\Services\Billing\BillingWorkflow::class)->overview($facilityId, $billingMonth, false)
+            );
 
             // 月をまたいだ未対応もホームに集約する。編集の入口は各メニューのみ。
             $officeTasks = collect([
@@ -156,7 +156,7 @@ class DashboardController extends Controller
             'pendingAgreements'   => $pendingAgreements,
             'openInquiries'       => $openInquiries,
             'billingMonth'        => $billingMonth,
-            'billingPeriod'       => $billingPeriod,
+            'billingGuide'        => $billingGuide,
             'officeTasks'         => $officeTasks,
         ]);
     }

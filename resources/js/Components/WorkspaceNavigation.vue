@@ -24,11 +24,8 @@ const groups = computed(() => [
     item('児童情報', 'children.index', ['children.*', 'assessments.*', 'support-plans.*', 'monitoring-records.*']),
   ] },
   { label: '請求・会計', items: [
-    item('請求業務', 'billing.workflow.index', ['billing.workflow.*'], ['admin','leader']),
-    item('国保連請求（詳細）', 'billing.index', ['billing.index', 'billing.show', 'billing.details.*'], ['admin','leader']),
-    item('実績記録票', 'billing.daily-records.index', ['billing.daily-records.*'], ['admin','leader']),
-    item('上限管理', 'billing.cap-management.index', ['billing.cap-management.*'], ['admin','leader']),
-    item('利用者請求', 'billing.invoices.index', ['billing.invoices.*'], ['admin','leader']),
+    // 月次の請求作業は「請求業務（5ステップ）」を入口に一本化。明細・実績記録票・上限管理・利用者請求は各ステップから開く
+    item('請求業務（5ステップ）', 'billing.workflow.index', ['billing.workflow.*', 'billing.index', 'billing.show', 'billing.details.*', 'billing.daily-records.*', 'billing.cap-management.*', 'billing.invoices.*', 'billing.guardian-print.*'], ['admin','leader']),
     item('返戻管理', 'billing.returns.index', ['billing.returns.*'], ['admin','leader']),
     item('過誤申立', 'billing.error-claims.index', ['billing.error-claims.*'], ['admin','leader']),
     item('経費管理', 'billing.expenses.index', ['billing.expenses.*'], ['admin','leader']),

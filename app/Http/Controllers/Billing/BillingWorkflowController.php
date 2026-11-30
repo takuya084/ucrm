@@ -2,14 +2,15 @@
 namespace App\Http\Controllers\Billing;
 use App\Http\Controllers\Controller;
 use App\Models\Child;
-use App\Services\Billing\{BillingMonth,BillingWorkflow,CopaymentCapService};
+use App\Services\Billing\{BillingMonth,BillingWorkflow,BillingWorkflowGuide,CopaymentCapService};
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 class BillingWorkflowController extends Controller
 {
- public function index(Request $request,BillingWorkflow $workflow){
+ public function index(Request $request,BillingWorkflow $workflow,BillingWorkflowGuide $guide){
   $month=BillingMonth::resolve($request,true);
-  return Inertia::render('Billing/Workflow/Index',['workflow'=>$workflow->overview($this->facilityId(),$month)]);
+  $overview=$workflow->overview($this->facilityId(),$month);
+  return Inertia::render('Billing/Workflow/Index',['workflow'=>$overview,'guide'=>$guide->summarize($overview)]);
  }
  public function record(Request $request,BillingWorkflow $workflow){
   $input=$request->validate([

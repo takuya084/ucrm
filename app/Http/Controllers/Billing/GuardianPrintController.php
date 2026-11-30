@@ -14,7 +14,7 @@ class GuardianPrintController extends Controller
 {
     public function index(Request $request, GuardianPrintService $service)
     {
-        $month = \App\Services\Billing\BillingMonth::resolve($request);
+        $month = \App\Services\Billing\BillingMonth::resolve($request, true);
         return Inertia::render('Billing/GuardianPrint/Index', [
             'yearMonth' => $month, 'children' => $service->children($this->facilityId(), $month),
             'types' => GuardianPrintService::TYPES,
