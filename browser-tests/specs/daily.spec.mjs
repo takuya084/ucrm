@@ -174,6 +174,10 @@ test('monthly recalculation retains correction references and paid invoices and 
  }
  const after=fixture('billing-recalculate-state').billing_recalculation;
  expect(after).toEqual(before);expect(after.foreign_keys).toEqual([]);
+ fixture('billing-recalculate-change-paid');await visit(page,'/billing?month=2026-07','月次請求');
+ page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('入金記録のある請求書の利用者負担額が変わるため');
+ expect(fixture('billing-recalculate-state').billing_recalculation).toEqual(before);
 });
 
 test('billing workflow offers its first draft calculation after actual closing before cap paperwork',async({page})=>{

@@ -56,6 +56,10 @@ if ($command === 'reset') {
         $external=\App\Models\ExternalFacility::create(['facility_id'=>$self->facility_id,'name'=>'架空一覧表提出先','facility_number'=>'9876543210','service_type'=>'after_school']);
         $cert->externalFacilities()->attach($external->id);
     }
+ } elseif ($command === 'billing-recalculate-change-paid') {
+    $invoice=\App\Models\GuardianInvoice::where('payment_status','partial')->firstOrFail();
+    $record=UsageRecord::where('child_id',$invoice->child_id)->firstOrFail()->replicate();$record->date='2026-07-02';$record->save();
+    \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
  } elseif ($command === 'guardian-print') {
     require_once base_path('tests/Fixtures/guardian-print.php');
     guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
