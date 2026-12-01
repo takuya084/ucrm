@@ -349,7 +349,7 @@ test('attendance save and support record survive navigation and reload', async (
   await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   await expect(page.locator('main')).not.toContainText('架空児童b');
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
-  await page.getByRole('button',{name:'このメンバーで確定',exact:true}).click();
+  await page.getByRole('button',{name:'この日の利用予定を保存',exact:true}).click();
   expect((await saved).status()).toBe(200);
   await page.reload();
   await expect(page.locator('main').getByRole('link',{name:'記録・連絡帳を入力',exact:true})).toHaveCount(0);
@@ -995,7 +995,7 @@ test('public-body preview excludes private records and cannot publish', async ({
   await login(page,'staff');
   await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store' && r.request().method()==='POST');
-  await page.getByRole('button',{name:'このメンバーで確定',exact:true}).click();await saved;
+  await page.getByRole('button',{name:'この日の利用予定を保存',exact:true}).click();await saved;
   await openModule(page,'記録・連絡帳');
   await page.getByRole('link',{name:'記録・連絡帳を入力',exact:true}).click();
   await page.getByPlaceholder('今日の行動・様子を記入してください').fill('職員専用の架空記録');
@@ -1237,4 +1237,67 @@ test('monthly billing workspace exposes five real stages and preserves its month
  await expect(page).toHaveURL(/\/billing\/workflow\?month=2026-07/);
  await page.getByRole('button').filter({hasText:'STEP 4'}).click();
  await expect(page.getByText('提出用データを作成 → 外部の電子請求受付システムで送信 → 送信済みと受付結果を記録します。',{exact:true})).toBeVisible();
+});
+
+
+test('billing paperwork shows own calculation and persists received amounts then guides result reflection and delivery',async({page})=>{
+ fixture('billing-paperwork');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
+ await page.getByRole('link',{name:'月次請求一覧・計算',exact:true}).click();
+ await expect(page).toHaveURL(/\/billing\?month=2026-07/);await expect(page.locator('input[type=month]')).toHaveValue('2026-07');
+ await page.getByRole('link',{name:'請求業務の全体へ',exact:true}).click();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'実績を締める',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'STEP 2．利用者負担額一覧表のやり取り',exact:true})).toBeVisible();
+ await expect(page.locator('#manager-roles')).not.toHaveAttribute('open','');
+ await expect(page.getByText('確認内容を入力して記録',{exact:true})).toHaveCount(0);
+ const card=page.getByRole('region',{name:'架空配布児童 01 ／ 架空書類連携先の確認記録',exact:true});
+ await expect(card).toContainText('自事業所の上限管理前の負担額：100円 ／ 月額上限 4,600円');
+ await expect(card.getByLabel('相手事業所の総費用額（円）',{exact:true})).toBeVisible();
+ await card.getByText('一覧表の提出が不要になった場合',{exact:true}).click();
+ await expect(card.getByRole('checkbox',{name:'一覧表の提出不要を相手へ連絡済み',exact:true})).toBeDisabled();
+ await card.getByLabel('相手事業所の総費用額（円）',{exact:true}).fill('15000');
+ await card.getByLabel('相手事業所の利用者負担額（円）',{exact:true}).fill('1500');
+ await card.getByLabel('書類番号・確認メモ（任意）',{exact:true}).fill('架空受領メモ');
+ page.once('dialog',d=>d.accept());await card.getByRole('button',{name:'一覧表の受領を記録',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'STEP 3．上限管理の結果を確定する',exact:true})).toBeVisible();
+ await page.getByRole('button').filter({hasText:'STEP 2'}).click();await page.reload();await page.getByRole('button').filter({hasText:'STEP 2'}).click();
+ await expect(card).toContainText('受領した一覧表：総費用額 15,000円 ／ 利用者負担額 1,500円');await expect(card).toContainText('メモ：架空受領メモ');
+ await page.getByRole('button').filter({hasText:'STEP 3'}).click();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'管理結果を請求へ反映',exact:true}).click();
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'管理結果票の送付を記録',exact:true}).click();
+ await expect(page.getByRole('button').filter({hasText:'STEP 3'})).toContainText('完了');
+ await page.getByRole('button').filter({hasText:'STEP 5'}).click();await page.getByRole('link',{name:'保護者へ渡す資料をまとめて印刷',exact:true}).click();
+ await expect(page).toHaveURL(/\/billing\/guardian-print\?month=2026-07/);
+});
+
+test('paperwork exception records an actual no-list contact separately from ordinary received amounts',async({page})=>{
+ fixture('billing-paperwork-waiver');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'実績を締める',exact:true}).click();
+ const card=page.getByRole('region',{name:'架空配布児童 01 ／ 架空書類連携先の確認記録',exact:true});
+ await expect(card).toContainText('自事業所の上限管理前の負担額：100円 ／ 月額上限 50円');
+ await card.getByText('一覧表の提出が不要になった場合',{exact:true}).click();
+ await expect(card).toContainText('連絡は自動送信されません。');await card.getByRole('checkbox',{name:'一覧表の提出不要を相手へ連絡済み',exact:true}).check();
+ await expect(card.getByLabel('相手事業所の総費用額（円）',{exact:true})).toHaveCount(0);
+ await card.getByLabel('連絡先・日付・不要となった理由',{exact:true}).fill('架空：7月分上限到達を8月1日に連絡');
+ page.once('dialog',d=>d.accept());await card.getByRole('button',{name:'提出不要の通知を記録',exact:true}).click();
+ await expect(page.getByRole('button').filter({hasText:'STEP 2'})).toContainText('完了');await page.getByRole('button').filter({hasText:'STEP 2'}).click();
+ await expect(card).toContainText('提出不要の連絡を記録済み：架空：7月分上限到達を8月1日に連絡');
+ await expect(card.getByText(/受領した一覧表：/)).toHaveCount(0);
+});
+
+test('external management setup leads directly to send and received-result recording while later payment remains separate',async({page})=>{
+ fixture('billing-paperwork-other');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'実績を締める',exact:true}).click();
+ const roles=page.locator('#manager-roles');await expect(roles).toHaveAttribute('open','');await expect(roles).toContainText('要設定 1名');
+ await roles.getByLabel('管理する事業所',{exact:true}).selectOption('other');
+ await roles.getByLabel('管理事業所',{exact:true}).selectOption({label:'架空書類連携先（9876543210）'});
+ await roles.getByRole('button',{name:'管理事業所を保存',exact:true}).click();
+ const card=page.getByRole('region',{name:'架空配布児童 01 ／ 架空書類連携先の確認記録',exact:true});
+ await expect(card).toContainText('このボタンでは送信されません。');
+ page.once('dialog',d=>d.accept());await card.getByRole('button',{name:'一覧表の送付を記録',exact:true}).click();
+ await expect(page.getByLabel('結果票の自事業所負担額（円）',{exact:true})).toBeVisible();
+ await page.getByLabel('結果票の自事業所負担額（円）',{exact:true}).fill('20');await page.getByLabel('管理結果区分',{exact:true}).selectOption('3');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'管理結果を請求へ反映',exact:true}).click();
+ await expect(page.getByRole('button').filter({hasText:'STEP 3'})).toContainText('完了');
+ await page.locator('#later-work > summary').click();
+ await expect(page.locator('#later-work')).toContainText('STEP 5の保護者への利用料請求とは別の作業です。');
 });

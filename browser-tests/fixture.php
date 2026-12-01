@@ -38,7 +38,7 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
- } elseif (in_array($command,['billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate'],true)) {
+ } elseif (in_array($command,['billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
     $flowFixture['period']->update(['status'=>'draft']);
@@ -47,6 +47,16 @@ if ($command === 'reset') {
     if($command==='billing-recalculate'){
         $detail=$flowFixture['period']->billingDetails()->where('child_id',$flowFixture['children'][1]->id)->firstOrFail();
         \App\Models\ErrorClaim::create(['facility_id'=>$detail->billingPeriod->facility_id,'billing_detail_id'=>$detail->id,'original_year_month'=>'2026-07','child_id'=>$detail->child_id,'claim_type'=>'partial_correction','reason'=>'架空の再計算確認用','status'=>'draft']);
+    }
+    if(str_starts_with($command,'billing-paperwork')){
+        $child=$flowFixture['children'][0];$facility=Facility::findOrFail($child->facility_id);$facility->update(['facility_code'=>'1234567890']);
+        foreach($flowFixture['invoices'] as $invoice)$invoice->update(['payment_status'=>'unpaid','paid_amount'=>0,'paid_at'=>null]);
+        $cert=$child->recipientCertificates()->firstOrFail();$cert->update(['is_cap_management_target'=>true,'cap_managing_facility_id'=>$command==='billing-paperwork-other'?null:$facility->id]);
+        $external=\App\Models\ExternalFacility::create(['facility_id'=>$facility->id,'name'=>'架空書類連携先','facility_number'=>'9876543210','service_type'=>'after_school']);$cert->externalFacilities()->attach($external->id);
+        if($command==='billing-paperwork-waiver'){
+            $cert->update(['copayment_cap_monthly'=>50]);
+            $flowFixture['period']->billingDetails()->where('child_id',$child->id)->sole()->update(['copayment_cap'=>50,'copayment_cap_applied'=>50,'insurance_amount'=>950]);
+        }
     }
     if($command==='billing-workflow-issues'){
         foreach($flowFixture['children'] as $child)UsageRecord::where('child_id',$child->id)->update(['check_out_time'=>null]);

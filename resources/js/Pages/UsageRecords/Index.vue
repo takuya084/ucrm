@@ -121,7 +121,7 @@ watch(() => timeRows.value.map(row => row.child_id).join(','), () => timeClipboa
 const removeRow = (row) => {
   // 保存済みの場合は確認ダイアログ
   if (row.usage_record_id) {
-    if (!confirm(`${row.child_name} をこの日のリストから削除しますか？\n（出席記録がデータベースから削除されます）`)) {
+    if (!confirm(`${row.child_name} をこの日のリストから削除しますか？\n（この日の利用実績から外れます）`)) {
       return
     }
   }
@@ -248,7 +248,14 @@ const changeStatus = (row, newStatus) => {
 
     <div class="py-8">
       <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-4">
-        <p class="text-sm text-gray-600">出欠・利用実績・送迎を記録します。家庭からの連絡や連絡帳は、児童ごとのリンクから確認できます。</p>
+        <p class="text-sm text-gray-600">当日の実際の出欠・利用時間・送迎完了を記録します。変更は自動保存されます。</p>
+        <DisclosurePanel id="attendance-billing-help" title="利用時間・送迎・請求対象の見方">
+          <dl class="space-y-2 p-3 text-sm">
+            <div><dt class="font-medium">来所・退所</dt><dd>実際に利用した時刻です。送迎の予定時刻とは別に入力します。</dd></div>
+            <div><dt class="font-medium">迎え予定・送り予定</dt><dd>送迎予約システムの予定です。実際に送迎したら「迎え完了」「送り完了」をチェックします。</dd></div>
+            <div><dt class="font-medium">給付費の請求対象</dt><dd>この日の利用を請求計算に含める項目です。外すと利用・送迎が計算対象から外れます。送迎対象外でも、利用の請求には必要です。</dd></div>
+          </dl>
+        </DisclosurePanel>
         <FlashMessage />
 
         <!-- 集計バー -->
@@ -284,9 +291,9 @@ const changeStatus = (row, newStatus) => {
           <!-- テンプレートモードの注記 + 初回保存ボタン -->
           <div v-if="!hasRecords && records.length > 0"
             class="px-4 py-2 bg-blue-50 border-b text-xs text-blue-600 flex items-center justify-between gap-2">
-            <span>固定スケジュールから読み込みました。ステータス変更・児童の追加削除は自動保存されます。</span>
+            <span>{{dataSource==='yoyaku'?'送迎予約':'固定スケジュール'}}から読み込みました。まず利用予定を保存してください。以後の変更は自動保存されます。</span>
             <button @click="autoSave" class="px-4 py-1.5 bg-primary-500 text-white text-xs rounded-md hover:bg-primary-600 whitespace-nowrap">
-              このメンバーで確定
+              この日の利用予定を保存
             </button>
           </div>
 
@@ -342,7 +349,7 @@ const changeStatus = (row, newStatus) => {
                   </div>
                 </div>
                 <div class="attendance-field-group" role="group" :aria-label="row.child_name + 'の送迎・請求'">
-                  <h4 class="attendance-field-title">送迎・請求</h4>
+                  <h4 class="attendance-field-title">送迎の予定・実施</h4>
                   <div v-if="row.pickup_required" class="space-y-3">
                     <p v-if="row.yoyaku_pickup_time || row.yoyaku_dropoff_time" class="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">
                       <span v-if="row.yoyaku_pickup_time" class="mr-3">迎え予定 {{ row.yoyaku_pickup_time }} {{ locationLabel(row.yoyaku_pickup_location) }}</span>
