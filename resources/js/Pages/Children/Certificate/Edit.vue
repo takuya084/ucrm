@@ -24,6 +24,7 @@ const form = reactive({
   copayment_rate:              props.certificate.copayment_rate ?? 10,
   copayment_cap_monthly:       props.certificate.copayment_cap_monthly ?? '',
   is_cap_management_target:    props.certificate.is_cap_management_target ?? false,
+  cap_managing_facility_id:     props.certificate.cap_managing_facility_id ?? '',
   service_type:                props.certificate.service_type ?? '',
   municipality_code:           props.certificate.municipality_code ?? '',
   external_facility_ids:       [...props.linkedExternalIds],
@@ -148,6 +149,12 @@ const statusColor = {
             </div>
 
             <!-- 併給先（他社事業所） -->
+            <label v-if="form.is_cap_management_target" class="block text-sm font-medium text-gray-700">上限管理をする事業所
+              <select v-model="form.cap_managing_facility_id" aria-label="上限管理をする事業所" :class="inputClass" class="mt-1">
+                <option value="">他事業所・未設定（請求業務で選択）</option>
+                <option :value="$page.props.auth.facility.id">自事業所</option>
+              </select>
+            </label>
             <div v-if="form.is_cap_management_target">
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mt-2">併給先（他社事業所）</h3>
               <p class="text-xs text-gray-500 mt-2 mb-3">

@@ -39,6 +39,7 @@ class RecipientCertificate extends Model
         'valid_to'                 => 'date',
         'issue_date'               => 'date',
         'is_cap_management_target' => 'boolean',
+        'cap_managing_facility_id' => 'integer',
         'is_free_of_charge'        => 'boolean',
     ];
 

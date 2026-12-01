@@ -96,10 +96,10 @@ class DashboardController extends Controller
                 ->orderBy('valid_from')
                 ->get(['id', 'child_id', 'valid_from', 'valid_to', 'plan_date']);
 
-            // 前月分の請求業務（5ステップ）の「いまやること」と期限
-            $billingGuide = app(\App\Services\Billing\BillingWorkflowGuide::class)->summarize(
-                app(\App\Services\Billing\BillingWorkflow::class)->overview($facilityId, $billingMonth, false)
-            );
+            // The dashboard is an entry point. Fresh source/evidence checks run only in the billing workspace.
+            $available=\Illuminate\Support\Facades\Schema::hasTable('billing_workflow_events');
+            $billingGuide=['available'=>$available,'phase'=>'overview',
+                'message'=>$available?'実績確認・上限管理・請求の進捗を確認します。':'請求業務は更新準備中です。マイグレーション完了後に開けます。'];
 
             // 月をまたいだ未対応もホームに集約する。編集の入口は各メニューのみ。
             $officeTasks = collect([

@@ -33,22 +33,9 @@ class CopaymentCapController extends Controller
         $facilityId = $this->facilityId();
         $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request, true);
 
-        // 上限管理対象の利用者（受給者証ベース）
-        $children = Child::where('facility_id', $facilityId)
-            ->whereHas('recipientCertificates', function ($q) use ($yearMonth) {
-                $q->where('is_cap_management_target', true)
-                  ->where('status', 'active')
-                  ->where('valid_from', '<=', $yearMonth . '-01')
-                  ->where(function ($q2) use ($yearMonth) {
-                      $q2->whereNull('valid_to')
-                        ->orWhere('valid_to', '>=', $yearMonth . '-01');
-                  });
-            })
-            ->with(['recipientCertificates' => function ($q) {
-                $q->where('status', 'active')->latest('valid_from');
-            }])
-            ->orderBy('name_kana')->orderBy('name')
-            ->get();
+        $bills=\App\Models\BillingDetail::whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$facilityId)->where('year_month',$yearMonth))->get()->keyBy('child_id');
+        $children=Child::where('facility_id',$facilityId)->with('recipientCertificates')->orderBy('name_kana')->orderBy('name')->get()
+            ->filter(fn($child)=>\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$yearMonth,$bills->get($child->id)?->recipient_certificate_id)?->is_cap_management_target)->values();
 
         $managementsByChild = CopaymentCapManagement::where('managing_facility_id', $facilityId)
             ->where('year_month', $yearMonth)
@@ -56,9 +43,9 @@ class CopaymentCapController extends Controller
             ->get()
             ->keyBy('child_id');
 
-        $rows = $children->map(function ($child) use ($managementsByChild) {
+        $rows = $children->map(function ($child) use ($managementsByChild,$yearMonth,$bills) {
             $m = $managementsByChild->get($child->id);
-            $cert = $child->recipientCertificates->first();
+            $cert = \App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$yearMonth,$bills->get($child->id)?->recipient_certificate_id);
             return [
                 'child_id'         => $child->id,
                 'child_name'       => $child->name,
@@ -130,13 +117,15 @@ class CopaymentCapController extends Controller
         ]);
 
         DB::transaction(function () use ($copaymentCapManagement, $detail, $data) {
+            $management=$this->capService->lockMutable($copaymentCapManagement);
+            $detail=$management->details()->whereKey($detail->id)->lockForUpdate()->firstOrFail();
             $detail->update([
                 'total_amount'     => $data['total_amount'],
                 'copayment_amount' => $data['copayment_amount'],
                 'adjusted_amount'  => $data['copayment_amount'],
             ]);
 
-            $this->capService->recomputeAllocation($copaymentCapManagement->fresh('details'));
+            $this->capService->recomputeAllocation($management->fresh('details'));
         });
 
         return back()->with(['message' => '他社事業所の金額を更新しました。', 'status' => 'success']);
@@ -228,18 +217,18 @@ class CopaymentCapController extends Controller
             'action' => ['required', 'in:send,receive,confirm,revert,confirm_actual'],
         ]);
 
-        $now = now();
-        $updates = match ($data['action']) {
-            'send'           => ['status' => 'sent',      'sent_at' => $now],
-            'receive'        => ['status' => 'received',  'received_at' => $now],
-            'confirm'        => ['status' => 'confirmed', 'confirmed_at' => $now],
-            'confirm_actual' => ['actual_confirmed_at' => $now],
-            'revert'         => $this->revertStatus($copaymentCapManagement),
-        };
-
-        if (!empty($updates)) {
-            $copaymentCapManagement->update($updates);
-        }
+        DB::transaction(function()use($copaymentCapManagement,$data){
+            $m=$this->capService->lockMutable($copaymentCapManagement,$data['action']==='revert');
+            $now=now();
+            $updates=match($data['action']){
+                'send'=>['status'=>'sent','sent_at'=>$now],
+                'receive'=>['status'=>'received','received_at'=>$now],
+                'confirm'=>['status'=>'confirmed','confirmed_at'=>$now],
+                'confirm_actual'=>['actual_confirmed_at'=>$now],
+                'revert'=>$this->revertStatus($m),
+            };
+            if($updates)$m->update($updates);
+        });
 
         return back()->with(['message' => '状態を更新しました。', 'status' => 'success']);
     }
@@ -267,7 +256,10 @@ class CopaymentCapController extends Controller
             'remarks'         => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $copaymentCapManagement->update(array_filter($data, fn($v) => $v !== null));
+        DB::transaction(function()use($copaymentCapManagement,$data){
+            $management=$this->capService->lockMutable($copaymentCapManagement);
+            $management->update(array_filter($data,fn($v)=>$v!==null));
+        });
 
         return back()->with(['message' => '属性を更新しました。', 'status' => 'success']);
     }

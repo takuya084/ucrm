@@ -74,7 +74,7 @@ class BillingWorkflowTest extends TestCase
   $this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->where('guide.step',1)->where('guide.phase','step')
    ->where('guide.message','利用実績を確認して締める')->where('guide.deadline','2026-07-31')->where('guide.urgency','overdue'));
   $this->get('/dashboard')->assertOk()->assertInertia(fn($p)=>$p->where('billingMonth','2026-07')
-   ->where('billingGuide.step',1)->where('billingGuide.message','利用実績を確認して締める'));
+   ->where('billingGuide.available',true)->where('billingGuide.phase','overview'));
   $this->mark('actual');
   $this->get('/billing/workflow?month=2026-07')->assertInertia(fn($p)=>$p->whereNot('guide.step',1));
   $this->assertDatabaseCount('billing_workflow_events',1);

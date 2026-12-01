@@ -128,4 +128,17 @@ class BillingRecalculationTest extends TestCase
         $detail=BillingDetail::create(['billing_period_id'=>$period->id,'child_id'=>$child->id,'service_type'=>'houday','total_amount'=>1234]);
         $before=$detail->fresh()->getRawOriginal();$this->recalculate();$this->assertSame($before,$detail->fresh()->getRawOriginal());
     }
+    public function test_exact_reported_sequence_retains_two_invoices_including_one_fully_paid_and_audits_recalculation():void
+    {
+        $invoice=$this->fixture['invoices'][0];$invoice->update(['payment_status'=>'paid','paid_amount'=>$invoice->total_amount,'paid_at'=>'2026-08-01']);
+        $before=DB::table('guardian_invoices')->orderBy('id')->get()->toJson();
+        $this->assertDatabaseCount('guardian_invoices',2);
+        $this->post('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('guardian_invoices',2);$this->assertSame($before,DB::table('guardian_invoices')->orderBy('id')->get()->toJson());
+        $audit=\App\Models\AuditLog::where('action','billing.recalculated')->latest('id')->firstOrFail();
+        $this->assertCount(2,$audit->old_values['details']);$this->assertCount(2,$audit->new_values['details']);
+        $this->assertArrayHasKey('daily_service_records_count',$audit->old_values['details'][0]);
+        $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+    }
+
 }

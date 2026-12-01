@@ -29,6 +29,7 @@ class StoreRecipientCertificateRequest extends FormRequest
             'copayment_rate'              => ['nullable', 'integer', 'min:0', 'max:100'],
             'copayment_cap_monthly'       => ['nullable', 'integer', 'min:0'],
             'is_cap_management_target'    => ['nullable', 'boolean'],
+            'cap_managing_facility_id'     => ['nullable','integer',Rule::in([$facilityId])],
             'service_type'                => ['nullable', 'in:houday,jidou'],
             'municipality_code'           => ['nullable', 'string', 'max:6'],
             'is_free_of_charge'           => ['nullable', 'boolean'],

@@ -14,12 +14,14 @@ final class BillingWorkflow
   return Schema::hasTable('billing_workflow_events') && BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->exists();
  }
  private function latest(int $facility,string $month) {
+  if(!Schema::hasTable('billing_workflow_events'))return collect();
   return BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->orderBy('id')->get()->keyBy('event_key');
  }
- private function task($events,string $key,string $label,mixed $source,array $extra=[]):array {
+ private function task($events,string $key,string $label,mixed $source,array $extra=[],mixed $legacySource=null):array {
   $hash=$this->hash($source);$event=$events->get($key);$marked=(bool)($event?->payload['done']??false);
-  $done=$marked && hash_equals($event->source_hash,$hash);
-  return $extra+['key'=>$key,'label'=>$label,'token'=>$hash,'done'=>$done,'stale'=>$marked&&!$done,
+  $legacyToken=$legacySource===null?$hash:$this->hash($legacySource);
+  $done=$marked && (hash_equals($event->source_hash,$hash)||hash_equals($event->source_hash,$legacyToken));
+  return $extra+['key'=>$key,'label'=>$label,'token'=>$hash,'legacy_token'=>$legacyToken,'done'=>$done,'stale'=>$marked&&!$done,
    'recorded_at'=>$done?($event->payload['recorded_at']??null):null,
    'record'=>$done?array_intersect_key($event->payload,array_flip(['reference','total_amount','copayment_amount','amount','date','waived','reason','receipt_status','result_code'])):null,
    'can_record'=>true,'reason'=>null];
@@ -67,33 +69,37 @@ final class BillingWorkflow
   $listTasks=[];$resultTasks=[];$invoiceTasks=[];$roles=[];$proxyTasks=[];
   foreach($children as $child){
    $detail=$details->get($child->id);$invoice=$invoices->get($child->id);
-   $cert=$detail?->recipientCertificate??$child->recipientCertificates->filter(fn($c)=>$c->status==='active'&&(!$c->valid_from||$c->valid_from<=$end)&&(!$c->valid_to||$c->valid_to>=$start))->sortByDesc('valid_from')->first();
-   $roleSource=[$cert?->getRawOriginal(),$cert?->externalFacilities->map(fn($e)=>[$e->id,$e->name,$e->facility_number])->all()];
+   $cert=\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$month,$detail?->recipient_certificate_id);
+   $partiesSource=$cert?->externalFacilities->map(fn($e)=>[(int)$e->id,(string)$e->facility_number])->sortBy(fn($row)=>$row[0])->values()->all();
+   $roleSource=[$cert?->only(['id','is_cap_management_target','is_free_of_charge','copayment_cap_monthly','cap_managing_facility_id']),$partiesSource];
+   $legacyRoleSource=[$cert?->getRawOriginal(),$cert?->externalFacilities->map(fn($e)=>[$e->id,$e->name,$e->facility_number])->all()];
    $roleEvent=$events->get('role:'.$child->id);
-   $override=$roleEvent&&hash_equals($roleEvent->source_hash,$this->hash($roleSource))&&($roleEvent->payload['done']??false)?$roleEvent->payload:null;
+   $override=$roleEvent&&(hash_equals($roleEvent->source_hash,$this->hash($roleSource))||hash_equals($roleEvent->source_hash,$this->hash($legacyRoleSource)))&&($roleEvent->payload['done']??false)?$roleEvent->payload:null;
    $role=!$cert?'unknown':(!$cert->is_cap_management_target||$cert->is_free_of_charge||($cert->copayment_cap_monthly!==null&&(int)$cert->copayment_cap_monthly===0)?'none':($override['role']??($cert->cap_managing_facility_id===$facilityId?'self':'unknown')));
    $manager=$role==='other'?$external->get((int)($override['manager_id']??0)):null;
    if($role==='other'&&!$manager)$role='unknown';
    $parties=$cert?->externalFacilities->filter(fn($e)=>$external->has($e->id))->values()??collect();
    $claiming=$detail!==null||$invoice!==null||$records->contains(fn($r)=>$r->child_id===$child->id&&$r->billing_target&&in_array($r->status,['attended','absent_notice'],true));
    if(!$claiming)$role='none';
-   $roleInfo=['no_claim'=>!$claiming,'child_id'=>$child->id,'name'=>$child->name,'role'=>$role,'manager_id'=>$manager?->id,'token'=>$this->hash($roleSource),'certificate_id'=>$cert?->id,
+   $roleInfo=['no_claim'=>!$claiming,'child_id'=>$child->id,'name'=>$child->name,'role'=>$role,'manager_id'=>$manager?->id,'token'=>$this->hash($roleSource),'certificate_id'=>$cert?->id,'configured_event'=>$override!==null,
     'calculation'=>$detail?['detail_id'=>$detail->id,'total_amount'=>(int)$detail->total_amount,'copayment_before_cap'=>(int)$detail->copayment_amount,'monthly_cap'=>(int)$detail->copayment_cap]:null];$roles[]=$roleInfo;
-   $base=[$actualHash,$child->only(['id','name','name_kana']),$role,$manager?->only(['id','name','facility_number']),$roleSource];
+   $base=[$actualHash,$child->id,$role,$manager?->only(['id','facility_number']),$roleSource,
+    $cert?->only(['certificate_number','service_type','valid_from','valid_to','copayment_rate'])];
    $amountSource=$detail?->only(['id','total_units','total_amount','copayment_amount','copayment_cap']);
    $base[]=$amountSource;
+   $legacyBase=[$actualHash,$child->only(['id','name','name_kana']),$role,$manager?->only(['id','name','facility_number']),$legacyRoleSource,$amountSource];
    $extra=['child_id'=>$child->id,'name'=>$child->name,'role'=>$role];
    if($role==='unknown'){
     $listTasks[]=$extra+['key'=>'setup:'.$child->id,'label'=>'受給者証と管理事業所を確認','done'=>false,'stale'=>false,'can_record'=>false,'reason'=>'児童ごとの管理役割を設定してください。','token'=>$this->hash($base),'action'=>'setup'];
    }elseif($role==='self'){
     foreach($parties as $party){
-     $task=$this->task($events,'list:'.$child->id.':'.$party->id,'利用者負担額一覧表を受領済みとして記録',[$base,$party->only(['id','name','facility_number'])],$extra+['action'=>'list_received','party_id'=>$party->id,'party_name'=>$party->name,'waiting'=>true]);
+     $task=$this->task($events,'list:'.$child->id.':'.$party->id,'利用者負担額一覧表を受領済みとして記録',[$base,$party->only(['id','name','facility_number'])],$extra+['action'=>'list_received','party_id'=>$party->id,'party_name'=>$party->name,'waiting'=>true],[$legacyBase,$party->only(['id','name','facility_number'])]);
      $task['can_record']=$actual['done']&&$detail!==null;$task['reason']=!$actual['done']?'利用実績を締めてください。':(!$detail?'月次請求を計算してください。':null);
      if(($events->get($task['key'])?->payload['waived']??false)&&$task['done'])$task['label']='一覧表の提出不要を通知済み';
      $listTasks[]=$task;
     }
    }elseif($role==='other'){
-    $task=$this->task($events,'list:'.$child->id.':'.$manager->id,'利用者負担額一覧表を送付済みとして記録',$base,$extra+['action'=>'list_sent','party_id'=>$manager->id,'party_name'=>$manager->name]);
+    $task=$this->task($events,'list:'.$child->id.':'.$manager->id,'利用者負担額一覧表を送付済みとして記録',$base,$extra+['action'=>'list_sent','party_id'=>$manager->id,'party_name'=>$manager->name],$legacyBase);
     $task['can_record']=$actual['done']&&$detail!==null;$task['reason']=!$actual['done']?'利用実績を締めてください。':(!$detail?'月次請求を計算してください。':null);if(($events->get($task['key'])?->payload['waived']??false)&&$task['done'])$task['label']='一覧表提出不要の連絡を受領済み';$listTasks[]=$task;
    }
    $childLists=array_values(array_filter($listTasks,fn($t)=>$t['child_id']===$child->id));
@@ -104,19 +110,21 @@ final class BillingWorkflow
    $resultSource=[$base,array_map(fn($t)=>[$t['key'],$t['done'],$t['token']],$childLists),
     $management?->only(['id','management_result','cap_amount']),$management?->details->map(fn($d)=>$d->only(['id','billable_facility_id','total_amount','copayment_amount','adjusted_amount']))->all(),
     $detail?->only(['cap_management_result_code','cap_managing_facility_code','cap_result_amount','copayment_cap_applied','insurance_amount'])];
+   $legacyResultSource=$resultSource;$legacyResultSource[0]=$legacyBase;$legacyResultSource[1]=array_map(fn($t)=>[$t['key'],$t['done'],$t['legacy_token']??$t['token']],$childLists);
    if(in_array($role,['self','other'],true)){
     $task=$this->task($events,'result:'.$child->id,$role==='self'?'管理結果を確認して請求へ反映':'管理結果票を受領し、請求へ反映',$resultSource,$extra+['action'=>$role==='self'?'result_self':'result_other','party_id'=>$manager?->id,'party_name'=>$manager?->name,'waiting'=>$role==='other',
-     'amount'=>$role==='self'?$managed?->adjusted_amount:$detail?->cap_result_amount,'result_code'=>$role==='self'?$management?->management_result:$detail?->cap_management_result_code,'manager_code'=>$role==='self'?$facility->facility_code:$manager?->facility_number]);
+     'amount'=>$role==='self'?$managed?->adjusted_amount:$detail?->cap_result_amount,'result_code'=>$role==='self'?$management?->management_result:$detail?->cap_management_result_code,'manager_code'=>$role==='self'?$facility->facility_code:$manager?->facility_number],$legacyResultSource);
     $task['can_record']=$actual['done']&&$listsReady&&$detail!==null&&($role==='other'||$allocationCurrent);
     $task['reason']=!$actual['done']?'利用実績を締めてください。':(!$listsReady?'一覧表のやり取りを完了してください。':(!$detail?'月次請求を計算してください。':($role==='self'&&!$allocationCurrent?'上限管理の金額を再確認してください。確定済みなら上限管理の明細で確定を戻して再計算してください。':null)));
     $resultTasks[]=$task;
     if($role==='self')foreach($parties as $party){
-     $sent=$this->task($events,'result_sent:'.$child->id.':'.$party->id,'管理結果票を送付済みとして記録',[$resultSource,$task['done'],$party->only(['id','name','facility_number'])],$extra+['action'=>'result_sent','party_id'=>$party->id,'party_name'=>$party->name]);
+     $sent=$this->task($events,'result_sent:'.$child->id.':'.$party->id,'管理結果票を送付済みとして記録',[$resultSource,$task['done'],$party->only(['id','name','facility_number'])],$extra+['action'=>'result_sent','party_id'=>$party->id,'party_name'=>$party->name],[$legacyResultSource,$task['done'],$party->only(['id','name','facility_number'])]);
      $sent['can_record']=$task['done'];$sent['reason']=$task['done']?null:'管理結果を請求へ反映してください。';$resultTasks[]=$sent;
     }
    }
    $invoiceSource=[$base,$detail?->only(['id','copayment_cap_applied','insurance_amount','cap_result_amount']),$invoice?->only(['id','guardian_id','copayment_amount','other_charges','total_amount','due_date','notes']),$child->guardians->map(fn($g)=>$g->only(['id','name']))->all()];
-   $delivered=$this->task($events,'invoice:'.$child->id,'保護者へ請求書を配布済みとして記録',$invoiceSource,$extra+['action'=>'invoice_delivered','amount'=>$invoice?->total_amount,'payment_status'=>$invoice?->payment_status,'paid_amount'=>$invoice?->paid_amount]);
+   $legacyInvoiceSource=$invoiceSource;$legacyInvoiceSource[0]=$legacyBase;
+   $delivered=$this->task($events,'invoice:'.$child->id,'保護者へ請求書を配布済みとして記録',$invoiceSource,$extra+['action'=>'invoice_delivered','amount'=>$invoice?->total_amount,'payment_status'=>$invoice?->payment_status,'paid_amount'=>$invoice?->paid_amount],$legacyInvoiceSource);
    $childResults=array_filter($resultTasks,fn($t)=>$t['child_id']===$child->id);
    $delivered['can_record']=$actual['done']&&$listsReady&&!array_filter($childResults,fn($t)=>!$t['done'])&&$role!=='unknown'&&$invoice!==null&&$detail!==null&&$period?->isLocked();
    $delivered['reason']=!$actual['done']?'利用実績を締めてください。':(!$listsReady||array_filter($childResults,fn($t)=>!$t['done'])?'上限管理の結果を確認してください。':(!$invoice?'利用者請求で請求書を生成してください。':(!$period?->isLocked()?'請求金額を確定してください。':null)));
@@ -124,12 +132,13 @@ final class BillingWorkflow
     try{app(BillingCompletenessGuard::class)->assertInvoice($invoice);}catch(ValidationException $e){$delivered['can_record']=false;$delivered['done']=false;$delivered['reason']=collect($e->errors())->flatten()->first();}
    }
    if($detail||$invoice)$invoiceTasks[]=$delivered;
-   if($detail||$invoice)$proxyTasks[]=$this->task($events,'proxy:'.$child->id,'代理受領通知書を保護者へ配布済みとして記録',[$invoiceSource,$events->get('grant')?->source_hash,$events->get('grant')?->payload],$extra+['action'=>'proxy_delivered']);
+   if($detail||$invoice)$proxyTasks[]=$this->task($events,'proxy:'.$child->id,'代理受領通知書を保護者へ配布済みとして記録',[$invoiceSource,$events->get('grant')?->source_hash,$events->get('grant')?->payload],$extra+['action'=>'proxy_delivered'],[$legacyInvoiceSource,$events->get('grant')?->source_hash,$events->get('grant')?->payload]);
   }
   $exports=$period?BillingExport::where('billing_period_id',$period->id)->where('facility_id',$facilityId)->where('kind','bundle')->orderByDesc('id')->get():collect();
   $submitted=$exports->firstWhere('is_submitted',true);
   $claimSource=[$actualHash,$details->map(fn($d)=>$d->getRawOriginal())->all(),$submitted?->only(['id','file_name','file_size','submitted_at']),array_map(fn($t)=>[$t['key'],$t['done'],$t['token']],array_merge($listTasks,$resultTasks))];
-  $accepted=$this->task($events,'acceptance','国保連の受付結果を確認して記録',$claimSource,['action'=>'acceptance','child_id'=>null]);
+  $legacyClaimSource=$claimSource;$legacyClaimSource[3]=array_map(fn($t)=>[$t['key'],$t['done'],$t['legacy_token']??$t['token']],array_merge($listTasks,$resultTasks));
+  $accepted=$this->task($events,'acceptance','国保連の受付結果を確認して記録',$claimSource,['action'=>'acceptance','child_id'=>null],$legacyClaimSource);
   $upstream=$actual['done']&&!array_filter(array_merge($listTasks,$resultTasks),fn($t)=>!$t['done']);
   $accepted['can_record']=$upstream&&$submitted!==null;
   $receipt=$events->get('acceptance');
@@ -163,7 +172,21 @@ final class BillingWorkflow
   return !$this->adopted($facility,$month)||$this->overview($facility,$month,false)['later']['grant']['done'];
  }
  private function fail(string $message):never {throw ValidationException::withMessages(['workflow'=>$message]);}
+ public function upgradeValidEvidence(int $facilityId,string $month):void {
+  if(!Schema::hasTable('billing_workflow_events'))return;
+  $overview=$this->overview($facilityId,$month,false);$latest=$this->latest($facilityId,$month);
+  $rows=collect($overview['steps'])->flatMap(fn($s)=>$s['tasks'])->merge([$overview['later']['grant']])->merge($overview['later']['proxy']);
+  foreach($overview['roles'] as $role)if($role['configured_event'])$rows->push(['key'=>'role:'.$role['child_id'],'token'=>$role['token'],'done'=>true]);
+  foreach($rows as $row){
+   $event=$latest->get($row['key']);
+   if(!$event||!($row['done']??false)||!($event->payload['done']??false)||hash_equals($event->source_hash,$row['token']))continue;
+   $payload=$event->payload;$payload['signature_upgraded_from']=$event->id;
+   $migrated=BillingWorkflowEvent::create(['facility_id'=>$facilityId,'year_month'=>$month,'event_key'=>$event->event_key,'child_id'=>$event->child_id,'actor_id'=>$event->actor_id,'source_hash'=>$row['token'],'payload'=>$payload]);
+   \App\Models\AuditLog::record('billing.evidence_signature_upgraded',$migrated,['event_id'=>$event->id],['event_id'=>$migrated->id]);
+  }
+ }
  public function record(int $facilityId,string $month,array $input,int $actor):void {
+  if(!Schema::hasTable('billing_workflow_events'))$this->fail('請求業務の準備が完了していません。更新後のマイグレーションを確認してください。');
   DB::transaction(function()use($facilityId,$month,$input,$actor){
    Facility::whereKey($facilityId)->lockForUpdate()->firstOrFail();
    $overview=$this->overview($facilityId,$month,false);

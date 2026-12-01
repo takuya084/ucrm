@@ -62,7 +62,8 @@ class BillingCalculationService
             );
 
             // Keep detail IDs: invoices, payments, returns and correction requests refer to them.
-            $previous = $period->billingDetails()->lockForUpdate()->get();
+            $previous = $period->billingDetails()->withCount(['dailyServiceRecords','billingDetailLines'])->lockForUpdate()->get();
+            $beforeAudit=$previous->map(fn($row)=>$row->only(['id','child_id','total_amount','copayment_amount','copayment_cap_applied','daily_service_records_count','billing_detail_lines_count']))->all();
             $invoices = GuardianInvoice::whereIn('billing_detail_id', $previous->modelKeys())
                 ->lockForUpdate()->get();
 
@@ -99,7 +100,8 @@ class BillingCalculationService
             $this->completeness->assertCalculation($period);
             $period->update(['status' => 'draft']);
             AuditLog::record('billing.recalculated', $period,
-                ['detail_ids' => $previous->modelKeys()], ['detail_ids' => $retained]);
+                ['detail_ids' => $previous->modelKeys(),'details'=>$beforeAudit],
+                ['detail_ids' => $retained,'details'=>$period->billingDetails()->withCount(['dailyServiceRecords','billingDetailLines'])->get()->map(fn($row)=>$row->only(['id','child_id','total_amount','copayment_amount','copayment_cap_applied','daily_service_records_count','billing_detail_lines_count']))->all()]);
 
             return $period->load('billingDetails.child', 'billingDetails.billingDetailLines');
         });
