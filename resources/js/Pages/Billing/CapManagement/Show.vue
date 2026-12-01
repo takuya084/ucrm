@@ -82,19 +82,22 @@ const confirmActual = () => {
 
         <!-- ワークフロー操作 -->
         <div class="bg-white border border-gray-200 rounded-lg p-5">
-          <h3 class="text-sm font-semibold text-gray-700 mb-3">ワークフロー</h3>
-          <div class="flex flex-wrap gap-2">
+          <h3 class="text-sm font-semibold text-gray-700 mb-3">書類のやり取り</h3>
+          <Link :href="route('billing.workflow.index',{month:management.year_month})" class="text-sm text-primary-700 underline">請求業務で受領・送付を記録</Link>
+          <details class="mt-3"><summary class="cursor-pointer text-xs text-gray-600">この書類の作成状態を修正</summary>
+          <p class="mt-2 text-xs text-gray-600">書類の作成状態を修正します。請求業務の確認記録は、上のリンクから行ってください。</p>
+          <div class="mt-3 flex flex-wrap gap-2">
             <button v-if="!management.actual_confirmed_at" @click="confirmActual"
               class="px-3 py-1.5 text-xs bg-blue-500 text-white rounded-md hover:bg-blue-600">実績を確定</button>
             <button v-if="management.status === 'created'" @click="transition('send', '送付済')"
-              class="px-3 py-1.5 text-xs bg-amber-500 text-white rounded-md hover:bg-amber-600">関連事業所へ送付</button>
+              class="px-3 py-1.5 text-xs bg-amber-500 text-white rounded-md hover:bg-amber-600">送付済みとして保存</button>
             <button v-if="management.status === 'sent'" @click="transition('receive', '受領済')"
-              class="px-3 py-1.5 text-xs bg-primary-600 text-white rounded-md hover:bg-primary-700">受領済にする</button>
+              class="px-3 py-1.5 text-xs bg-primary-600 text-white rounded-md hover:bg-primary-700">受領済みとして保存</button>
             <button v-if="management.status === 'received'" @click="transition('confirm', '確定済')"
               class="px-3 py-1.5 text-xs bg-green-500 text-white rounded-md hover:bg-green-600">確定</button>
             <button v-if="['sent','received','confirmed'].includes(management.status)" @click="transition('revert', '前段階へ')"
               class="px-3 py-1.5 text-xs border border-gray-300 text-gray-600 rounded-md hover:bg-gray-50">前の状態に戻す</button>
-          </div>
+          </div></details>
         </div>
 
         <!-- 属性編集 -->

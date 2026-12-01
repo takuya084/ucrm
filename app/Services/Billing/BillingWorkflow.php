@@ -20,7 +20,9 @@ final class BillingWorkflow
   $hash=$this->hash($source);$event=$events->get($key);$marked=(bool)($event?->payload['done']??false);
   $done=$marked && hash_equals($event->source_hash,$hash);
   return $extra+['key'=>$key,'label'=>$label,'token'=>$hash,'done'=>$done,'stale'=>$marked&&!$done,
-   'recorded_at'=>$done?($event->payload['recorded_at']??null):null,'can_record'=>true,'reason'=>null];
+   'recorded_at'=>$done?($event->payload['recorded_at']??null):null,
+   'record'=>$done?array_intersect_key($event->payload,array_flip(['reference','total_amount','copayment_amount','amount','date','waived','reason','receipt_status','result_code'])):null,
+   'can_record'=>true,'reason'=>null];
  }
  private function step(int $number,string $title,?string $deadline,array $tasks):array {
   $total=count($tasks);$done=count(array_filter($tasks,fn($t)=>$t['done']));
@@ -75,7 +77,8 @@ final class BillingWorkflow
    $parties=$cert?->externalFacilities->filter(fn($e)=>$external->has($e->id))->values()??collect();
    $claiming=$detail!==null||$invoice!==null||$records->contains(fn($r)=>$r->child_id===$child->id&&$r->billing_target&&in_array($r->status,['attended','absent_notice'],true));
    if(!$claiming)$role='none';
-   $roleInfo=['no_claim'=>!$claiming,'child_id'=>$child->id,'name'=>$child->name,'role'=>$role,'manager_id'=>$manager?->id,'token'=>$this->hash($roleSource),'certificate_id'=>$cert?->id];$roles[]=$roleInfo;
+   $roleInfo=['no_claim'=>!$claiming,'child_id'=>$child->id,'name'=>$child->name,'role'=>$role,'manager_id'=>$manager?->id,'token'=>$this->hash($roleSource),'certificate_id'=>$cert?->id,
+    'calculation'=>$detail?['detail_id'=>$detail->id,'total_amount'=>(int)$detail->total_amount,'copayment_before_cap'=>(int)$detail->copayment_amount,'monthly_cap'=>(int)$detail->copayment_cap]:null];$roles[]=$roleInfo;
    $base=[$actualHash,$child->only(['id','name','name_kana']),$role,$manager?->only(['id','name','facility_number']),$roleSource];
    $amountSource=$detail?->only(['id','total_units','total_amount','copayment_amount','copayment_cap']);
    $base[]=$amountSource;

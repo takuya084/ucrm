@@ -37,8 +37,8 @@ const fmt = (n) => Number(n).toLocaleString()
             <div><span class="text-xs text-gray-500 block">単位単価</span>{{ detail.unit_price_yen }}円</div>
             <div><span class="text-xs text-gray-500 block">費用合計</span><span class="font-bold">{{ fmt(detail.total_amount) }}円</span></div>
             <div><span class="text-xs text-gray-500 block">給付費</span>{{ fmt(detail.insurance_amount) }}円</div>
-            <div><span class="text-xs text-gray-500 block">利用者負担(計算値)</span>{{ fmt(detail.copayment_amount) }}円</div>
-            <div><span class="text-xs text-gray-500 block">利用者負担(上限適用後)</span><span class="font-bold text-red-600">{{ fmt(detail.copayment_cap_applied) }}円</span></div>
+            <div><span class="text-xs text-gray-500 block">上限管理前の利用者負担額</span>{{ fmt(detail.copayment_amount) }}円</div>
+            <div><span class="text-xs text-gray-500 block">上限適用後の利用者負担額</span><span class="font-bold text-red-600">{{ fmt(detail.copayment_cap_applied) }}円</span></div>
           </div>
         </div>
 

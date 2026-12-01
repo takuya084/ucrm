@@ -44,11 +44,6 @@ const changeMonth = () => {
   router.get(route('billing.cap-management.index'), { month: selectedMonth.value }, { preserveState: true, replace: true })
 }
 
-const transition = (row, action, label) => {
-  if (!row.management_id) return
-  if (!confirm(`${row.child_name} を「${label}」にしますか？`)) return
-  router.post(route('billing.cap-management.transition', row.management_id), { action })
-}
 </script>
 
 <template>
@@ -57,7 +52,7 @@ const transition = (row, action, label) => {
     <template #header>
       <div class="flex items-center justify-between">
         <h2 class="font-semibold text-xl text-gray-800">上限管理</h2>
-        <Link :href="route('billing.index')" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">請求管理へ</Link>
+        <Link :href="route('billing.index',{month:yearMonth})" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">月次請求一覧へ</Link>
       </div>
     </template>
 
@@ -78,7 +73,7 @@ const transition = (row, action, label) => {
             </select>
           </div>
           <button @click="calculate" class="px-4 py-2 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600">
-            計算実行
+            上限管理を計算
           </button>
           <a :href="route('billing.cap-management.export', { year_month: selectedMonth })"
             class="px-4 py-2 text-sm bg-green-500 text-white rounded-md hover:bg-green-600">
@@ -93,6 +88,8 @@ const transition = (row, action, label) => {
             利用者負担額一覧表PDF
           </a>
         </div>
+
+        <p class="text-sm text-gray-600">PDFを出力して相手事業所へ送付した後、<Link :href="route('billing.workflow.index',{month:yearMonth})" class="text-primary-700 underline">請求業務で書類のやり取りを記録</Link>してください。</p>
 
         <div class="bg-white border border-gray-200 rounded-lg overflow-x-auto">
           <div v-if="filtered.length === 0" class="py-12 text-center text-gray-400 text-sm">
@@ -140,12 +137,7 @@ const transition = (row, action, label) => {
                     class="text-xs text-primary-600 hover:underline mr-2">詳細</Link>
                   <a v-if="row.management_id" :href="route('billing.cap-management.pdf', row.management_id)"
                     class="text-xs text-rose-600 hover:underline mr-2">PDF</a>
-                  <button v-if="row.status === 'created'" @click="transition(row, 'send', '送付済')"
-                    class="text-xs px-2 py-0.5 bg-amber-500 text-white rounded-md hover:bg-amber-600">送付</button>
-                  <button v-else-if="row.status === 'sent'" @click="transition(row, 'receive', '受領済')"
-                    class="text-xs px-2 py-0.5 bg-primary-600 text-white rounded-md hover:bg-primary-700">受領</button>
-                  <button v-else-if="row.status === 'received'" @click="transition(row, 'confirm', '確定済')"
-                    class="text-xs px-2 py-0.5 bg-green-500 text-white rounded-md hover:bg-green-600">確定</button>
+                  <Link :href="route('billing.workflow.index',{month:yearMonth})" class="text-xs text-primary-700 underline">やり取りを記録</Link>
                 </td>
               </tr>
             </tbody>

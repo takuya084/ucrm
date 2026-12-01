@@ -184,4 +184,25 @@ class BillingWorkflowTest extends TestCase
   $this->mark('actual');$event=BillingWorkflowEvent::sole();$this->expectException(\LogicException::class);$event->update(['source_hash'=>str_repeat('0',64)]);
  }
 
+ public function test_workflow_exposes_existing_calculation_amounts_without_creating_confirmation_records():void {
+  $cert=$this->capChild();$cert->update(['cap_managing_facility_id'=>$this->facility->id]);$external=$this->external();$cert->externalFacilities()->attach($external->id);
+  $child=$this->fixture['children'][0];$bill=$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole();
+  $state=$this->state();$role=collect($state['roles'])->firstWhere('child_id',$child->id);
+  $this->assertSame(['detail_id'=>$bill->id,'total_amount'=>1000,'copayment_before_cap'=>100,'monthly_cap'=>4600],$role['calculation']);
+  $this->assertNull($this->task('list:'.$child->id.':'.$external->id)['record']);
+  $this->get('/billing/workflow?month=2026-07')->assertOk();
+  $this->assertDatabaseCount('billing_workflow_events',0);$this->assertSame(100,(int)$bill->fresh()->copayment_amount);
+ }
+ public function test_workflow_reveals_only_confirmed_evidence_for_the_current_source_and_keeps_stale_history_unconfirmed():void {
+  $cert=$this->capChild();$cert->update(['cap_managing_facility_id'=>$this->facility->id]);$external=$this->external();$cert->externalFacilities()->attach($external->id);
+  $child=$this->fixture['children'][0];$key='list:'.$child->id.':'.$external->id;
+  $this->mark('actual');$this->mark($key,['total_amount'=>60000,'copayment_amount'=>6000,'reference'=>'架空：受領番号A']);
+  $record=$this->task($key)['record'];$this->assertSame(60000,$record['total_amount']);$this->assertSame(6000,$record['copayment_amount']);
+  $this->assertSame('架空：受領番号A',$record['reference']);$this->assertArrayNotHasKey('done',$record);$this->assertArrayNotHasKey('recorded_at',$record);
+  $count=BillingWorkflowEvent::count();$this->get('/billing/workflow?month=2026-07')->assertOk();$this->assertSame($count,BillingWorkflowEvent::count());
+  UsageRecord::where('child_id',$child->id)->firstOrFail()->update(['check_out_time'=>'17:10']);
+  $task=$this->task($key);$this->assertTrue($task['stale']);$this->assertFalse($task['done']);$this->assertNull($task['record']);
+  $this->assertSame($count,BillingWorkflowEvent::count());$this->assertSame(0,Artisan::call('privacy:verify'));
+ }
+
 }
