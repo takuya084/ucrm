@@ -160,6 +160,26 @@ test('blocked workflow shows each issue once without an inert close card and kee
  await expect(page.getByText('来所・退所の実績時刻を確認してください。',{exact:true})).toHaveCount(1);
 });
 
+test('monthly recalculation retains correction references and paid invoices and returns a successful details page',async({page})=>{
+ fixture('billing-recalculate');const before=fixture('billing-recalculate-state').billing_recalculation;
+ await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
+ page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'実績を締める',exact:true}).click();
+ await expect(page.getByText('業務の確認記録を保存しました。',{exact:true})).toBeVisible();
+ for(let i=0;i<2;i++){
+  await visit(page,'/billing?month=2026-07','月次請求');
+  await expect(page.locator('input[type=month]')).toHaveValue('2026-07');
+  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
+  await expect(page).toHaveURL(/\/billing\/\d+$/);
+  await expect(page.getByText('2026-07の請求計算が完了しました。',{exact:true})).toBeVisible();
+ }
+ const after=fixture('billing-recalculate-state').billing_recalculation;
+ expect(after).toEqual(before);expect(after.foreign_keys).toEqual([]);
+ fixture('billing-recalculate-change-paid');await visit(page,'/billing?month=2026-07','月次請求');
+ page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('入金記録のある請求書の利用者負担額が変わるため');
+ expect(fixture('billing-recalculate-state').billing_recalculation).toEqual(before);
+});
+
 test('billing workflow offers its first draft calculation after actual closing before cap paperwork',async({page})=>{
  fixture('billing-workflow-no-bill');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求業務');
  page.once('dialog',d=>d.accept());

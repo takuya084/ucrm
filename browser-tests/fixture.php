@@ -38,12 +38,16 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
- } elseif (in_array($command,['billing-workflow','billing-workflow-no-bill','billing-workflow-issues'],true)) {
+ } elseif (in_array($command,['billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
     $flowFixture['period']->update(['status'=>'draft']);
     $flowFixture['period']->billingDetails()->update(['status'=>'draft']);
     if($command==='billing-workflow-no-bill')$flowFixture['period']->delete();
+    if($command==='billing-recalculate'){
+        $detail=$flowFixture['period']->billingDetails()->where('child_id',$flowFixture['children'][1]->id)->firstOrFail();
+        \App\Models\ErrorClaim::create(['facility_id'=>$detail->billingPeriod->facility_id,'billing_detail_id'=>$detail->id,'original_year_month'=>'2026-07','child_id'=>$detail->child_id,'claim_type'=>'partial_correction','reason'=>'架空の再計算確認用','status'=>'draft']);
+    }
     if($command==='billing-workflow-issues'){
         foreach($flowFixture['children'] as $child)UsageRecord::where('child_id',$child->id)->update(['check_out_time'=>null]);
         $flowFixture['children'][0]->recipientCertificates()->firstOrFail()->update(['is_cap_management_target'=>true]);
@@ -52,6 +56,10 @@ if ($command === 'reset') {
         $external=\App\Models\ExternalFacility::create(['facility_id'=>$self->facility_id,'name'=>'架空一覧表提出先','facility_number'=>'9876543210','service_type'=>'after_school']);
         $cert->externalFacilities()->attach($external->id);
     }
+ } elseif ($command === 'billing-recalculate-change-paid') {
+    $invoice=\App\Models\GuardianInvoice::where('payment_status','partial')->firstOrFail();
+    $record=UsageRecord::where('child_id',$invoice->child_id)->firstOrFail()->replicate();$record->date='2026-07-02';$record->save();
+    \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
  } elseif ($command === 'guardian-print') {
     require_once base_path('tests/Fixtures/guardian-print.php');
     guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
@@ -133,11 +141,18 @@ if ($command === 'reset') {
     $activity->save();
 } elseif ($command === 'shift-demo') {
     $demoResult=app(\App\Support\ShiftDemoData::class)->create('2026-12','Fixture-password-123!');
-} elseif ($command !== 'snapshot') {
+} elseif (!in_array($command,['snapshot','billing-recalculate-state'],true)) {
     throw new RuntimeException('fixture_command_refused');
 }
 // All values belong to synthetic data in the private CI database.
 echo json_encode([
+    'billing_recalculation'=>$command==='billing-recalculate-state'?[
+        'details'=>\App\Models\BillingDetail::orderBy('id')->get(['id','billing_period_id','child_id','total_amount','copayment_amount']),
+        'invoices'=>\App\Models\GuardianInvoice::orderBy('id')->get(['id','billing_detail_id','payment_status','paid_amount','copayment_amount']),
+        'errors'=>\App\Models\ErrorClaim::orderBy('id')->get(['id','billing_detail_id','reason','status']),
+        'daily_count'=>\App\Models\DailyServiceRecord::count(),
+        'foreign_keys'=>\Illuminate\Support\Facades\DB::select('PRAGMA foreign_key_check'),
+    ]:null,
     'shift_demo'=>$demoResult??null,
     'facilities'=>Facility::orderBy('id')->get(['id','name']),
     'staff'=>Staff::orderBy('id')->get(['id','facility_id','name','role','is_active']),
