@@ -5,6 +5,7 @@ use App\Models\{AuditLog,Child,Facility,RecipientCertificate,Staff,UsageRecord,U
 use App\Services\RecipientCertificateSelection;
 use App\Services\Billing\{BillingCalculationService,BillingCompletenessGuard,BillingWorkflow,NhifCsvExportService};
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 use Illuminate\Support\Facades\{Artisan,DB,Event,Storage};
 
 class RecipientCertificateContinuityTest extends TestCase
