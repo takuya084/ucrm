@@ -15,10 +15,11 @@ class PrivacyRelationsTest extends TestCase
         $this->assertStringStartsWith(\App\Privacy\Cipher::PREFIX,$audit);$this->assertStringNotContainsString('private-line-contact-ABC',$audit);
     }
     public function test_latest_relations_use_logical_dates_for_lazy_and_eager_loading(): void {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-01','Asia/Tokyo'));
         $facility=Facility::create(['name'=>'非公開事業所','facility_code'=>'1310000001','service_type'=>'houday','area_unit_price'=>10,'capacity_per_day'=>10]);
         $child=Child::create(['facility_id'=>$facility->id,'name'=>'非公開児童','contract_status'=>'active']);
         $new=RecipientCertificate::create(['child_id'=>$child->id,'valid_from'=>'2026-10-01','status'=>'active']);
-        RecipientCertificate::create(['child_id'=>$child->id,'valid_from'=>'2025-01-01','status'=>'active']);
+        RecipientCertificate::create(['child_id'=>$child->id,'valid_from'=>'2025-01-01','valid_to'=>'2026-09-30','status'=>'active']);
         $plan=SupportPlan::create(['child_id'=>$child->id,'plan_date'=>'2026-10-01']);
         SupportPlan::create(['child_id'=>$child->id,'plan_date'=>'2025-01-01']);
         $this->assertSame([$new->id],RecipientCertificate::whereBetween('valid_from',[\Carbon\Carbon::parse('2026-10-01'),\Carbon\Carbon::parse('2026-10-01')->endOfDay()])->pluck('id')->all());
@@ -27,9 +28,10 @@ class PrivacyRelationsTest extends TestCase
         $this->assertSame($plan->id,$child->fresh()->latestSupportPlan->id);
         $loaded=Child::with(['activeRecipientCertificate','latestSupportPlan'])->findOrFail($child->id);
         $this->assertSame($new->id,$loaded->activeRecipientCertificate->id);$this->assertSame($plan->id,$loaded->latestSupportPlan->id);
-        // Preserve the existing relation contract: the latest certificate itself must be active.
+        // A future expired/pending entry must not hide the certificate valid today.
         RecipientCertificate::create(['child_id'=>$child->id,'valid_from'=>'2027-01-01','status'=>'expired']);
-        $this->assertNull($child->fresh()->activeRecipientCertificate);
-        $this->assertNull(Child::with('activeRecipientCertificate')->findOrFail($child->id)->activeRecipientCertificate);
+        $this->assertSame($new->id,$child->fresh()->activeRecipientCertificate->id);
+        $this->assertSame($new->id,Child::with('activeRecipientCertificate')->findOrFail($child->id)->activeRecipientCertificate->id);
+        $this->travelBack();
     }
 }

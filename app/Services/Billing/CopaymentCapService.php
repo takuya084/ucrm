@@ -30,7 +30,8 @@ class CopaymentCapService
         return DB::transaction(function()use($child,$yearMonth,$facilityId,$managingOverride){
         $this->lockMonth($facilityId,$yearMonth);
         $billed=BillingDetail::where('child_id',$child->id)->whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$facilityId)->where('year_month',$yearMonth))->first();
-        $certificate=RecipientCertificateSelection::forMonth($child->recipientCertificates()->get(),$yearMonth,$billed?->recipient_certificate_id);
+        $serviceDate=$billed?null:\App\Models\UsageRecord::where('facility_id',$facilityId)->where('child_id',$child->id)->where('billing_target',true)->whereIn('status',['attended','absent_notice'])->where('date','like',$yearMonth.'%')->get(['date'])->map(fn($r)=>$r->date->format('Y-m-d'))->min();
+        $certificate=RecipientCertificateSelection::forMonth($child->recipientCertificates()->get(),$yearMonth,$billed?->recipient_certificate_id,$serviceDate);
 
         if (!$certificate || !$certificate->is_cap_management_target || $certificate->is_free_of_charge) {
             return null;

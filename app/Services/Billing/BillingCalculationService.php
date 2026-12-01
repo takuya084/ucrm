@@ -87,6 +87,10 @@ class BillingCalculationService
                 $obsolete->dailyServiceRecords()->delete();
                 $obsolete->delete();
             }
+            foreach($previous as $before){
+                $after=$period->billingDetails()->find($before->id);
+                if($after)$this->restoreUnchangedCapResult($before,$after,$facility);
+            }
             foreach ($invoices as $invoice) {
                 $paid = (int) $invoice->paid_amount > 0 || $invoice->paid_at
                     || in_array($invoice->payment_status, ['paid', 'partial'], true);
@@ -105,6 +109,37 @@ class BillingCalculationService
 
             return $period->load('billingDetails.child', 'billingDetails.billingDetailLines');
         });
+    }
+
+    /** Preserve an existing allocation decision only while its financial source is unchanged. */
+    private function restoreUnchangedCapResult(BillingDetail $before,BillingDetail $after,Facility $facility):void
+    {
+        if($before->cap_result_amount===null||!in_array((string)$before->cap_management_result_code,['1','2','3'],true)
+            ||!preg_match('/^\d{10}$/D',(string)$before->cap_managing_facility_code))return;
+        foreach(['recipient_certificate_id','service_type','total_days','total_units','unit_price_yen','total_amount','copayment_amount','copayment_cap'] as $field){
+            if((string)$before->$field!==(string)$after->$field)return;
+        }
+        $certificate=$after->recipientCertificate;$amount=(int)$before->cap_result_amount;
+        if(!$certificate||$certificate->child_id!==$after->child_id||!$certificate->is_cap_management_target||$certificate->is_free_of_charge
+            ||(int)$after->copayment_cap<=0||$amount<0||$amount>min((int)$after->copayment_amount,(int)$after->copayment_cap))return;
+        $code=(string)$before->cap_management_result_code;
+        if($code==='2'&&$amount!==(int)$after->copayment_amount)return;
+        if((string)$before->cap_managing_facility_code===(string)$facility->facility_code){
+            $management=\App\Models\CopaymentCapManagement::where('managing_facility_id',$facility->id)
+                ->where('child_id',$after->child_id)->where('year_month',$after->billingPeriod->year_month)->with('details')->lockForUpdate()->first();
+            $own=$management?->details->firstWhere('facility_id',$facility->id);
+            if(!$own||(int)$management->cap_amount!==(int)$after->copayment_cap
+                ||(string)$management->management_result!==$code||(int)$own->total_amount!==(int)$after->total_amount
+                ||(int)$own->copayment_amount!==(int)$after->copayment_amount||(int)$own->adjusted_amount!==$amount)return;
+        }else{
+            $manager=$certificate->externalFacilities()->where('external_facilities.facility_id',$facility->id)->get()
+                ->contains(fn($party)=>(string)$party->facility_number===(string)$before->cap_managing_facility_code);
+            if(!$manager||($code==='1'&&$amount!==0))return;
+        }
+        $values=$before->only(['cap_management_result_code','cap_managing_facility_code','cap_result_amount']);
+        $values+=['copayment_cap_applied'=>$amount,'insurance_amount'=>(int)$after->total_amount-$amount];
+        $after->update($values);
+        AuditLog::record('billing.cap_result_preserved',$after,null,$values);
     }
 
     /**

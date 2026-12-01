@@ -33,9 +33,10 @@ class CopaymentCapController extends Controller
         $facilityId = $this->facilityId();
         $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request, true);
 
+        $serviceDates=\App\Services\RecipientCertificateSelection::serviceDatesForMonth($facilityId,$yearMonth);
         $bills=\App\Models\BillingDetail::whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$facilityId)->where('year_month',$yearMonth))->get()->keyBy('child_id');
         $children=Child::where('facility_id',$facilityId)->with('recipientCertificates')->orderBy('name_kana')->orderBy('name')->get()
-            ->filter(fn($child)=>\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$yearMonth,$bills->get($child->id)?->recipient_certificate_id)?->is_cap_management_target)->values();
+            ->filter(fn($child)=>\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$yearMonth,$bills->get($child->id)?->recipient_certificate_id,$serviceDates->get($child->id))?->is_cap_management_target)->values();
 
         $managementsByChild = CopaymentCapManagement::where('managing_facility_id', $facilityId)
             ->where('year_month', $yearMonth)
@@ -43,9 +44,9 @@ class CopaymentCapController extends Controller
             ->get()
             ->keyBy('child_id');
 
-        $rows = $children->map(function ($child) use ($managementsByChild,$yearMonth,$bills) {
+        $rows = $children->map(function ($child) use ($managementsByChild,$yearMonth,$bills,$serviceDates) {
             $m = $managementsByChild->get($child->id);
-            $cert = \App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$yearMonth,$bills->get($child->id)?->recipient_certificate_id);
+            $cert = \App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$yearMonth,$bills->get($child->id)?->recipient_certificate_id,$serviceDates->get($child->id));
             return [
                 'child_id'         => $child->id,
                 'child_name'       => $child->name,

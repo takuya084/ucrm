@@ -87,7 +87,15 @@ class RecipientCertificateController extends Controller
         abort_if($child->facility_id !== $this->facilityId(), 403);
         abort_if($certificate->child_id !== $child->id, 404);
 
-        $certificate->delete();
+        DB::transaction(function()use($child,$certificate){
+            \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
+            Child::whereKey($child->id)->lockForUpdate()->firstOrFail();
+            $locked=RecipientCertificate::whereKey($certificate->id)->where('child_id',$child->id)->lockForUpdate()->firstOrFail();
+            if($locked->billingDetails()->exists())throw ValidationException::withMessages([
+                'certificate'=>'この受給者証は請求明細で使用しているため削除できません。過去の請求・帳票を再出力する根拠として保持します。',
+            ]);
+            $locked->delete();
+        });
 
         return to_route('children.show', $child)
             ->with(['message' => '受給者証を削除しました。', 'status' => 'success']);

@@ -69,7 +69,8 @@ final class BillingWorkflow
   $listTasks=[];$resultTasks=[];$invoiceTasks=[];$roles=[];$proxyTasks=[];
   foreach($children as $child){
    $detail=$details->get($child->id);$invoice=$invoices->get($child->id);
-   $cert=\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$month,$detail?->recipient_certificate_id);
+   $serviceDate=$records->filter(fn($r)=>$r->child_id===$child->id&&$r->billing_target&&in_array($r->status,['attended','absent_notice'],true))->map(fn($r)=>$r->date->format('Y-m-d'))->min();
+   $cert=\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$month,$detail?->recipient_certificate_id,$serviceDate);
    $partiesSource=$cert?->externalFacilities->map(fn($e)=>[(int)$e->id,(string)$e->facility_number])->sortBy(fn($row)=>$row[0])->values()->all();
    $roleSource=[$cert?->only(['id','is_cap_management_target','is_free_of_charge','copayment_cap_monthly','cap_managing_facility_id']),$partiesSource];
    $legacyRoleSource=[$cert?->getRawOriginal(),$cert?->externalFacilities->map(fn($e)=>[$e->id,$e->name,$e->facility_number])->all()];

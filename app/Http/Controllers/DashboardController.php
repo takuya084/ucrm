@@ -75,12 +75,9 @@ class DashboardController extends Controller
 
         if ($canManage) {
             // 受給者証の期限アラート（30日以内）
-            $expiringCertificates = RecipientCertificate::where('status', 'active')
-                ->whereHas('child', fn($q) => $q->where('facility_id', $facilityId))
-                ->whereDate('valid_to', '<=', date('Y-m-d', strtotime('+30 days')))
-                ->with('child:id,name')
-                ->orderBy('valid_to')
-                ->get(['id', 'child_id', 'valid_to']);
+            $certificates=RecipientCertificate::whereHas('child',fn($q)=>$q->where('facility_id',$facilityId))
+                ->where('status','active')->with('child:id,name')->get();
+            $expiringCertificates=\App\Services\RecipientCertificateSelection::expiring($certificates,now('Asia/Tokyo')->toDateString());
 
             // モニタリング期限アラート（30日以内 + 超過）
             $monitoringDue = MonitoringRecord::where('next_review_date', '<=', date('Y-m-d', strtotime('+30 days')))

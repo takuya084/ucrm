@@ -8,6 +8,7 @@ import { ref, computed } from 'vue'
 
 const props = defineProps({
   child: Object,
+  certificateRenewalRequired: {type:Boolean,default:true},
 })
 
 const CONTRACT_STATUS = {
@@ -221,7 +222,7 @@ const tabAlert = (key) => (key === 'cert' && certAlert.value) || (key === 'plan'
               </div>
             </div>
             <div v-if="child.active_recipient_certificate" class="text-sm space-y-2">
-              <div v-if="child.active_recipient_certificate.valid_to && daysUntil(child.active_recipient_certificate.valid_to) <= 30"
+              <div v-if="certificateRenewalRequired && child.active_recipient_certificate.valid_to && daysUntil(child.active_recipient_certificate.valid_to) <= 30"
                 :class="[
                   'px-3 py-2 rounded-md text-xs font-medium',
                   daysUntil(child.active_recipient_certificate.valid_to) < 0

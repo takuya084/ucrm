@@ -75,7 +75,8 @@ class Child extends Model
 
     public function activeRecipientCertificate(): HasOne
     {
-        return $this->hasOne(RecipientCertificate::class)->whereIn('recipient_certificates.id', \App\Privacy\LatestRelated::ids(RecipientCertificate::class, 'valid_from'))->where('status', 'active');
+        $related=$this->newRelatedInstance(RecipientCertificate::class);
+        return new \App\Eloquent\Relations\CurrentRecipientCertificate($related->newQuery(),$this,$related->qualifyColumn('child_id'),$this->getKeyName());
     }
 
     public function schedules(): HasMany
