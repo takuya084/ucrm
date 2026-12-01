@@ -96,7 +96,7 @@ class PageSmokeTest extends TestCase
 
     public function test_vacancy_adjustment_counts_only_billable_attendance_in_the_selected_month(): void
     {
-        // This scenario visits July explicitly; its certificate must cover July too.
+        // This scenario visits May explicitly; its certificate must cover that month too.
         $this->child->recipientCertificates()->update(['valid_from'=>'2026-01-01','valid_to'=>'2026-12-31']);
         foreach ([
             ['2026-04-30', 'attended', true],
