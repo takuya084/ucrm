@@ -134,6 +134,7 @@ class BillingBoardTest extends TestCase {
   $manager=\App\Models\ExternalFacility::create(['facility_id'=>$this->facility->id,'name'=>'架空の管理先','facility_number'=>'9876543210','service_type'=>'after_school']);$cert->externalFacilities()->attach($manager->id);
   $row=collect($this->state()['rows'])->firstWhere('child_id',$child->id);$this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>'role:'.$child->id,'token'=>$row['role']['token'],'revision'=>$this->state()['revision'],'confirmed'=>true,'data'=>['role'=>'other','manager_id'=>$manager->id,'persist'=>true]])->assertRedirect()->assertSessionHasNoErrors();
   $this->assertSame($manager->id,$cert->fresh()->cap_managing_external_facility_id);
+  $this->deleteJson('/external-facilities/'.$manager->id)->assertStatus(422);$this->assertNotNull($manager->fresh());
   $record=UsageRecord::where('child_id',$child->id)->firstOrFail()->replicate();$record->date='2026-08-01';$record->save();
   $next=app(BillingWorkflow::class)->overview($this->facility->id,'2026-08',false);$role=collect($next['roles'])->firstWhere('child_id',$child->id);$this->assertSame('other',$role['role']);$this->assertSame($manager->id,$role['manager_id']);$this->assertFalse($role['configured_event']);
  }
@@ -155,5 +156,36 @@ class BillingBoardTest extends TestCase {
   $state=app(BillingWorkflow::class)->overview($this->facility->id,'2026-07',false);$task=$state['steps'][0]['tasks'][0];
   $this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>'actual','token'=>$task['token'],'revision'=>$state['revision'],'confirmed'=>true])->assertRedirect();
   $this->assertFalse($this->state()['required']);
+ }
+ public function test_scoped_nested_eager_and_missing_loads_keep_the_exact_children():void {
+  $ids=$this->ids();$period=BillingClaimScope::select($this->fixture['period'],[$ids[1]]);
+  $period->load('billingDetails.child.guardians','billingDetails.recipientCertificate');$this->assertSame([$ids[1]],$period->billingDetails->pluck('child_id')->all());
+  $period->unsetRelation('billingDetails')->loadMissing('billingDetails.child.guardians');$this->assertSame([$ids[1]],$period->billingDetails->pluck('child_id')->all());
+  $period->load(['billingDetails'=>fn($q)=>$q->where('service_type','houday')]);$this->assertSame([$ids[1]],$period->billingDetails->pluck('child_id')->all());
+ }
+ public function test_single_child_payment_list_does_not_include_other_children_or_held_children_in_the_all_child_list():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();
+  $captured=null;\Illuminate\Support\Facades\View::composer('billing.beneficiary-payment-list-pdf',function($v)use(&$captured){$captured=$v->getData()['rows'];});
+  $this->get('/billing/cap-management/payment-list?year_month=2026-07&child_id='.$ids[1])->assertOk();$this->assertCount(1,$captured);$this->assertSame($this->fixture['children'][1]->name,$captured->first()['child_name']);
+  $this->get('/billing/cap-management/payment-list?year_month=2026-07')->assertOk();$this->assertCount(2,$captured);
+ }
+ public function test_returned_child_is_an_actionable_reclaim_row_without_reopening_the_original_financial_data():void {
+  $ids=$this->ids();$detail=BillingDetail::where('child_id',$ids[1])->firstOrFail();$before=$detail->getRawOriginal();
+  \App\Models\ClaimReturn::create(['facility_id'=>$this->facility->id,'child_id'=>$ids[1],'billing_detail_id'=>$detail->id,'year_month'=>'2026-07','status'=>'returned','original_amount'=>900,'return_reason'=>'架空：証番号の確認']);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$ids[1]);$this->assertSame('resubmission',$row['state']);$this->assertSame('correction',$row['action']);$this->assertStringContainsString('証番号',$row['reason']);$this->assertSame($before,$detail->fresh()->getRawOriginal());
+ }
+ public function test_partial_daily_save_preserves_locked_children_and_rejects_locked_changes_atomically():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
+  $before=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();
+  $records=UsageRecord::where('facility_id',$this->facility->id)->whereDate('date','2026-07-01')->orderBy('child_id')->get()->map(fn($r)=>$r->only(['child_id','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','memo','absent_reason','billing_context']))->all();$records[2]['check_out_time']='17:10';
+  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertOk();$this->assertSame($before,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
+  $after=UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal();$records[0]['check_out_time']='17:20';$records[2]['check_out_time']='17:25';
+  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertStatus(423);$this->assertSame($after,UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal());
+ }
+ public function test_unfinalized_child_can_correct_its_calendar_in_a_partially_finalized_month():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
+  $other=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();$record=UsageRecord::where('child_id',$ids[2])->firstOrFail();$row=collect($this->state()['rows'])->firstWhere('child_id',$ids[2]);
+  $this->patchJson('/billing/workflow/actual/'.$record->id,['month'=>'2026-07','child_id'=>$ids[2],'token'=>$row['token'],'status'=>'attended','check_in_time'=>'15:05','check_out_time'=>'17:05','pickup_done'=>true,'dropoff_done'=>true,'billing_target'=>true,'shortening_reason'=>'none','school_day'=>false])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertFalse(\App\Services\SchoolDayCalendar::value($this->facility->id,$ids[2],'2026-07-01'));$this->assertSame($other,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
  }
 }

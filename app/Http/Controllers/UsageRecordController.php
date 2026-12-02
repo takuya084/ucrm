@@ -14,6 +14,7 @@ class UsageRecordController extends Controller
 {
     public function index(Request $request, DailyAttendanceRoster $roster)
     {
+        $return=$request->validate(['billing_month'=>['nullable','date_format:Y-m']]);
         $date       = \Carbon\Carbon::parse($request->input('date', date('Y-m-d')))->toDateString();
         $dayOfWeek  = $this->getDayOfWeek($date);
         $facilityId = $this->facilityId();
@@ -30,6 +31,7 @@ class UsageRecordController extends Controller
             ->map(fn($child)=>array_merge($child->toArray(),\App\Services\SchoolDayCalendar::metadata($facilityId,$child->id,$date)));
 
         return Inertia::render('UsageRecords/Index', [
+            'billingReturnMonth'=>$return['billing_month']??null,
             'date'              => $date,
             'dayName'           => $this->dayName($dayOfWeek),
             'rows'              => $rows,
@@ -53,7 +55,7 @@ class UsageRecordController extends Controller
             ->where('year_month', $yearMonth)
             ->first();
 
-        if ($lockedPeriod?->isLocked()) {
+        if ($lockedPeriod?->isLocked() && !collect($request->records)->contains(fn($rec)=>!\App\Services\Billing\BillingClaimScope::locked($facilityId,$yearMonth,(int)$rec['child_id']))) {
             $message = "{$yearMonth}の請求は{$lockedPeriod->status_label}のため、出欠記録を変更できません。過誤申立・返戻処理を行ってください。";
             if (! $request->header('X-Inertia')) {
                 return response()->json(['error' => $message], 423);
@@ -68,7 +70,22 @@ class UsageRecordController extends Controller
         DB::transaction(function () use ($request, $dateStr, $facilityId, $staffId, &$savedIds) {
             \App\Models\Facility::whereKey($facilityId)->lockForUpdate()->firstOrFail();
             $period=\App\Models\BillingPeriod::where('facility_id',$facilityId)->where('year_month',substr($dateStr,0,7))->lockForUpdate()->first();
-            abort_if($period?->isLocked(),423,'請求確定済みの月は変更できません。');
+            if($period?->isLocked()){
+                $existing=UsageRecord::where('facility_id',$facilityId)->whereDate('date',$dateStr)->get()->keyBy('child_id');
+                $posted=collect($request->records)->keyBy('child_id');
+                foreach($existing as $id=>$old){
+                    if(!\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$id))continue;
+                    $rec=$posted->get($id);abort_unless($rec,423,'確定済み児童を削除できません。保留・未確定の児童だけ変更してください。');
+                    $current=['status'=>$old->status,'absent_reason'=>$old->absent_reason??'','memo'=>$old->memo??'',
+                        'check_in_time'=>substr($old->check_in_time??'',0,5),'check_out_time'=>substr($old->check_out_time??'',0,5),
+                        'pickup_done'=>(bool)$old->pickup_done,'dropoff_done'=>(bool)$old->dropoff_done,'billing_target'=>(bool)$old->billing_target];
+                    $incoming=['status'=>$rec['status'],'absent_reason'=>$rec['absent_reason']??'','memo'=>$rec['memo']??'',
+                        'check_in_time'=>$rec['check_in_time']??'','check_out_time'=>$rec['check_out_time']??'',
+                        'pickup_done'=>(bool)($rec['pickup_done']??false),'dropoff_done'=>(bool)($rec['dropoff_done']??false),'billing_target'=>(bool)($rec['billing_target']??true)];
+                    abort_if($current!==$incoming||$this->canonical($old->billing_context??[])!==$this->canonical($rec['billing_context']??$old->billing_context??[]),423,'確定済み児童の実績は変更できません。保留・未確定の児童だけ変更してください。');
+                }
+                foreach($request->records as $rec)if(!isset($existing[$rec['child_id']])&&\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$rec['child_id']))abort(423,'この児童は確定済み月に追加できません。請求ボードの月遅れ・訂正を確認してください。');
+            }
             $sentChildIds = collect($request->records)->pluck('child_id')->toArray();
 
             // 1. リストから削除（バツ印）された児童の既存レコードをソフトデリート
@@ -77,10 +94,11 @@ class UsageRecordController extends Controller
                 ->where('facility_id', $facilityId)
                 ->whereNotIn('child_id', $sentChildIds)
                 ->get()
-                ->each(fn ($record) => $record->delete());
+                ->each(function($record)use($facilityId,$dateStr){if(!\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),$record->child_id))$record->delete();});
 
             // 2. 残りの児童を更新または作成（過去にソフトデリートした記録があれば復活させる）
             foreach ($request->records as $rec) {
+                if($period?->isLocked()&&\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$rec['child_id']))continue;
                 $old=UsageRecord::withTrashed()->where('facility_id',$facilityId)->where('child_id',$rec['child_id'])->whereDate('date',$dateStr)->first();
                 $schoolDay=\App\Services\SchoolDayCalendar::value($facilityId,(int)$rec['child_id'],$dateStr);
                 $service=\App\Services\ChildServiceType::forDate($facilityId,(int)$rec['child_id'],$dateStr);
@@ -118,6 +136,12 @@ class UsageRecordController extends Controller
         session()->flash('message', '出席記録を保存しました。');
         session()->flash('status', 'success');
         return to_route('usage-records.index', ['date' => $dateStr]);
+    }
+
+    private function canonical(array $value):array
+    {
+        if(!array_is_list($value))ksort($value);
+        return array_map(fn($v)=>is_array($v)?$this->canonical($v):$v,$value);
     }
 
     private function getDayOfWeek(string $date): string

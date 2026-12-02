@@ -22,7 +22,7 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
 
 ## デプロイ時の必須作業（このコミット群を本番反映する際）
 
-1. `php artisan migrate`（Windows/XAMPP 側で実行）
+1. `php artisan migrate`（Windows/XAMPP 側で実行）。請求ボード初回反映時は続けて `php artisan billing:upgrade-board`（既存根拠の追記引継ぎ。再計算・配布記録の作成なし）
 2. `php artisan app:encrypt-sensitive-data` — 既存の児童要配慮情報（障がい・アレルギー・配慮事項）の平文を暗号化
 3. `npm run build` — フロント変更（児童フォームの AI 同意チェックボックス等）の反映
 4. 本番は `composer install --no-dev`（debugbar を含めないこと）

@@ -81,7 +81,14 @@ if ($command === 'reset') {
     \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
  } elseif ($command === 'guardian-print') {
     require_once base_path('tests/Fixtures/guardian-print.php');
-    guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
+    $printFacility=Facility::where('name','架空事業所a')->firstOrFail();$printFixture=guardianPrintFixture($printFacility);
+    $printFixture['period']->update(['status'=>'completed','submitted_at'=>'2026-08-10','payment_decided_at'=>'2026-09-15','payment_decided_amount'=>1800]);
+    $evidence=app(\App\Services\Billing\BillingWorkflow::class)->overview($printFacility->id,'2026-07',false);
+    foreach($evidence['actual_children'] as $row){$detail=$printFixture['period']->billingDetails()->where('child_id',$row['child_id'])->sole();
+        \App\Models\BillingChildCase::create(['facility_id'=>$printFacility->id,'child_id'=>$row['child_id'],'year_month'=>'2026-07','revision'=>1,
+            'closed_hash'=>$row['hash'],'closed_snapshot'=>$row['snapshot'],'closed_at'=>'2026-08-01','finalized_at'=>'2026-08-10','submitted_at'=>'2026-08-10',
+            'grant_amount'=>(int)$detail->insurance_amount,'grant_date'=>'2026-09-15']);}
+
  } elseif ($command === 'transport-summary') {
     $own=Child::where('name','架空児童a-active')->firstOrFail();
     $staff=Staff::where('facility_id',$own->facility_id)->where('role','staff')->firstOrFail();

@@ -199,10 +199,11 @@ class CopaymentCapController extends Controller
     {
         $request->validate([
             'year_month' => 'required|date_format:Y-m',
+            'child_id'=>['nullable','integer',\Illuminate\Validation\Rule::exists('children','id')->where('facility_id',$this->facilityId())],
         ]);
 
         $facilityId = $this->facilityId();
-        $path = $this->paymentListPdfService->generate($facilityId, $request->year_month);
+        $path = $this->paymentListPdfService->generate($facilityId, $request->year_month,$request->filled('child_id')?(int)$request->child_id:null);
 
         return Storage::disk('local')->download($path);
     }

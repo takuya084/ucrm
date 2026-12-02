@@ -21,6 +21,8 @@ final class BillingBoard
   $tasks=collect($overview['steps'])->slice(1,2)->flatMap(fn($s)=>$s['tasks']);
   $deliveries=collect($overview['steps'][4]['tasks'])->keyBy('child_id');$proxies=collect($overview['later']['proxy'])->keyBy('child_id');
   $events=Schema::hasTable('billing_workflow_events')?BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->orderBy('id')->get()->keyBy('event_key'):collect();
+  $returns=ClaimReturn::where('facility_id',$facility)->whereNotIn('status',['resolved'])->with('child:id,name')->get();
+  $corrections=ErrorClaim::where('facility_id',$facility)->whereNotIn('status',['rejected'])->with('child:id,name')->get();
   $rows=[];$tomorrow=Carbon::createFromFormat('!Y-m',$month,'Asia/Tokyo')->addMonth();
   foreach($overview['actual_children'] as $actual){
    $id=$actual['child_id'];$case=$cases->get($id);$detail=$details->get($id);$invoice=$invoices->get($id);
@@ -56,10 +58,14 @@ final class BillingBoard
    if($submitted&&$state!=='rejected'&&$case?->receipt_status!=='accepted'&&!($overview['steps'][3]['tasks'][0]['done']??false)){
     $acceptance=['status'=>$case?->receipt_status,'needed'=>true];
    }else $acceptance=['status'=>'accepted','needed'=>false];
+   $returned=$returns->first(fn($r)=>(int)$r->child_id===$id&&$r->year_month===$month);
+   $correction=$corrections->first(fn($r)=>(int)$r->child_id===$id&&$r->original_year_month===$month);
+   if($returned&&!$case?->on_hold){$state=$returned->status==='resubmitted'?'resubmission_wait':'resubmission';$label=$returned->status==='resubmitted'?'再請求済・受付結果待ち':'返戻・再請求の対応';$action='correction';$reason=$returned->return_reason;}
+   elseif($correction&&!$case?->on_hold){$state=$correction->status==='draft'?'correction':'correction_wait';$label=$correction->status==='accepted'?'過誤承認済・訂正内容を確認':($correction->status==='submitted'?'過誤申立・結果待ち':'過誤申立の準備');$action='correction';$reason=$correction->reason;}
    $token=$this->workflow->hash([$id,$month,$actual['hash'],$case?->getRawOriginal(),$detail?->only(['id','total_amount','copayment_amount','copayment_cap_applied','insurance_amount','cap_result_amount','cap_management_result_code']),$invoice?->only(['id','total_amount','paid_amount','payment_status']),array_map(fn($t)=>[$t['key'],$t['token'],$t['done'],$t['event_revision']??0],$childTasks),$deliveries->get($id)['done']??false,$proxies->get($id)['done']??false]);
    $rows[]=['child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
-    'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
-    'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
+    'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
+    'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$invoice?->paid_amount,'guardian_total'=>$invoice?->total_amount,
     'proxy_ready'=>(bool)($proxies->get($id)['can_record']??false)&&!($proxies->get($id)['done']??false),'grant_ready'=>$this->grantReady($case,$detail,$overview),'grant_amount'=>$case?->grant_amount,'grant_date'=>$case?->grant_date,'acceptance'=>$acceptance,
     'list_deadline'=>$tomorrow->copy()->day(config('billing_workflow.list_day'))->toDateString(),
@@ -86,8 +92,7 @@ final class BillingBoard
   elseif(!array_filter($rows,fn($r)=>!$r['on_hold']))$primary['label']='今月は全員を保留しています';
   $exports=$period?BillingExport::where('facility_id',$facility)->where('billing_period_id',$period->id)->where('kind','bundle')->latest('id')->get()->map(fn($e)=>$e->only(['id','file_name','child_ids','is_submitted','submitted_at'])):collect();
   $late=Schema::hasTable('billing_child_cases')?BillingChildCase::where('facility_id',$facility)->where('year_month','<',$month)->whereNull('finalized_at')->with('child:id,name')->get()->map(fn($c)=>['child_id'=>$c->child_id,'name'=>$c->child?->name,'month'=>$c->year_month,'held'=>$c->on_hold])->values():collect();
-  $returns=ClaimReturn::where('facility_id',$facility)->whereNotIn('status',['resolved'])->with('child:id,name')->get();
-  $corrections=ErrorClaim::where('facility_id',$facility)->whereNotIn('status',['rejected'])->with('child:id,name')->get();
+
   return ['month'=>$month,'month_label'=>BillingMonth::label($month),'required'=>(bool)config('billing_workflow.required',true),'available'=>Schema::hasTable('billing_child_cases'),
    'office_issues'=>$officeIssues,'revision'=>$overview['revision'],'rows'=>$rows,'primary'=>$primary,'exports'=>$exports,'period_id'=>$period?->id,
    'deadline'=>$tomorrow->copy()->day(config('billing_workflow.submission_day'))->toDateString(),'days_left'=>(int)now('Asia/Tokyo')->startOfDay()->diffInDays($tomorrow->copy()->day(config('billing_workflow.submission_day')),false),
@@ -102,7 +107,7 @@ final class BillingBoard
   $types=$certs->pluck('service_type')->unique()->sort()->values()->all();$typeKey=implode('|',$types);
   $codes=$this->catalog[$cacheKey]['codes'][$typeKey]??=\App\Models\ServiceCodeMaster::whereIn('service_type',$types)->where('valid_from','<=',Carbon::parse($month.'-01')->endOfMonth()->toDateString())->where(fn($q)=>$q->whereNull('valid_to')->orWhere('valid_to','>=',$month.'-01'))->orderBy('id')->get()->map(fn($c)=>$c->only(['id','service_type','service_code','unit_count','category','valid_from','valid_to','conditions']));
   $ruleVersions=$this->catalog[$cacheKey]['rules']??=\App\Models\BillingRuleVersion::where('facility_id',$facility)->where('effective_from','<=',Carbon::parse($month.'-01')->endOfMonth()->toDateString())->orderBy('id')->get()->map(fn($v)=>$v->only(['id','effective_from','rules']));
-  $additions=$this->catalog[$cacheKey]['additions']??=\App\Models\FacilityServiceSetting::where('facility_id',$facility)->orderBy('id')->get()->map(fn($v)=>$v->only(['service_code_master_id','is_enabled','effective_from','effective_to','calculation_rule']));
+  $additions=$this->catalog[$cacheKey]['additions']??=DB::table('facility_service_setting_versions')->join('facility_service_settings','facility_service_settings.id','=','facility_service_setting_versions.facility_service_setting_id')->where('facility_service_settings.facility_id',$facility)->where('facility_service_setting_versions.effective_from','<=',Carbon::parse($month.'-01')->endOfMonth()->toDateString())->orderBy('facility_service_setting_versions.id')->select('facility_service_setting_versions.facility_service_setting_id','facility_service_setting_versions.effective_from','facility_service_setting_versions.effective_to','facility_service_setting_versions.is_enabled','facility_service_setting_versions.calculation_rule')->get();
   return $this->workflow->hash([$actual,$certs->values()->all(),$plans->values()->all(),$settings,$codes->all(),$ruleVersions->all(),$additions->all()]);
  }
  private function grantReady(?BillingChildCase $case,?BillingDetail $detail,array $overview):bool {
@@ -182,14 +187,27 @@ final class BillingBoard
   });
  }
  public function updateActual(int $facility,string $month,\App\Models\UsageRecord $record,array $input):void {
+  if(!Schema::hasTable('billing_child_cases'))$this->fail('更新の準備が完了していません。更新ファイルの適用結果を確認してください。');
   DB::transaction(function()use($facility,$month,$record,$input){
    Facility::whereKey($facility)->lockForUpdate()->firstOrFail();
    abort_unless($record->facility_id===$facility&&$record->child_id===(int)$input['child_id']&&$record->date->format('Y-m')===$month,404);
    $this->validateRows($this->state($facility,$month),['child_ids'=>[$record->child_id],'tokens'=>[$record->child_id=>$input['token']]]);
    if(BillingClaimScope::locked($facility,$month,$record->child_id))$this->fail('この児童の請求は確定済みです。訂正手続を利用してください。');
    $this->workflow->upgradeValidEvidence($facility,$month);
-   $context=$record->billing_context??[];$context['shortening_reason']=$input['shortening_reason'];
-   $record->update(collect($input)->only(['check_in_time','check_out_time','status','billing_target','pickup_done','dropoff_done'])->all()+['billing_context'=>$context]);
+   $context=$record->billing_context??[];if(array_key_exists('shortening_reason',$context)||$input['shortening_reason']!=='none')$context['shortening_reason']=$input['shortening_reason'];
+   $school=[];
+   if(array_key_exists('school_day',$input)){
+    if($input['school_day']!==null&&\App\Services\ChildServiceType::forDate($facility,$record->child_id,$record->date->format('Y-m-d'))['type']!=='houday')$this->fail('学校日・休業日の設定は放課後等デイサービスの実績で行ってください。');
+    $key=['facility_id'=>$facility,'child_id'=>$record->child_id,'date'=>$record->date->format('Y-m-d')];
+    $previous=DB::table('child_school_days')->where($key)->first();
+    if($input['school_day']===null)DB::table('child_school_days')->where($key)->delete();
+    else{DB::table('child_school_days')->updateOrInsert($key,['is_school_day'=>$input['school_day'],'updated_by'=>auth()->user()?->staff?->id,'created_at'=>$previous?->created_at??now(),'updated_at'=>now()]);$school=['is_school_day'=>(bool)$input['school_day']];}
+    DB::table('school_calendar_months')->insertOrIgnore(['facility_id'=>$facility,'month'=>$month,'revision'=>0,'created_at'=>now(),'updated_at'=>now()]);
+    $revision=DB::table('school_calendar_months')->where('facility_id',$facility)->where('month',$month)->lockForUpdate()->first();
+    DB::table('school_calendar_months')->where('id',$revision->id)->update(['revision'=>(int)$revision->revision+1,'updated_at'=>now()]);
+    AuditLog::record('billing.child_school_day_changed',$record,['is_school_day'=>$previous?->is_school_day],['is_school_day'=>$input['school_day']]);
+   }
+   $record->update(collect($input)->only(['check_in_time','check_out_time','status','billing_target','pickup_done','dropoff_done'])->all()+['billing_context'=>$context]+$school);
   });
  }
  private function prepare(int $facility,string $month,array $rows,int $actor,array $data):array {

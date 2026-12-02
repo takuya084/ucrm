@@ -40,6 +40,7 @@ final class BillingWorkflow
   $events=$this->latest($facilityId,$month);$revision=(int)($events->max('id')??0);
   $facility=Facility::findOrFail($facilityId);
   $records=UsageRecord::where('facility_id',$facilityId)->where('date','like',$month.'%')->orderBy('id')->get();
+  $calendar=DB::table('child_school_days')->where('facility_id',$facilityId)->where('date','like',$month.'%')->get()->keyBy(fn($day)=>$day->child_id.'|'.substr($day->date,0,10));
   $assignments=DB::table('daily_transport_assignments')->where('facility_id',$facilityId)->where('service_date','like',$month.'%')->orderBy('id')->get();
   $cases=BillingClaimScope::cases($facilityId,$month);
   $legacyActualData=$records->map(fn($r)=>$r->only(['id','child_id','date','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','memo','billing_context','is_school_day','service_type','absent_reason']))->all();
@@ -71,7 +72,7 @@ final class BillingWorkflow
   $actual['done']=$actual['done']&&$actual['can_record'];
   $listTasks=[];$resultTasks=[];$invoiceTasks=[];$roles=[];$proxyTasks=[];$actualChildren=[];
   foreach($children as $child){
-   $childSource=$this->childSource($records,$assignments,$child->id);
+   $childSource=$this->childSource($records,$assignments,$child->id,$calendar);
    $childHash=$this->hash($childSource);$case=$cases->get($child->id);
    $childIssues=array_values(array_filter($issues,fn($issue)=>(int)$issue['child_id']===$child->id));
    $closed=$case?->closed_hash!==null?hash_equals($case->closed_hash,$childHash):$actual['done'];
@@ -134,7 +135,7 @@ final class BillingWorkflow
     $task['reason']=!$childActual['done']?'利用実績を締めてください。':(!$listsReady?'一覧表のやり取りを完了してください。':(!$detail?'月次請求を計算してください。':($role==='self'&&!$allocationCurrent?'上限管理の金額を再確認してください。確定済みなら上限管理の明細で確定を戻して再計算してください。':null)));
     $resultTasks[]=$task;
     if($role==='self')foreach($parties as $party){
-     $sent=$this->task($events,'result_sent:'.$child->id.':'.$party->id,'管理結果票を送付済みとして記録',[$resultSource,$task['done'],$party->only(['id','name','facility_number'])],$extra+['action'=>'result_sent','party_id'=>$party->id,'party_name'=>$party->name],[$legacyResultSource,$task['done'],$party->only(['id','name','facility_number'])]);
+     $sent=$this->task($events,'result_sent:'.$child->id.':'.$party->id,'管理結果票を送付済みとして記録',[$resultSource,$task['done'],$party->only(['id','name','facility_number'])],$extra+['action'=>'result_sent','management_id'=>$management?->id,'party_id'=>$party->id,'party_name'=>$party->name],[$legacyResultSource,$task['done'],$party->only(['id','name','facility_number'])]);
      $sent['can_record']=$task['done'];$sent['reason']=$task['done']?null:'管理結果を請求へ反映してください。';$resultTasks[]=$sent;
     }
    }
@@ -195,8 +196,8 @@ final class BillingWorkflow
    }
   }
  }
- public function childSource($records,$assignments,int $child):array {
-  return [$records->where('child_id',$child)->map(fn($r)=>$r->only(['id','child_id','date','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','billing_context','is_school_day','service_type']))->values()->all(),
+ public function childSource($records,$assignments,int $child,$calendar=null):array {
+  return [$records->where('child_id',$child)->map(function($r)use($calendar){$row=$r->only(['id','child_id','date','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','billing_context','is_school_day','service_type']);$row['date']=$r->date->format('Y-m-d');$day=$calendar?->get($r->child_id.'|'.$row['date']);$row['school_day']=$day?(bool)$day->is_school_day:null;return $row;})->values()->all(),
    $assignments->where('child_id',$child)->map(fn($a)=>[(int)$a->child_id,$a->service_date])->unique()->values()->all()];
  }
  private function changeReason(?array $before,array $after):?string {

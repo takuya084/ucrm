@@ -38,6 +38,8 @@ jobs:
           tools: composer:v2
       - name: Install locked dependencies without application scripts
         run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
+      - name: Test reversible Mac updater
+        run: python3 tools/billing-board/test_update.py
       - name: PHP syntax
         run: git ls-files -z '*.php' | xargs -0 -n1 php -l
       - name: Test without any network interface or external database
