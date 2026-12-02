@@ -2,6 +2,7 @@
 
 if (PHP_SAPI !== 'cli') throw new RuntimeException('fixture_cli_only');
 $app = require __DIR__.'/bootstrap.php';
+config(['billing_workflow.required'=>false]); // Synthetic fixture construction only; web server is a separate process.
 use App\Models\{Facility, User, Staff, School, Child, UsageRecord, SupportRecord};
 use Illuminate\Support\Facades\{Artisan, Hash};
 

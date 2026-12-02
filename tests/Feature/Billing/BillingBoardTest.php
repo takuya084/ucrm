@@ -17,6 +17,8 @@ class BillingBoardTest extends TestCase {
   require_once base_path('tests/Fixtures/guardian-print.php');$this->fixture=guardianPrintFixture($this->facility,3);
   $this->fixture['period']->update(['status'=>'draft']);$this->fixture['period']->billingDetails()->get()->each(fn($d)=>$d->update(['status'=>'draft']));
   foreach($this->fixture['invoices'] as $i)$i->update(['paid_amount'=>0,'paid_at'=>null,'payment_status'=>'unpaid']);
+  $shift=\App\Models\MonthlyShift::create(['facility_id'=>$this->facility->id,'year'=>2026,'month'=>7]);
+  foreach(['leader','staff'] as $index=>$role){$staff=Staff::create(['facility_id'=>$this->facility->id,'name'=>'架空配置職員'.$index,'role'=>$role,'is_active'=>true]);\App\Models\ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-07-01','work_type'=>'日勤']);}
   config(['billing_workflow.required'=>true]);Storage::fake('local');
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
@@ -25,7 +27,7 @@ class BillingBoardTest extends TestCase {
  private function act(string $action,array $ids,array $data=[]){
   $rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
  }
- private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
+ private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->act('calculate',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
  public function test_board_get_is_read_only_and_has_one_server_selected_next_action():void {
   $before=DB::table('audit_logs')->count();$this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Board/Index')->where('board.primary.action','close')->has('board.rows',3)->where('board.month_label','2026年7月利用分（8月10日提出）'));
   $this->assertDatabaseCount('billing_child_cases',0);$this->assertDatabaseCount('billing_workflow_events',0);$this->assertSame($before,DB::table('audit_logs')->count());

@@ -86,8 +86,9 @@ final class BillingWorkflow
    $partiesSource=$cert?->externalFacilities->map(fn($e)=>[(int)$e->id,(string)$e->facility_number])->sortBy(fn($row)=>$row[0])->values()->all();
    $roleSource=[$cert?->only(['id','is_cap_management_target','is_free_of_charge','copayment_cap_monthly','cap_managing_facility_id','cap_managing_external_facility_id']),$partiesSource];
    $legacyRoleSource=[$cert?->getRawOriginal(),$cert?->externalFacilities->map(fn($e)=>[$e->id,$e->name,$e->facility_number])->all()];
+   $legacyCurrentRoleSource=[$cert?->only(['id','is_cap_management_target','is_free_of_charge','copayment_cap_monthly','cap_managing_facility_id']),$partiesSource];
    $roleEvent=$events->get('role:'.$child->id);
-   $override=$roleEvent&&(hash_equals($roleEvent->source_hash,$this->hash($roleSource))||hash_equals($roleEvent->source_hash,$this->hash($legacyRoleSource)))&&($roleEvent->payload['done']??false)?$roleEvent->payload:null;
+   $override=$roleEvent&&(hash_equals($roleEvent->source_hash,$this->hash($roleSource))||hash_equals($roleEvent->source_hash,$this->hash($legacyRoleSource))||hash_equals($roleEvent->source_hash,$this->hash($legacyCurrentRoleSource)))&&($roleEvent->payload['done']??false)?$roleEvent->payload:null;
    $role=!$cert?'unknown':(!$cert->is_cap_management_target||$cert->is_free_of_charge||($cert->copayment_cap_monthly!==null&&(int)$cert->copayment_cap_monthly===0)?'none':($override['role']??($cert->cap_managing_facility_id===$facilityId?'self':($cert->cap_managing_external_facility_id?'other':'unknown'))));
    $manager=$role==='other'?$external->get((int)($override['manager_id']??$cert?->cap_managing_external_facility_id??0)):null;
    if($role==='other'&&!$manager)$role='unknown';
@@ -121,7 +122,7 @@ final class BillingWorkflow
    $managed=$management?->details->first(fn($d)=>$d->facility_id===$facilityId);
    $allocationCurrent=$managed&&$detail&&(int)$managed->total_amount===(int)$detail->total_amount&&(int)$managed->copayment_amount===(int)$detail->copayment_amount&&(int)$management->cap_amount===(int)$detail->copayment_cap;
    $resultSource=[$base,array_map(fn($t)=>[$t['key'],$t['done'],$t['token']],$childLists),
-    $management?->only(['id','management_result','cap_amount']),$management?->details->map(fn($d)=>$d->only(['id','billable_facility_id','total_amount','copayment_amount','adjusted_amount']))->all(),
+    $management?->only(['management_result','cap_amount']),$management?->details->map(fn($d)=>$d->only(['billable_facility_id','billable_facility_type','total_amount','copayment_amount','adjusted_amount']))->all(),
     $detail?->only(['cap_management_result_code','cap_managing_facility_code','cap_result_amount','copayment_cap_applied','insurance_amount'])];
    $legacyResultSource=$resultSource;$legacyResultSource[0]=$legacyBase;$legacyResultSource[1]=array_map(fn($t)=>[$t['key'],$t['done'],$t['legacy_token']??$t['token']],$childLists);
    if(in_array($role,['self','other'],true)){
@@ -139,7 +140,7 @@ final class BillingWorkflow
    $legacyInvoiceSource=$invoiceSource;$legacyInvoiceSource[0]=$legacyBase;
    $delivered=$this->task($events,'invoice:'.$child->id,'保護者へ請求書を配布済みとして記録',$invoiceSource,$extra+['action'=>'invoice_delivered','amount'=>$invoice?->total_amount,'payment_status'=>$invoice?->payment_status,'paid_amount'=>$invoice?->paid_amount],$legacyInvoiceSource);
    $childResults=array_filter($resultTasks,fn($t)=>$t['child_id']===$child->id);
-   $delivered['can_record']=$childActual['done']&&$listsReady&&!array_filter($childResults,fn($t)=>!$t['done'])&&$role!=='unknown'&&$invoice!==null&&$detail!==null&&($case?->finalized_at!==null||$period?->isLocked());
+   $delivered['can_record']=$childActual['done']&&$listsReady&&!array_filter($childResults,fn($t)=>!$t['done'])&&$role!=='unknown'&&$invoice!==null&&$detail!==null&&BillingClaimScope::locked($facilityId,$month,$child->id);
    $delivered['reason']=!$childActual['done']?'利用実績を締めてください。':(!$listsReady||array_filter($childResults,fn($t)=>!$t['done'])?'上限管理の結果を確認してください。':(!$invoice?'利用者請求で請求書を生成してください。':(!$period?->isLocked()?'請求金額を確定してください。':null)));
    if($checkBilling&&$delivered['can_record']){
     try{app(BillingCompletenessGuard::class)->assertInvoice($invoice);}catch(ValidationException $e){$delivered['can_record']=false;$delivered['done']=false;$delivered['reason']=collect($e->errors())->flatten()->first();}
@@ -183,11 +184,11 @@ final class BillingWorkflow
   $overview=$this->overview($facility,$month,false);$cases=BillingClaimScope::cases($facility,$month);
   $ids=$child!==null?[$child]:($selected??array_column($overview['actual_children'],'child_id'));
   foreach($ids as $id){
-   if($cases->get($id)?->on_hold){if($child!==null)$this->fail('この児童は月遅れの保留中です。請求ボードで再開してください。');continue;}
+   if($cases->get($id)?->on_hold){if($child!==null)$this->billingFail('この児童は月遅れの保留中です。請求ボードで再開してください。');continue;}
    $actual=collect($overview['actual_children'])->firstWhere('child_id',$id);
-   if(!$actual||!$actual['done'])$this->fail(($actual['name']??'児童ID '.$id).'：利用実績を確認して締めてください。');
+   if(!$actual||!$actual['done'])$this->billingFail(($actual['name']??'児童ID '.$id).'：利用実績を確認して締めてください。');
    foreach(array_slice($overview['steps'],1,2) as $step)foreach($step['tasks'] as $task){
-    if($task['child_id']===$id&&!$task['done'])$this->fail(($task['name']??'').'：'.$task['label'].'が未完了です。請求ボードの該当行で確認してください。');
+    if($task['child_id']===$id&&!$task['done'])$this->billingFail(($task['name']??'').'：'.$task['label'].'が未完了です。請求ボードの該当行で確認してください。');
    }
   }
  }
@@ -203,8 +204,9 @@ final class BillingWorkflow
  }
  public function canNotifyGrant(int $facility,string $month,?int $child=null):bool {
   if($child!==null){$case=BillingClaimScope::cases($facility,$month)->get($child);if($case?->grant_date!==null){$detail=BillingDetail::where('child_id',$child)->whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$facility)->where('year_month',$month))->first();return $detail&&(int)$case->grant_amount===(int)$detail->insurance_amount;}}
-  return !$this->adopted($facility,$month)||$this->overview($facility,$month,false)['later']['grant']['done'];
+  return (!config('billing_workflow.required',true)&&!$this->adopted($facility,$month))||$this->overview($facility,$month,false)['later']['grant']['done'];
  }
+ private function billingFail(string $message):never {throw ValidationException::withMessages(['billing'=>$message]);}
  private function fail(string $message):never {throw ValidationException::withMessages(['workflow'=>$message]);}
  public function upgradeValidEvidence(int $facilityId,string $month):void {
   if(!Schema::hasTable('billing_workflow_events'))return;
@@ -240,7 +242,7 @@ final class BillingWorkflow
      $manager=null;if($data['role']==='other')$manager=ExternalFacility::where('facility_id',$facilityId)->find((int)($data['manager_id']??0));
      if($data['role']==='other'&&!$manager)$this->fail('自事業所に登録された他社事業所を選んでください。');
      $payload+=['role'=>$data['role'],'manager_id'=>$manager?->id];
-     if(!BillingClaimScope::locked($facilityId,$month,$child)){
+     if(($data['persist']??false)&&!BillingClaimScope::locked($facilityId,$month,$child)){
       $certificate->update(['cap_managing_facility_id'=>$data['role']==='self'?$facilityId:null,'cap_managing_external_facility_id'=>$manager?->id]);
       if($manager)$certificate->externalFacilities()->syncWithoutDetaching([$manager->id]);
       $role=$this->overview($facilityId,$month,false)['roles'];$role=collect($role)->firstWhere('child_id',$child);

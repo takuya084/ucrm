@@ -253,6 +253,7 @@ class BillingPeriodController extends Controller
         return \Illuminate\Support\Facades\DB::transaction(function()use($billingPeriod){
             \App\Models\Facility::whereKey($billingPeriod->facility_id)->lockForUpdate()->firstOrFail();
             $billingPeriod=BillingPeriod::whereKey($billingPeriod->id)->lockForUpdate()->firstOrFail();
+            $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
             app(BillingCompletenessGuard::class)->assertPeriod($billingPeriod);
 
             if (!$billingPeriod->isDraft()) {
@@ -347,7 +348,7 @@ class BillingPeriodController extends Controller
     {
         abort_if($billingExport->facility_id !== $this->facilityId(), 403);
         abort_unless($billingExport->billingPeriod, 422, "元の請求期間が存在しません。");
-        app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
+        if($billingExport->child_ids===null)app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
         \App\Models\AuditLog::record('exported', $billingExport);
         abort_unless(Storage::disk('local')->exists($billingExport->file_path), 404);
 
@@ -364,6 +365,12 @@ class BillingPeriodController extends Controller
     {
         abort_if($billingExport->facility_id !== $this->facilityId(), 403);
         abort_unless($billingExport->billingPeriod, 422, "元の請求期間が存在しません。");
+        if($billingExport->child_ids!==null){
+            $board=app(\App\Services\Billing\BillingBoard::class);$state=$board->state($this->facilityId(),$billingExport->billingPeriod->year_month);
+            $tokens=collect($state['rows'])->whereIn('child_id',$billingExport->child_ids)->mapWithKeys(fn($r)=>[$r['child_id']=>$r['token']])->all();
+            $board->action($this->facilityId(),$state['month'],['action'=>'send','child_ids'=>$billingExport->child_ids,'tokens'=>$tokens,'data'=>['export_id'=>$billingExport->id,'date'=>now('Asia/Tokyo')->toDateString()]],auth()->id());
+            return back()->with(['message'=>'このZIPに含まれる児童の送信を記録しました。','status'=>'success']);
+        }
         app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
 
         $billingExport->update([

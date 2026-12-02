@@ -96,7 +96,7 @@ class RecipientCertificateContinuityTest extends TestCase
   DB::table('child_school_days')->insert(['facility_id'=>$this->facility->id,'child_id'=>$this->child->id,'date'=>'2026-07-20','is_school_day'=>true]);
   \App\Models\ServiceCodeMaster::create(['revision_date'=>'2026-01-01','service_type'=>'houday','service_code'=>'999904','service_name'=>'架空の切替確認用','unit_count'=>100,'category'=>'base','valid_from'=>'2026-01-01']);
   $this->get('/billing/cap-management?month=2026-07')->assertInertia(fn($p)=>$p->has('rows',1)->where('rows.0.cap_amount',4600));
-  $this->get('/billing/workflow?month=2026-07')->assertInertia(fn($p)=>$p->where('workflow.roles.0.certificate_id',$new->id)->where('workflow.roles.0.role','self'));
+  $this->get('/billing/workflow?month=2026-07')->assertInertia(fn($p)=>$p->where('board.rows.0.role.certificate_id',$new->id)->where('board.rows.0.role.role','self'));
   $period=app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id,'2026-07');$this->assertSame($new->id,$period->billingDetails()->sole()->recipient_certificate_id);
  }
  public function test_a_real_ambiguous_overlap_is_not_guessed_in_current_or_monthly_preview_selection():void {

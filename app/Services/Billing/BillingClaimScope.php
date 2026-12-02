@@ -8,7 +8,8 @@ final class BillingClaimScope {
  public static function eligible(BillingPeriod $period):BillingPeriod {
   if($period->claimChildIds!==null)return $period;
   $held=self::cases($period->facility_id,$period->year_month)->where('on_hold',true)->keys();
-  return self::select($period,$period->billingDetails()->whereNotIn('child_id',$held)->pluck('child_id')->map(fn($id)=>(int)$id)->all());
+  $ids=$period->billingDetails()->pluck('child_id')->merge(\App\Models\UsageRecord::where('facility_id',$period->facility_id)->where('date','like',$period->year_month.'%')->where('billing_target',true)->whereIn('status',['attended','absent_notice'])->pluck('child_id'));
+  return self::select($period,$ids->unique()->reject(fn($id)=>$held->contains($id))->map(fn($id)=>(int)$id)->values()->all());
  }
  public static function select(BillingPeriod $period,array $ids):BillingPeriod {$copy=clone $period;$copy->claimChildIds=array_values(array_unique(array_map('intval',$ids)));$copy->unsetRelation('billingDetails');return $copy;}
  public static function locked(int $facility,string $month,int $child):bool {

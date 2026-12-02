@@ -16,12 +16,13 @@ final class BillingBoardController extends Controller {
    'month'=>['required','date_format:Y-m'],'action'=>['required','in:close,calculate,prepare,send,invoice,hold,release,receipt,grant,deliver,proxy,payment'],
    'child_ids'=>['required','array','min:1','max:500'],'child_ids.*'=>['required','integer','distinct','min:1'],
    'tokens'=>['required','array'],'tokens.*'=>['required','string','size:64'],'confirmed'=>['required','accepted'],
-   'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference'],
+   'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference,defer_tokens'],
    'data.reason'=>['required_if:action,hold','nullable','string','max:1000'],
    'data.date'=>['required_if:action,send,receipt,grant,deliver,proxy,payment,payment','date_format:Y-m-d','before_or_equal:today'],
    'data.amount'=>['required_if:action,grant,payment','integer','min:0','max:1000000000'],
    'data.receipt_status'=>['required_if:action,receipt','in:accepted,rejected'],
    'data.export_id'=>['required_if:action,send','integer','min:1'],
+   'data.defer_tokens'=>['sometimes','array','max:500'],'data.defer_tokens.*'=>['string','size:64'],
    'data.reference'=>['nullable','string','max:300'],
   ]);
   $result=$board->action($this->facilityId(),$input['month'],$input,(int)$request->user()->id);

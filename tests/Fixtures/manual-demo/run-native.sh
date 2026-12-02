@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export BILLING_WORKFLOW_REQUIRED=0 # Legacy fixture repair checks; board HTTP acceptance verifies the default-on workflow.
 php -d memory_limit=128M /demo/seed-fixture.php
 php -d memory_limit=128M /demo/print-pdf-maintenance.php prepare
 php -d memory_limit=128M /demo/print-pdf-maintenance.php commit

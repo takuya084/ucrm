@@ -112,7 +112,7 @@ class PreflightMay2026BillingTest extends TestCase
         $this->get($url.'/export-bundle')->assertOk()->assertDownload('JIG9999999999_202605.zip');
 
         $zip = new \ZipArchive();
-        $this->assertTrue($zip->open($storage->path('billing_csv/JIG9999999999_202605.zip')));
+        $this->assertTrue($zip->open($storage->path(\App\Models\BillingExport::latest('id')->firstOrFail()->file_path)));
         try {
             $csv = $zip->getFromName('K112605.CSV');
             $this->assertIsString($csv);

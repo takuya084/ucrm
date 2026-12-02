@@ -63,7 +63,7 @@ class BillingWorkflowTest extends TestCase
   $this->assertDatabaseCount('billing_workflow_events',0);
  }
  public function test_reading_progress_does_not_fabricate_confirmation_and_the_month_is_shared():void {
-  $this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Workflow/Index')->has('workflow.steps',5)->where('workflow.steps.0.done',0)->where('workflow.claim_month','2026-08'));
+  $this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Board/Index')->has('board.rows',2)->where('board.primary.action','close')->where('board.month_label','2026年7月利用分（8月10日提出）'));
   $this->get('/billing/cap-management')->assertInertia(fn($p)=>$p->where('yearMonth','2026-07'));
   $this->get('/billing/invoices')->assertInertia(fn($p)=>$p->where('yearMonth','2026-07'));
   $this->assertDatabaseCount('billing_workflow_events',0);
@@ -71,12 +71,11 @@ class BillingWorkflowTest extends TestCase
  public function test_workflow_screen_and_dashboard_show_the_single_next_action_and_detail_screens_default_to_previous_month():void {
   $this->get('/billing/invoices')->assertInertia(fn($p)=>$p->where('yearMonth','2026-07'));
   $this->get('/billing/daily-records')->assertInertia(fn($p)=>$p->where('yearMonth','2026-07'));
-  $this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->where('guide.step',1)->where('guide.phase','step')
-   ->where('guide.message','利用実績を確認して締める')->where('guide.deadline','2026-07-31')->where('guide.urgency','overdue'));
+  $this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->where('board.primary.action','close')->where('board.close_target','2026-08-02')->where('board.days_left',9));
   $this->get('/dashboard')->assertOk()->assertInertia(fn($p)=>$p->where('billingMonth','2026-07')
    ->where('billingGuide.available',true)->where('billingGuide.phase','overview'));
   $this->mark('actual');
-  $this->get('/billing/workflow?month=2026-07')->assertInertia(fn($p)=>$p->whereNot('guide.step',1));
+  $this->get('/billing/workflow?month=2026-07')->assertInertia(fn($p)=>$p->whereNot('board.primary.action','close'));
   $this->assertDatabaseCount('billing_workflow_events',1);
  }
  public function test_actual_close_requires_a_human_and_rechecks_after_source_changes():void {
