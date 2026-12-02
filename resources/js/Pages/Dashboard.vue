@@ -41,7 +41,7 @@ const daysUntil = (dateStr) => {
   return diff
 }
 
-// 前月分の請求業務（5ステップ）の「いまやること」。判定は BillingWorkflowGuide（サーバー側）
+// 前月分の今月の請求ボードの「いまやること」。判定は BillingWorkflowGuide（サーバー側）
 const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.billingMonth.slice(0,4))}年${Number(props.billingMonth.slice(5,7))}月利用分` : '')
 </script>
 
@@ -256,11 +256,11 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
         <section v-if="canManage" id="office-work" aria-labelledby="office-heading" class="workspace-role-area workspace-role-office scroll-mt-4">
           <div class="workspace-role-header"><h3 id="office-heading" class="workspace-section-title">事務の確認事項</h3><span class="text-sm">請求・集金</span></div>
           <div class="space-y-3 p-4">
-            <!-- 前月分 請求業務（5ステップ）の「いまやること」 -->
+            <!-- 前月分 今月の請求ボードの「いまやること」 -->
           <div v-if="billingGuide" class="rounded-lg border border-gray-200 bg-white px-4 py-3">
             <p class="text-sm font-semibold text-gray-700">{{billingMonthLabel}}の請求業務</p>
             <p class="mt-1 text-sm text-gray-700">{{billingGuide.message}}</p>
-            <p v-if="billingGuide.available" class="mt-2 text-xs text-gray-600"><MenuDestination prefix="対応先：メニュー" label="請求業務（5ステップ）" :href="route('billing.workflow.index',{month:billingMonth})" /></p>
+            <p v-if="billingGuide.available" class="mt-2 text-xs text-gray-600"><MenuDestination prefix="対応先：メニュー" label="今月の請求ボード" :href="route('billing.workflow.index',{month:billingMonth})" /></p>
           </div>
           <div v-for="task in officeTasks" :key="task.key" class="rounded-lg border bg-white px-4 py-3">
             <h4 class="workspace-section-title flex items-center gap-3 font-semibold text-gray-800">{{ task.label }}<span class="rounded-full bg-amber-50 px-2 py-1 text-sm text-amber-900">{{ task.rows.length }}件</span></h4>

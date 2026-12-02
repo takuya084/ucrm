@@ -2,6 +2,21 @@
 use Illuminate\Support\Facades\{Artisan, DB, Storage};
 
 $app=require '/demo/bootstrap.php';
+if(($argv[1]??'')==='board-legacy'){
+    $migration=require '/app/database/migrations/2026_12_02_000001_create_billing_child_cases.php';$migration->down();DB::table('migrations')->where('migration','2026_12_02_000001_create_billing_child_cases')->delete();
+    echo "LEGACY_BOARD_SCHEMA_READY\n";exit(0);
+}
+if(($argv[1]??'')==='board-active'){
+    if(!\Illuminate\Support\Facades\Schema::hasTable('billing_child_cases'))throw new RuntimeException('Board schema missing.');
+    $audit=DB::table('audit_logs')->count();$board=app(\App\Services\Billing\BillingBoard::class)->state(1,'2026-11');
+    if($board['month']!=='2026-11'||count($board['rows'])<11||DB::table('audit_logs')->count()!==$audit)throw new RuntimeException('Board read changed records.');
+    echo json_encode(['native_board'=>true,'rows'=>count($board['rows']),'peak_memory'=>memory_get_peak_usage(true)],JSON_THROW_ON_ERROR)."\n";exit(0);
+}
+if(($argv[1]??'')==='board-restored'){
+    DB::purge();$saved=json_decode(file_get_contents('/data/billing-board-v1.json'),true,512,JSON_THROW_ON_ERROR);
+    if(hash_file('sha256','/data/database.sqlite')!==$saved['before_sha256'])throw new RuntimeException('Board upgrade did not restore original bytes.');
+    echo "BOARD_DATABASE_RESTORED\n";exit(0);
+}
 if(($argv[1]??'')==='workflow-legacy'){
     if(getenv('WORKFLOW_EXISTING_RULES')==='256m'){
         if(Artisan::call('migrate',['--force'=>true,'--path'=>'database/migrations/2026_11_29_000001_add_billing_time_evidence.php'])!==0)throw new RuntimeException('Cannot prepare existing billing rules fixture.');

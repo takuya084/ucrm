@@ -1,6 +1,7 @@
 import {assertRegisteredChoiceClipboard} from '../choice-clipboard-check.mjs'
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import {mkdirSync,readFileSync,statSync} from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const fixturePath = fileURLToPath(new URL('../fixture.php', import.meta.url));
@@ -1261,4 +1262,25 @@ test('external management default is saved and the board receives an actual allo
  await child.getByLabel('結果票の自事業所負担額（円）',{exact:true}).fill('20');await child.getByLabel('管理結果区分',{exact:true}).selectOption('3');
  page.once('dialog',d=>d.accept());await child.getByRole('button',{name:'管理結果を請求へ反映',exact:true}).click();
  await expect(child.getByText('提出可',{exact:true})).toBeVisible();
+});
+
+
+test('novice board journey holds one child, prepares exactly two, downloads, records sending and batches delivery',async({page},testInfo)=>{
+ fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','今月の請求ボード');
+ await page.getByLabel('架空配布児童 03を選択',{exact:true}).check();
+ await page.getByRole('button',{name:'月遅れにして保留する',exact:true}).click();
+ let modal=page.getByRole('dialog');await modal.getByLabel('月遅れにする理由（必須）',{exact:true}).fill('架空：相手事業所からの結果待ち');await modal.getByRole('button',{name:'月遅れにして保留する',exact:true}).click();await expect(modal).not.toBeVisible();
+ await boardCloseAndCalculate(page);await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
+ await expect(page.getByRole('button',{name:'確定して提出データを作る',exact:true})).toBeVisible();
+ mkdirSync('previews',{recursive:true});await page.screenshot({path:`previews/board-ready-${testInfo.project.name}.png`,fullPage:true});
+ await boardAction(page,'確定して提出データを作る');
+ await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(2);await expect(page.getByRole('button',{name:/^保留/})).toContainText('1');
+ await page.screenshot({path:`previews/board-prepared-${testInfo.project.name}.png`,fullPage:true});
+ const downloadPromise=page.waitForEvent('download');await page.getByRole('link',{name:'2名の提出用ZIPをダウンロード',exact:true}).click();const download=await downloadPromise;const path=await download.path();expect(statSync(path).size).toBeLessThan(2*1024*1024);expect(readFileSync(path).subarray(0,2).toString()).toBe('PK');
+ await boardAction(page,'送信したことを記録する');await expect(page.getByText('保護者へ配布待ち',{exact:true})).toHaveCount(2);
+ await boardAction(page,'請求書の配布を記録する');await page.getByRole('button',{name:/^待ち/}).click();await expect(page.getByText('保護者の入金待ち',{exact:true})).toHaveCount(2);
+ await page.getByRole('button',{name:/^保留/}).click();const child=page.getByRole('article',{name:'架空配布児童 03の請求',exact:true});await child.getByRole('button',{name:'保留理由を確認',exact:true}).click();await expect(child).toContainText('架空：相手事業所からの結果待ち');
+ await child.getByRole('button',{name:'保留を解除して請求を再開',exact:true}).click();modal=page.getByRole('dialog');await modal.getByRole('button',{name:'保留を解除する',exact:true}).click();await expect(modal).not.toBeVisible();
+ await page.getByRole('button',{name:/^要対応/}).click();await boardCloseAndCalculate(page);await boardAction(page,'確定して提出データを作る');await expect(page.getByRole('link',{name:'1名の提出用ZIPをダウンロード',exact:true})).toBeVisible();
+ await expect(page.locator('[role=alert]')).toHaveCount(0);
 });

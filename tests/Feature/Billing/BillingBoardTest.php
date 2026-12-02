@@ -141,4 +141,19 @@ class BillingBoardTest extends TestCase {
   $ids=$this->ids();$this->closeAll();$this->act('prepare',$ids)->assertRedirect()->assertSessionHasNoErrors();$before=BillingDetail::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();
   $this->act('calculate',[$ids[0]])->assertStatus(422);$this->act('hold',[$ids[0]],['reason'=>'架空'])->assertStatus(422);$this->assertSame($before,BillingDetail::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
  }
+ public function test_upgrade_carries_existing_approval_without_fabricating_delivery_and_is_idempotent():void {
+  $period=$this->fixture['period'];$period->update(['status'=>'submitted','submitted_at'=>now()]);$period->billingDetails()->get()->each(fn($d)=>$d->update(['status'=>'submitted']));
+  $invoices=DB::table('guardian_invoices')->orderBy('id')->get()->toJson();$details=DB::table('billing_details')->orderBy('id')->get()->toJson();
+  app(BillingBoard::class)->upgradeLegacyEvidence($this->facility->id,'2026-07');
+  $this->assertDatabaseCount('billing_child_cases',3);$this->assertSame($invoices,DB::table('guardian_invoices')->orderBy('id')->get()->toJson());$this->assertSame($details,DB::table('billing_details')->orderBy('id')->get()->toJson());$this->assertDatabaseCount('billing_workflow_events',0);
+  $audit=DB::table('audit_logs')->count();app(BillingBoard::class)->upgradeLegacyEvidence($this->facility->id,'2026-07');$this->assertSame($audit,DB::table('audit_logs')->count());
+  foreach(BillingChildCase::all() as $case){$this->assertNotNull($case->finalized_at);$this->assertNotNull($case->submitted_at);$this->assertNull($case->grant_date);}
+ }
+ public function test_explicit_compatibility_mode_does_not_change_when_an_event_is_first_recorded():void {
+  config(['billing_workflow.required'=>false]);$this->act('hold',[$this->ids()[0]],['reason'=>'架空'])->assertRedirect();
+  $this->assertFalse($this->state()['required']);$this->assertDatabaseCount('billing_workflow_events',0);
+  $state=app(BillingWorkflow::class)->overview($this->facility->id,'2026-07',false);$task=$state['steps'][0]['tasks'][0];
+  $this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>'actual','token'=>$task['token'],'revision'=>$state['revision'],'confirmed'=>true])->assertRedirect();
+  $this->assertFalse($this->state()['required']);
+ }
 }

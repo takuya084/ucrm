@@ -40,6 +40,8 @@ class HandleInertiaRequests extends Middleware
     {
         if ($request->user()?->staff && $request->routeIs('billing.*')) {
             $period=$request->route('billingPeriod');
+            $detail=$request->route('billingDetail');if($detail instanceof \App\Models\BillingDetail)$period=$detail->billingPeriod;
+            $invoice=$request->route('guardianInvoice');if($invoice instanceof \App\Models\GuardianInvoice&&$invoice->facility_id===$request->user()->staff->facility_id)\App\Services\Billing\BillingMonth::remember($request,$invoice->year_month);
             if ($period instanceof \App\Models\BillingPeriod && $period->facility_id===$request->user()->staff->facility_id) {
                 \App\Services\Billing\BillingMonth::remember($request,$period->year_month);
             } elseif ($request->has('month')) \App\Services\Billing\BillingMonth::resolve($request);
@@ -61,6 +63,7 @@ class HandleInertiaRequests extends Middleware
                 'facility' => fn () => $request->user()?->staff?->facility?->only(['id', 'name']),
                 'staff_role' => fn () => $request->user()?->staff?->role,
             ],
+            'billingMonthLabel'=>function()use($request){$month=$request->session()->get('billing_work_month.'.$request->user()?->staff?->facility_id);return $month?\App\Services\Billing\BillingMonth::label($month):null;},
             'billingMonth' => fn () => $request->session()->get('billing_work_month.'.$request->user()?->staff?->facility_id),
             'ziggy' => function () use ($request) {
                 return array_merge((new Ziggy)->toArray(), [

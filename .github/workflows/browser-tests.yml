@@ -56,6 +56,14 @@ jobs:
             ip link set lo up
             exec runuser -u "$1" --preserve-environment -- bash browser-tests/run-ci.sh
           ' bash "$runner_user"
+      - name: Save synthetic billing board previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: billing-board-previews
+          path: browser-tests/previews/*.png
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Save aggregate result only
         if: always()
         uses: actions/upload-artifact@v4
