@@ -72,7 +72,8 @@ class BillingPeriodController extends Controller
             'payment_difference_note' => 'nullable|string|max:2000',
         ]);
 
-        $claimedAmount = (int) $billingPeriod->billingDetails()->sum('insurance_amount');
+        $submittedCases=\App\Services\Billing\BillingClaimScope::cases($billingPeriod->facility_id,$billingPeriod->year_month);
+        $claimedAmount = (int) $billingPeriod->billingDetails()->when($submittedCases->isNotEmpty(),fn($q)=>$q->whereIn('child_id',$submittedCases->filter(fn($c)=>$c->submitted_at!==null)->keys()))->sum('insurance_amount');
         $matched = $validated['payment_decided_amount'] === $claimedAmount;
 
         // 差異があるのにメモが無い場合は原因の記録を求める（返戻・過誤対応の証跡）

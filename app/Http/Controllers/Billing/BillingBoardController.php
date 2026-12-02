@@ -18,7 +18,7 @@ final class BillingBoardController extends Controller {
    'tokens'=>['required','array'],'tokens.*'=>['required','string','size:64'],'confirmed'=>['required','accepted'],
    'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference,defer_tokens'],
    'data.reason'=>['required_if:action,hold','nullable','string','max:1000'],
-   'data.date'=>['required_if:action,send,receipt,grant,deliver,proxy,payment,payment','date_format:Y-m-d','before_or_equal:today'],
+   'data.date'=>['required_if:action,send,receipt,grant,deliver,proxy,payment','date_format:Y-m-d','before_or_equal:today'],
    'data.amount'=>['required_if:action,grant,payment','integer','min:0','max:1000000000'],
    'data.receipt_status'=>['required_if:action,receipt','in:accepted,rejected'],
    'data.export_id'=>['required_if:action,send','integer','min:1'],

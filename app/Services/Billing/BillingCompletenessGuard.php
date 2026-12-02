@@ -59,7 +59,7 @@ class BillingCompletenessGuard
     public function assertCalculation(BillingPeriod $period): void
     {
         $workflow=app(BillingWorkflow::class);
-        if(config('billing_workflow.required',true)||$workflow->adopted($period->facility_id,$period->year_month)){
+        if(config('billing_workflow.required',true)){
             $state=$workflow->overview($period->facility_id,$period->year_month,false);
             $held=BillingClaimScope::cases($period->facility_id,$period->year_month)->where('on_hold',true)->keys()->all();
             foreach($state['actual_children'] as $row){

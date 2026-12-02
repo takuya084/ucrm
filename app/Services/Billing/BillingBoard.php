@@ -23,8 +23,9 @@ final class BillingBoard
   foreach($overview['actual_children'] as $actual){
    $id=$actual['child_id'];$case=$cases->get($id);$detail=$details->get($id);$invoice=$invoices->get($id);
    $role=collect($overview['roles'])->firstWhere('child_id',$id);$childTasks=$tasks->where('child_id',$id)->values()->all();
-   $finalized=$case?->finalized_at!==null||($period?->isLocked()&&$case===null&&$detail!==null);
+   $finalized=BillingClaimScope::locked($facility,$month,$id)&&$detail!==null;
    $submitted=$case?->submitted_at!==null||($period&&in_array($period->status,['submitted','completed'],true)&&$case===null&&$detail!==null);
+   if($finalized&&$case===null)$actual['done']=true; // Existing confirmed documents are already approved, not a new manual acknowledgement.
    $calculationHash=$this->calculationHash($facility,$month,$id,$actual['hash']);
    $calculated=$detail!==null&&($finalized||($case===null?true:($case->calculated_hash!==null&&hash_equals($case->calculated_hash,$calculationHash))));
    $error=$case?->error_hash===$calculationHash?$case?->last_error:null;
@@ -37,8 +38,8 @@ final class BillingBoard
    elseif(!$calculated){$state='uncalculated';$label='計算待ち';$action='calculate';}
    else {
     $pending=collect($childTasks)->first(fn($t)=>!$t['done']);
-    if($pending){$state='cap_wait';$label=($pending['waiting']??false)?'上限管理待ち':'上限管理の対応';$action='detail';$reason=$pending['label'].(!empty($pending['party_name'])?'（'.$pending['party_name'].'）':'');}
-    elseif($role['role']==='unknown'){$state='certificate';$label='受給者証を確認';$action='detail';$reason='この月の受給者証と上限管理事業所を確認してください。';}
+    if($pending&&!$finalized){$state='cap_wait';$label=($pending['waiting']??false)?'上限管理待ち':'上限管理の対応';$action='detail';$reason=$pending['label'].(!empty($pending['party_name'])?'（'.$pending['party_name'].'）':'');}
+    elseif($role['role']==='unknown'&&!$finalized){$state='certificate';$label='受給者証を確認';$action='detail';$reason='この月の受給者証と上限管理事業所を確認してください。';}
     elseif(!$finalized){
      try{app(BillingCompletenessGuard::class)->assertDetail($detail);}catch(ValidationException $e){$state='calculation_error';$label='再計算が必要';$action='calculate';$reason=collect($e->errors())->flatten()->first();}
     }elseif(!$submitted){$state='prepared';$label='提出データ作成済';$action='send';}
@@ -58,7 +59,7 @@ final class BillingBoard
     'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$invoice?->paid_amount,'guardian_total'=>$invoice?->total_amount,
-    'grant_amount'=>$case?->grant_amount,'grant_date'=>$case?->grant_date,'acceptance'=>$acceptance,
+    'proxy_ready'=>(bool)($proxies->get($id)['can_record']??false)&&!($proxies->get($id)['done']??false),'grant_ready'=>$this->grantReady($case,$detail,$overview),'grant_amount'=>$case?->grant_amount,'grant_date'=>$case?->grant_date,'acceptance'=>$acceptance,
     'list_deadline'=>$tomorrow->copy()->day(config('billing_workflow.list_day'))->toDateString(),
     'result_deadline'=>$tomorrow->copy()->day(config('billing_workflow.result_day'))->toDateString()];
   }
@@ -137,7 +138,7 @@ final class BillingBoard
      if(!$row['invoice_id']||!$row['finalized']||$row['on_hold'])$this->fail('確定した請求書を確認してください。');
      if(count($rows)!==1)$this->fail('保護者の入金は児童ごとに確認してください。');
      $invoice=GuardianInvoice::where('facility_id',$facility)->where('child_id',$row['child_id'])->lockForUpdate()->findOrFail($row['invoice_id']);
-     $amount=(int)$data['amount'];if($amount>(int)$invoice->total_amount)$this->fail('請求額を超える入金です。過入金の内容を確認してください。');
+     $amount=(int)$data['amount'];if($amount<(int)$invoice->paid_amount)$this->fail('累計入金額を減らす場合は訂正内容の確認が必要です。請求書の入金履歴を確認してください。');if($amount>(int)$invoice->total_amount)$this->fail('請求額を超える入金です。過入金の内容を確認してください。');
      $invoice->update(['paid_amount'=>$amount,'paid_at'=>$amount>0?$data['date']:null,'payment_status'=>$amount===0?'unpaid':($amount===(int)$invoice->total_amount?'paid':'partial')]);
     }elseif($action==='grant'){
      if(!$row['submitted'])$this->fail('提出済みの請求に対して入金を記録してください。');
@@ -221,6 +222,30 @@ final class BillingBoard
    if(!$task)$this->fail('対象の書類がありません。');
    $this->workflow->record($facility,$month,['key'=>$task['key'],'token'=>$task['token'],'event_revision'=>$task['event_revision'],'revision'=>$state['revision'],'confirmed'=>true,'data'=>['date'=>$data['date'],'reference'=>$data['reference']??null]],$actor);
   }
+ }
+ /** Explicit upgrade on a staged DB: carry existing approvals/cash evidence forward, never infer a new delivery. */
+ public function upgradeLegacyEvidence(int $facility,string $month):void {
+  DB::transaction(function()use($facility,$month){
+   Facility::whereKey($facility)->lockForUpdate()->firstOrFail();
+   $overview=$this->workflow->overview($facility,$month,false);
+   $period=$overview['period_id']?BillingPeriod::findOrFail($overview['period_id']):null;
+   $details=$period?->billingDetails()->get()->keyBy('child_id')??collect();
+   $grant=$overview['later']['grant'];$fullGrant=$grant['done']&&isset($grant['record']['date'])&&(int)($grant['record']['amount']??-1)===(int)$details->sum('insurance_amount');
+   foreach($overview['actual_children'] as $actual){
+    $detail=$details->get($actual['child_id']);$case=$this->getCase($facility,$month,$actual['child_id']);
+    $legacyFinalized=!$case->exists&&$detail&&$period?->isLocked();
+    if(!$legacyFinalized&&!$actual['done'])continue;
+    if($case->closed_hash===null)$case->fill(['closed_hash'=>$actual['hash'],'closed_snapshot'=>$actual['snapshot'],'closed_at'=>$period?->updated_at??now()]);
+    if($legacyFinalized){
+     $case->fill(['finalized_at'=>$period->updated_at,'calculated_hash'=>$this->calculationHash($facility,$month,$actual['child_id'],$actual['hash'])]);
+     if(in_array($period->status,['submitted','completed'],true))$case->submitted_at=$period->submitted_at??$period->updated_at;
+     if($overview['steps'][3]['tasks'][0]['done']??false)$case->fill(['receipt_status'=>'accepted','receipt_date'=>$period->submitted_at?->toDateString()??$period->updated_at->toDateString()]);
+    }
+    if($fullGrant&&$detail&&$case->grant_date===null)$case->fill(['grant_amount'=>(int)$detail->insurance_amount,'grant_date'=>$grant['record']['date']]);
+    if(!$case->exists||$case->isDirty()){$case->revision=(int)$case->revision+1;$case->save();AuditLog::record('billing.legacy_evidence_carried',$case,null,['period_id'=>$period?->id,'existing_grant_allocated'=>$fullGrant]);}
+   }
+   $this->workflow->upgradeValidEvidence($facility,$month);
+  });
  }
  public function reconcileSelf(int $facility,string $month,int $actor):void {
   $state=$this->workflow->overview($facility,$month,false);

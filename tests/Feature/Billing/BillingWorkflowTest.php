@@ -18,6 +18,7 @@ class BillingWorkflowTest extends TestCase
   require_once base_path('tests/Fixtures/guardian-print.php');$this->fixture=guardianPrintFixture($this->facility);
   $this->fixture['period']->update(['status'=>'draft']);$this->fixture['period']->billingDetails()->update(['status'=>'draft']);
   foreach($this->fixture['invoices'] as $invoice)$invoice->update(['payment_status'=>'unpaid','paid_amount'=>0,'paid_at'=>null]);
+  config(['billing_workflow.required'=>true]);
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
  private function state(bool $check=false):array {return app(BillingWorkflow::class)->overview($this->facility->id,'2026-07',$check);}
@@ -57,7 +58,7 @@ class BillingWorkflowTest extends TestCase
   $this->get('/billing/daily-records?month=2026-07&child_id='.$this->fixture['children'][1]->id)->assertInertia(fn($p)=>$p->has('actualIssues',0));
   $foreign=Facility::create(['name'=>'別施設']);$other=\App\Models\Child::create(['facility_id'=>$foreign->id,'name'=>'別施設児童','contract_status'=>'active']);
   $this->getJson('/billing/daily-records?month=2026-07&child_id='.$other->id)->assertStatus(422)->assertJsonValidationErrors('child_id');
-  $this->fixture['period']->update(['status'=>'confirmed']);
+  $this->fixture['period']->update(['status'=>'confirmed']);$this->fixture['period']->billingDetails()->update(['status'=>'confirmed']);
   $this->get('/billing/daily-records?month=2026-07')->assertInertia(fn($p)=>$p->where('locked',true));
   $staff->update(['role'=>'staff']);$this->get('/billing/daily-records?month=2026-07')->assertForbidden();
   $this->assertDatabaseCount('billing_workflow_events',0);
@@ -132,7 +133,7 @@ class BillingWorkflowTest extends TestCase
   $this->assertSame(100,(int)$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole()->copayment_cap_applied);
  }
  public function test_data_export_and_payment_decision_alone_do_not_mean_accepted_or_received():void {
-  $this->mark('actual');$this->fixture['period']->update(['status'=>'confirmed']);
+  $this->mark('actual');$this->fixture['period']->update(['status'=>'confirmed']);$this->fixture['period']->billingDetails()->update(['status'=>'confirmed']);
   $export=BillingExport::create(['facility_id'=>$this->facility->id,'billing_period_id'=>$this->fixture['period']->id,'kind'=>'bundle','file_path'=>'synthetic.zip','file_name'=>'synthetic.zip','file_size'=>10,'created_by'=>auth()->id()]);
   $this->assertFalse($this->task('acceptance')['can_record']);$export->update(['is_submitted'=>true,'submitted_at'=>now()]);
   $this->assertTrue($this->task('acceptance')['can_record']);$this->assertFalse($this->task('acceptance')['done']);$this->mark('acceptance',['receipt_status'=>'accepted','reference'=>'架空受付番号']);
@@ -141,7 +142,7 @@ class BillingWorkflowTest extends TestCase
   $this->mark('grant',['amount'=>1800,'date'=>'2026-08-01']);$this->assertTrue(app(BillingWorkflow::class)->canNotifyGrant($this->facility->id,'2026-07'));
  }
  public function test_payment_updates_do_not_erase_an_actual_invoice_delivery_record():void {
-  $this->mark('actual');$this->fixture['period']->update(['status'=>'confirmed']);$child=$this->fixture['children'][0];$this->mark('invoice:'.$child->id);
+  $this->mark('actual');$this->fixture['period']->update(['status'=>'confirmed']);$this->fixture['period']->billingDetails()->update(['status'=>'confirmed']);$child=$this->fixture['children'][0];$this->mark('invoice:'.$child->id);
   $this->fixture['invoices'][0]->update(['payment_status'=>'paid','paid_amount'=>100,'paid_at'=>'2026-08-01']);$this->assertTrue($this->task('invoice:'.$child->id)['done']);
  }
  public function test_ordinary_staff_and_foreign_counterparties_cannot_record_progress():void {

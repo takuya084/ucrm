@@ -17,6 +17,6 @@ final class BillingClaimScope {
   if(!$period?->isLocked())return false;
   $case=self::cases($facility,$month)->get($child);
   // Only a recorded, unfinalized child may be added later. Legacy finalized periods remain protected.
-  return !$case||$case->finalized_at!==null;
+  return !$case||$case->finalized_at!==null||$period->billingDetails()->where('child_id',$child)->whereIn('status',['confirmed','submitted','corrected'])->exists();
  }
 }
