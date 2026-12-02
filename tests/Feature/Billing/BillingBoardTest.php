@@ -37,7 +37,7 @@ class BillingBoardTest extends TestCase {
   $detail=BillingDetail::where('child_id',$ids[1])->sole();$correction=\App\Models\ErrorClaim::create(['facility_id'=>$this->facility->id,'billing_detail_id'=>$detail->id,'original_year_month'=>'2026-07','child_id'=>$ids[1],'claim_type'=>'partial_correction','reason'=>'架空の既存訂正参照','status'=>'draft']);
   $this->assertEqualsCanonicalizing($ids,$this->state()['primary']['ids']);
   $this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
-  $paid=$invoice->fresh()->getRawOriginal();$reference=$correction->getRawOriginal();
+  $paid=$invoice->fresh()->getRawOriginal();$reference=$correction->fresh()->getRawOriginal();
   foreach(range(1,2) as $attempt)$this->post('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id)->assertSessionHasNoErrors();
   $this->assertSame($paid,$invoice->fresh()->getRawOriginal());$this->assertSame($reference,$correction->fresh()->getRawOriginal());$this->assertSame([],DB::select('PRAGMA foreign_key_check'));
  }
