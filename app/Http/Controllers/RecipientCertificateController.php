@@ -32,6 +32,7 @@ class RecipientCertificateController extends Controller
             \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
             Child::whereKey($child->id)->lockForUpdate()->firstOrFail();
             $data=$request->validated();$externalIds=$data['external_facility_ids']??[];unset($data['external_facility_ids']);
+            if(!empty($data['cap_managing_external_facility_id']))$externalIds=array_values(array_unique([...$externalIds,(int)$data['cap_managing_external_facility_id']]));
             $this->assertNoOverlap($child,$data);
             $certificate=$child->recipientCertificates()->create($data);
             $certificate->externalFacilities()->sync($externalIds);
@@ -69,6 +70,7 @@ class RecipientCertificateController extends Controller
             \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
             Child::whereKey($child->id)->lockForUpdate()->firstOrFail();
             $data=$request->validated();$externalIds=$data['external_facility_ids']??[];unset($data['external_facility_ids']);
+            if(!empty($data['cap_managing_external_facility_id']))$externalIds=array_values(array_unique([...$externalIds,(int)$data['cap_managing_external_facility_id']]));
             $this->assertNoOverlap($child,$data,$certificate->id);
             $months=\App\Models\BillingDetail::where('child_id',$child->id)->where('recipient_certificate_id',$certificate->id)->whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$child->facility_id))->with('billingPeriod')->get()->pluck('billingPeriod.year_month')->unique();
             foreach($months as $month)app(\App\Services\Billing\BillingWorkflow::class)->upgradeValidEvidence($child->facility_id,$month);

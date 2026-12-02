@@ -1,0 +1,83 @@
+<?php
+namespace Tests\Feature\Billing;
+use App\Models\{BillingChildCase,BillingDetail,BillingExport,Child,Facility,GuardianInvoice,Staff,UsageRecord,User};
+use App\Services\Billing\{BillingBoard,BillingCalculationService,BillingClaimScope,BillingWorkflow};
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{DB,Storage};
+use Tests\TestCase;
+
+class BillingBoardTest extends TestCase {
+ use RefreshDatabase;
+ private Facility $facility;private array $fixture;
+ protected function setUp():void {
+  parent::setUp();$this->travelTo(Carbon::parse('2026-08-02 12:00:00','Asia/Tokyo'));
+  $this->facility=Facility::create(['name'=>'架空ボード施設','facility_code'=>'1234567890','area_category_code'=>'01','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
+  $user=User::factory()->create();Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$user->id,'name'=>'架空請求担当','role'=>'admin','is_active'=>true]);$this->actingAs($user);
+  require_once base_path('tests/Fixtures/guardian-print.php');$this->fixture=guardianPrintFixture($this->facility,3);
+  $this->fixture['period']->update(['status'=>'draft']);$this->fixture['period']->billingDetails()->get()->each(fn($d)=>$d->update(['status'=>'draft']));
+  foreach($this->fixture['invoices'] as $i)$i->update(['paid_amount'=>0,'paid_at'=>null,'payment_status'=>'unpaid']);
+  config(['billing_workflow.required'=>true]);Storage::fake('local');
+ }
+ protected function tearDown():void {$this->travelBack();parent::tearDown();}
+ private function state():array {return app(BillingBoard::class)->state($this->facility->id,'2026-07');}
+ private function ids():array {return array_map(fn($c)=>$c->id,$this->fixture['children']);}
+ private function act(string $action,array $ids,array $data=[]){
+  $rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
+ }
+ private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
+ public function test_board_get_is_read_only_and_has_one_server_selected_next_action():void {
+  $before=DB::table('audit_logs')->count();$this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Board/Index')->where('board.primary.action','close')->has('board.rows',3)->where('board.month_label','2026年7月利用分（8月10日提出）'));
+  $this->assertDatabaseCount('billing_child_cases',0);$this->assertDatabaseCount('billing_workflow_events',0);$this->assertSame($before,DB::table('audit_logs')->count());
+ }
+ public function test_memo_does_not_reopen_anyone_and_a_time_change_reopens_only_its_child():void {
+  $this->closeAll();$ids=$this->ids();UsageRecord::where('child_id',$ids[0])->first()->update(['memo'=>'架空の連絡メモだけを変更']);
+  $this->assertSame(['prepare','prepare','prepare'],array_column($this->state()['rows'],'action'));
+  UsageRecord::where('child_id',$ids[0])->first()->update(['check_out_time'=>'17:10']);$rows=collect($this->state()['rows'])->keyBy('child_id');
+  $this->assertFalse($rows[$ids[0]]['actual']['done']);$this->assertStringContainsString('2026-07-01',$rows[$ids[0]]['reason']);$this->assertTrue($rows[$ids[1]]['actual']['done']);$this->assertTrue($rows[$ids[2]]['actual']['done']);
+ }
+ public function test_hold_excludes_only_one_child_from_all_three_csvs_and_late_release_does_not_unlock_submitted_children():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：結果票の到着待ち'])->assertRedirect()->assertSessionHasNoErrors();
+  $raw=DB::table('billing_child_cases')->where('child_id',$ids[2])->value('hold_reason');$this->assertStringNotContainsString('結果票',$raw);
+  $this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();$export=BillingExport::sole();$this->assertSame([$ids[0],$ids[1]],$export->child_ids);
+  $zip=new \ZipArchive();$this->assertTrue($zip->open(Storage::path($export->file_path))===true);
+  foreach(['K11','K61'] as $prefix){$found=false;for($n=0;$n<$zip->numFiles;$n++){if(!str_starts_with($zip->getNameIndex($n),$prefix))continue;$bytes=mb_convert_encoding($zip->getFromIndex($n),'UTF-8','SJIS-win');$this->assertStringNotContainsString('0000000003',$bytes);$this->assertStringContainsString('0000000001',$bytes);$found=true;}$this->assertTrue($found);}$zip->close();
+  $before=BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal();
+  $this->act('send',[$ids[0],$ids[1]],['export_id'=>$export->id,'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $locked=BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal();
+  $this->act('release',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('calculate',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame($locked,BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal());$this->assertTrue(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[0]));$this->assertFalse(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[2]));
+  $this->act('prepare',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();$this->assertDatabaseCount('billing_exports',2);
+  $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+ }
+ public function test_hold_requires_reason_and_cannot_hide_paid_or_finalized_claims():void {
+  $ids=$this->ids();$this->act('hold',[$ids[0]])->assertStatus(422);
+  $this->fixture['invoices'][0]->update(['paid_amount'=>40,'payment_status'=>'partial']);$this->act('hold',[$ids[0]],['reason'=>'架空'])->assertStatus(422);
+  $this->assertDatabaseCount('billing_child_cases',0);
+ }
+ public function test_tokens_conflict_only_for_the_affected_child_and_bulk_failure_is_atomic():void {
+  $ids=$this->ids();$state=$this->state();$tokens=collect($state['rows'])->mapWithKeys(fn($r)=>[$r['child_id']=>$r['token']])->all();
+  $this->act('hold',[$ids[0]],['reason'=>'架空：一時保留'])->assertRedirect();
+  $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'close','child_ids'=>[$ids[1]],'tokens'=>$tokens,'confirmed'=>true])->assertRedirect()->assertSessionHasNoErrors();
+  $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'close','child_ids'=>[$ids[0],$ids[2]],'tokens'=>$tokens,'confirmed'=>true])->assertStatus(422);
+  $this->assertNull(BillingChildCase::where('child_id',$ids[2])->first());
+ }
+ public function test_submit_requires_exact_batch_children_and_file_digest():void {
+  $ids=$this->ids();$this->closeAll();$this->act('prepare',$ids)->assertRedirect()->assertSessionHasNoErrors();$export=BillingExport::sole();
+  $this->act('send',[$ids[0]],['export_id'=>$export->id,'date'=>'2026-08-02'])->assertStatus(422);$this->assertFalse($export->fresh()->is_submitted);
+  Storage::put($export->file_path,'tampered');$this->act('send',$ids,['export_id'=>$export->id,'date'=>'2026-08-02'])->assertStatus(422);$this->assertFalse($export->fresh()->is_submitted);
+ }
+ public function test_unknown_facility_and_child_tokens_never_allow_cross_facility_actions():void {
+  $other=Facility::create(['name'=>'架空別施設']);$child=Child::create(['facility_id'=>$other->id,'name'=>'架空別児童']);
+  $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'hold','child_ids'=>[$child->id],'tokens'=>[$child->id=>str_repeat('a',64)],'confirmed'=>true,'data'=>['reason'=>'架空']])->assertStatus(422);
+  $this->assertDatabaseCount('billing_child_cases',0);
+ }
+ public function test_close_is_available_next_day_without_a_month_end_overdue_warning():void {
+  $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));$this->act('close',$this->ids())->assertStatus(422);
+  $this->travelTo(Carbon::parse('2026-08-01 00:01:00','Asia/Tokyo'));$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->assertSame('2026-08-02',$this->state()['close_target']);
+ }
+ public function test_required_checks_apply_before_any_workflow_event_exists():void {
+  $this->assertDatabaseCount('billing_workflow_events',0);$this->patchJson('/billing/'.$this->fixture['period']->id.'/confirm')->assertStatus(422);$this->assertSame('draft',$this->fixture['period']->fresh()->status);
+ }
+}

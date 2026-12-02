@@ -23,6 +23,7 @@ const form = reactive({
   copayment_cap_monthly:       '',
   is_cap_management_target:    false,
   cap_managing_facility_id:     '',
+  cap_managing_external_facility_id: '',
   service_type:                '',
   municipality_code:           '',
   external_facility_ids:       [],
@@ -132,10 +133,14 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
 
             <!-- 併給先（他社事業所） -->
             <label v-if="form.is_cap_management_target" class="block text-sm font-medium text-gray-700">上限管理をする事業所
-              <select v-model="form.cap_managing_facility_id" aria-label="上限管理をする事業所" :class="inputClass" class="mt-1">
-                <option value="">他事業所・未設定（請求業務で選択）</option>
+              <select v-model="form.cap_managing_facility_id" aria-label="上限管理をする事業所" @change="form.cap_managing_external_facility_id=''" :class="inputClass" class="mt-1">
+                <option value="">未設定</option>
                 <option :value="$page.props.auth.facility.id">自事業所</option>
               </select>
+            </label>
+            <label v-if="form.is_cap_management_target && !form.cap_managing_facility_id" class="block text-sm font-medium">他事業所が管理する場合
+              <select v-model="form.cap_managing_external_facility_id" aria-label="他の上限管理事業所" :class="inputClass"><option value="">未設定</option><option v-for="ef in externalFacilities" :key="ef.id" :value="ef.id">{{ ef.name }}</option></select>
+              <p class="mt-1 text-xs text-gray-500">この受給者証が有効な月に引き継がれます。</p>
             </label>
             <div v-if="form.is_cap_management_target">
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mt-2">併給先（他社事業所）</h3>

@@ -81,7 +81,7 @@ final class GuardianPrintService
                         $status = 'skipped'; $reason = '入金日・入金額のある領収書のみ出力します。';
                     }
                 }
-                if (!$reason && $type === 'proxy' && !app(BillingWorkflow::class)->canNotifyGrant($facilityId,$month)) {
+                if (!$reason && $type === 'proxy' && !app(BillingWorkflow::class)->canNotifyGrant($facilityId,$month,$child->id)) {
                     $status='skipped';$reason='国保連からの実際の入金確認後に発行します。';
                 }
                 $rows[] = ['child_id' => $child->id, 'name' => $child->name, 'type' => $type,

@@ -11,7 +11,7 @@ class BillingExport extends Model
     use HasFactory;
 
     protected $fillable = [
-        'facility_id',
+        'facility_id', 'child_ids', 'content_sha256',
         'billing_period_id',
         'kind',
         'file_path',
@@ -25,6 +25,7 @@ class BillingExport extends Model
     ];
 
     protected $casts = [
+        'child_ids'=>'array',
         'included_files' => 'array',
         'warnings'       => 'array',
         'is_submitted'   => 'boolean',

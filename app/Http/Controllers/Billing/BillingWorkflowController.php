@@ -16,6 +16,7 @@ class BillingWorkflowController extends Controller
   $input=$request->validate([
    'month'=>['required','date_format:Y-m'],'key'=>['required','string','max:100'],
    'token'=>['required','string','size:64'],'revision'=>['required','integer','min:0'],
+   'event_revision'=>['sometimes','integer','min:0'],
    'confirmed'=>['required','accepted'],'undo'=>['sometimes','boolean'],'data'=>['sometimes','array:role,manager_id,total_amount,copayment_amount,amount,result_code,reference,reason,receipt_status,date,waived'],
    'data.waived'=>['sometimes','boolean'],
    'data.role'=>['sometimes','in:self,other'],'data.manager_id'=>['sometimes','nullable','integer','min:1'],
@@ -25,6 +26,7 @@ class BillingWorkflowController extends Controller
    'data.receipt_status'=>['sometimes','in:accepted,rejected'],'data.date'=>['sometimes','date_format:Y-m-d','before_or_equal:today'],
   ]);
   $workflow->record($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
+  app(\App\Services\Billing\BillingBoard::class)->reconcileSelf($this->facilityId(),$input['month'],(int)$request->user()->id);
   BillingMonth::remember($request,$input['month']);
   return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>'業務の確認記録を保存しました。','status'=>'success']);
  }

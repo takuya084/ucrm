@@ -20,7 +20,7 @@ class ProxyReceiptNoticePdfService
     {
 
         app(BillingWorkflow::class)->assertUpstream($detail->billingPeriod->facility_id,$detail->billingPeriod->year_month,$detail->child_id);
-        if (!app(BillingWorkflow::class)->canNotifyGrant($detail->billingPeriod->facility_id,$detail->billingPeriod->year_month)) {
+        if (!app(BillingWorkflow::class)->canNotifyGrant($detail->billingPeriod->facility_id,$detail->billingPeriod->year_month,$detail->child_id)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['billing'=>'国保連からの実際の入金を確認してから代理受領通知書を発行してください。']);
         }
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);

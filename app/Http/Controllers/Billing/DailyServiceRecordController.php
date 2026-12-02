@@ -78,6 +78,7 @@ class DailyServiceRecordController extends Controller
             ->whereIn('status', ['confirmed', 'submitted', 'completed'])
             ->exists();
 
+        if($childId)$locked=\App\Services\Billing\BillingClaimScope::locked($facilityId,$yearMonth,$childId);
         $issues = app(BillingWorkflow::class)->overview($facilityId, $yearMonth, false)['actual_issues'];
         if ($childId) {
             $issues = array_values(array_filter($issues, fn ($issue) => $issue['child_id'] === $childId));

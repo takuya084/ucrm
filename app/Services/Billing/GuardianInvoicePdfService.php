@@ -74,6 +74,7 @@ class GuardianInvoicePdfService
      */
     public function createInvoicesFromBillingPeriod(BillingPeriod $period): array
     {
+        $period=BillingClaimScope::eligible($period);
 
         return DB::transaction(function () use ($period) {
             BillingPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();

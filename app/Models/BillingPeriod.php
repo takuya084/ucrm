@@ -47,10 +47,16 @@ class BillingPeriod extends Model
         return $this->belongsTo(Staff::class, 'confirmed_by');
     }
 
+    /** Transient, server-controlled selection for an immutable submission batch. */
+    public ?array $claimChildIds = null;
+    public ?string $processingMonth = null;
     public function billingDetails(): HasMany
     {
-        return $this->hasMany(BillingDetail::class);
+        $relation=$this->hasMany(BillingDetail::class);
+        if($this->claimChildIds!==null)$relation->whereIn('child_id',$this->claimChildIds);
+        return $relation;
     }
+
 
     public function getStatusLabelAttribute(): string
     {

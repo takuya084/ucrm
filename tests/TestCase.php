@@ -11,6 +11,7 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['billing_workflow.required'=>false]); // Low-level fixtures predate monthly business evidence; board tests enable it explicitly.
         $this->withoutVite(); // HTTP/authorization tests, not a real-browser asset check.
         \Illuminate\Support\Facades\Http::preventStrayRequests();
         \Illuminate\Support\Facades\Mail::fake();

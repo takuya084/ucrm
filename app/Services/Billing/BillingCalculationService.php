@@ -32,7 +32,7 @@ class BillingCalculationService
     /**
      * 月次請求を計算
      */
-    public function calculateMonthlyBilling(int $facilityId, string $yearMonth): BillingPeriod
+    public function calculateMonthlyBilling(int $facilityId, string $yearMonth, ?array $childIds=null): BillingPeriod
     {
         $facility = Facility::findOrFail($facilityId);
 
@@ -41,25 +41,33 @@ class BillingCalculationService
             ->where('year_month', $yearMonth)
             ->first();
 
-        if ($existing && $existing->isLocked()) {
+        if ($existing && $existing->isLocked() && $childIds===null) {
             throw new BillingPeriodLockedException(
                 "{$yearMonth} は{$existing->status_label}のため再計算できません。過誤申立・返戻処理を行ってください。"
             );
         }
 
-        return DB::transaction(function () use ($facility, $yearMonth) {
+        return DB::transaction(function () use ($facility, $yearMonth, $childIds) {
             Facility::whereKey($facility->id)->lockForUpdate()->firstOrFail();
             $locked = BillingPeriod::where('facility_id', $facility->id)
                 ->where('year_month', $yearMonth)->lockForUpdate()->first();
-            if ($locked && $locked->isLocked()) {
+            if ($locked && $locked->isLocked() && $childIds===null) {
                 throw new BillingPeriodLockedException("{$yearMonth} は確定済みのため再計算できません。");
             }
 
-            // 請求期間を取得または作成
-            $period = BillingPeriod::updateOrCreate(
-                ['facility_id' => $facility->id, 'year_month' => $yearMonth],
-                ['status' => 'calculating']
-            );
+            if($childIds!==null){
+                $childIds=array_values(array_unique(array_map('intval',$childIds)));
+                $cases=BillingClaimScope::cases($facility->id,$yearMonth);
+                foreach($childIds as $id){
+                    if(BillingClaimScope::locked($facility->id,$yearMonth,$id)||$cases->get($id)?->on_hold)
+                        throw ValidationException::withMessages(['billing'=>'確定済み・保留中の児童は再計算できません。']);
+                    if(!Child::where('facility_id',$facility->id)->whereKey($id)->exists())abort(403);
+                }
+            }
+            $period=$locked??BillingPeriod::create(['facility_id'=>$facility->id,'year_month'=>$yearMonth,'status'=>'draft']);
+            $originalStatus=$period->status;
+            if(!$period->isLocked())$period->update(['status'=>'calculating']);
+            if($childIds!==null)$period=BillingClaimScope::select($period,$childIds);
 
             // Keep detail IDs: invoices, payments, returns and correction requests refer to them.
             $previous = $period->billingDetails()->withCount(['dailyServiceRecords','billingDetailLines'])->lockForUpdate()->get();
@@ -69,6 +77,11 @@ class BillingCalculationService
 
             // 対象の児童を取得（当月に請求対象の利用記録がある児童）
             $children = $this->getTargetChildren($facility->id, $yearMonth);
+            $held=BillingClaimScope::cases($facility->id,$yearMonth)->where('on_hold',true)->keys()->all();
+            $children=$children->reject(fn($c)=>in_array($c->id,$held,true));
+            if($childIds!==null)$children=$children->whereIn('id',$childIds);
+            else $period=BillingClaimScope::select($period,$children->pluck('id')->merge($previous->pluck('child_id'))->reject(fn($id)=>in_array($id,$held,true))->all());
+            $previous=$previous->reject(fn($d)=>in_array($d->child_id,$held,true));
 
             $retained = [];
             foreach ($children as $child) {
@@ -102,7 +115,7 @@ class BillingCalculationService
             }
 
             $this->completeness->assertCalculation($period);
-            $period->update(['status' => 'draft']);
+            $period->update(['status' => in_array($originalStatus,['confirmed','submitted','completed'],true)?$originalStatus:'draft']);
             AuditLog::record('billing.recalculated', $period,
                 ['detail_ids' => $previous->modelKeys(),'details'=>$beforeAudit],
                 ['detail_ids' => $retained,'details'=>$period->billingDetails()->withCount(['dailyServiceRecords','billingDetailLines'])->get()->map(fn($row)=>$row->only(['id','child_id','total_amount','copayment_amount','copayment_cap_applied','daily_service_records_count','billing_detail_lines_count']))->all()]);

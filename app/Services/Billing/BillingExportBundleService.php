@@ -80,7 +80,7 @@ class BillingExportBundleService
             }
 
             // 受給者証の有効期間チェック
-            $periodDate = $period->year_month . '-01';
+            $periodDate = \App\Models\UsageRecord::where('facility_id',$period->facility_id)->where('child_id',$detail->child_id)->where('billing_target',true)->whereIn('status',['attended','absent_notice'])->where('date','like',$period->year_month.'%')->get(['date'])->map(fn($r)=>$r->date->format('Y-m-d'))->min()??$period->year_month.'-01';
             if ($cert->valid_from && $cert->valid_from->format('Y-m-d') > $periodDate) {
                 $warnings[] = ['level' => 'error', 'message' => "{$label}: 受給者証の有効開始日（{$cert->valid_from->format('Y-m-d')}）が請求対象月より後です"];
             }
@@ -103,6 +103,7 @@ class BillingExportBundleService
     public function generateBundle(BillingPeriod $period, ?int $userId = null): BillingExport
     {
 
+        $period=BillingClaimScope::eligible($period);
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $warnings = $this->validate($period);
 
@@ -114,10 +115,10 @@ class BillingExportBundleService
         // 各CSVを生成（NhifCsvExportService が storage/app/billing_csv/ に出力）
         $billingCsvPath     = $this->csv->generateBillingCsv($period);
         $performanceCsvPath = $this->csv->generatePerformanceRecordCsv($period);
-        $capCsvPath         = $this->csv->generateCapManagementCsv($facility->id, $period->year_month);
+        $capCsvPath         = $this->csv->generateCapManagementCsv($facility->id, $period->year_month,$period->claimChildIds,$period->processingMonth);
 
         // ZIP にまとめる
-        $zipRelative = "billing_csv/{$baseName}.zip";
+        $zipRelative = "billing_csv/{$baseName}_".\Illuminate\Support\Str::uuid().".zip";
         $zipAbsolute = Storage::disk('local')->path($zipRelative);
 
         @mkdir(dirname($zipAbsolute), 0755, true);
@@ -143,6 +144,7 @@ class BillingExportBundleService
         $zip->close();
 
         return BillingExport::create([
+            'child_ids'=>$period->claimChildIds,'content_sha256'=>hash_file('sha256',$zipAbsolute),
             'facility_id'       => $facility->id,
             'billing_period_id' => $period->id,
             'kind'              => 'bundle',

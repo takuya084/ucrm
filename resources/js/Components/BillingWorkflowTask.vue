@@ -21,7 +21,7 @@ function save(undo=false){
   if(!confirm(props.task.action==='actual'?'当月の出欠・利用時間・送迎実績を確認して締めますか？':`${saveLabel.value}します。実際の書類・操作結果を確認しましたか？`))return
  }
  sending.busy=true
- router.post(route('billing.workflow.record'),{month:props.month,key:props.task.key,token:props.task.token,revision:props.revision,confirmed:true,undo,data},{preserveScroll:true,onFinish:()=>sending.busy=false})
+ router.post(route('billing.workflow.record'),{month:props.month,key:props.task.key,token:props.task.token,event_revision:props.task.event_revision,revision:props.revision,confirmed:true,undo,data},{preserveScroll:true,onFinish:()=>sending.busy=false})
 }
 </script>
 <template>

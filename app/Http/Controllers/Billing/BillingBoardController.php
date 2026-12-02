@@ -1,0 +1,46 @@
+<?php
+namespace App\Http\Controllers\Billing;
+use App\Http\Controllers\Controller;
+use App\Models\BillingExport;
+use App\Services\Billing\{BillingBoard,BillingMonth};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+final class BillingBoardController extends Controller {
+ public function index(Request $request,BillingBoard $board){
+  $month=BillingMonth::resolve($request,true);
+  return Inertia::render('Billing/Board/Index',['board'=>$board->state($this->facilityId(),$month)]);
+ }
+ public function action(Request $request,BillingBoard $board){
+  $input=$request->validate([
+   'month'=>['required','date_format:Y-m'],'action'=>['required','in:close,calculate,prepare,send,invoice,hold,release,receipt,grant,deliver,proxy,payment'],
+   'child_ids'=>['required','array','min:1','max:500'],'child_ids.*'=>['required','integer','distinct','min:1'],
+   'tokens'=>['required','array'],'tokens.*'=>['required','string','size:64'],'confirmed'=>['required','accepted'],
+   'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference'],
+   'data.reason'=>['required_if:action,hold','nullable','string','max:1000'],
+   'data.date'=>['required_if:action,send,receipt,grant,deliver,proxy,payment,payment','date_format:Y-m-d','before_or_equal:today'],
+   'data.amount'=>['required_if:action,grant,payment','integer','min:0','max:1000000000'],
+   'data.receipt_status'=>['required_if:action,receipt','in:accepted,rejected'],
+   'data.export_id'=>['required_if:action,send','integer','min:1'],
+   'data.reference'=>['nullable','string','max:300'],
+  ]);
+  $result=$board->action($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
+  return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>$result['message'],'status'=>'success','export_id'=>$result['export_id']??null]);
+ }
+ public function actual(Request $request,\App\Models\UsageRecord $usageRecord,BillingBoard $board){
+  $data=$request->validate(['month'=>['required','date_format:Y-m'],'child_id'=>['required','integer'],
+   'token'=>['required','string','size:64'],'status'=>['required','in:attended,absent,absent_notice,cancel'],
+   'check_in_time'=>['nullable','date_format:H:i'],'check_out_time'=>['nullable','date_format:H:i','after:check_in_time'],
+   'shortening_reason'=>['required','in:none,user,school,traffic,facility'],
+   'billing_target'=>['required','boolean'],'pickup_done'=>['required','boolean'],'dropoff_done'=>['required','boolean']]);
+  $board->updateActual($this->facilityId(),$data['month'],$usageRecord,$data);
+  return to_route('billing.workflow.index',['month'=>$data['month']])->with(['message'=>'この児童の実績を保存しました。実績を再確認して締めてください。','status'=>'success']);
+ }
+ public function download(BillingExport $billingExport){
+  abort_unless($billingExport->facility_id===$this->facilityId(),403);
+  abort_unless(Storage::disk('local')->exists($billingExport->file_path),404);
+  if($billingExport->content_sha256)abort_unless(hash_equals($billingExport->content_sha256,hash_file('sha256',Storage::disk('local')->path($billingExport->file_path))),409,'出力ファイルの内容が一致しません。');
+  \App\Models\AuditLog::record('billing.batch_downloaded',$billingExport);
+  return Storage::disk('local')->download($billingExport->file_path,$billingExport->file_name);
+ }
+}

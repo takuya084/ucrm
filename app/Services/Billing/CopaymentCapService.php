@@ -56,7 +56,7 @@ class CopaymentCapService
                 return $existing->load('details');
             }
 
-            $this->assertMonthUnlocked($facilityId,$yearMonth);
+            $this->assertMonthUnlocked($facilityId,$yearMonth,$child->id);
             $management = CopaymentCapManagement::updateOrCreate(
                 [
                     'child_id'              => $child->id,
@@ -295,16 +295,16 @@ class CopaymentCapService
         BillingPeriod::where('facility_id',$facilityId)->where('year_month',$month)->lockForUpdate()->first();
     }
 
-    private function assertMonthUnlocked(int $facilityId,string $month): void
+    private function assertMonthUnlocked(int $facilityId,string $month,?int $child=null): void
     {
         $period=BillingPeriod::where('facility_id',$facilityId)->where('year_month',$month)->first();
-        if($period?->isLocked())throw ValidationException::withMessages(['billing'=>$month.'の請求は確定・提出済みのため、上限管理の内容は変更できません。正式な訂正手続を確認してください。']);
+        if($period?->isLocked()&&($child===null||BillingClaimScope::locked($facilityId,$month,$child)))throw ValidationException::withMessages(['billing'=>$month.'の請求は確定・提出済みのため、上限管理の内容は変更できません。正式な訂正手続を確認してください。']);
     }
 
     public function lockMutable(CopaymentCapManagement $management,bool $allowConfirmed=false): CopaymentCapManagement
     {
         $this->lockMonth($management->managing_facility_id,$management->year_month);
-        $this->assertMonthUnlocked($management->managing_facility_id,$management->year_month);
+        $this->assertMonthUnlocked($management->managing_facility_id,$management->year_month,$management->child_id);
         $locked=CopaymentCapManagement::whereKey($management->id)->lockForUpdate()->firstOrFail();
         if(!$allowConfirmed&&$locked->status==='confirmed')throw ValidationException::withMessages(['billing'=>'上限管理結果票は確定済みです。請求が未確定の場合だけ、結果票の確定を戻してから修正してください。']);
         return $locked;

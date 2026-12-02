@@ -22,7 +22,7 @@ class RecipientCertificate extends Model
         'copayment_rate',
         'copayment_cap_monthly',
         'is_cap_management_target',
-        'cap_managing_facility_id',
+        'cap_managing_facility_id', 'cap_managing_external_facility_id',
         'service_type',
         'municipality_code',
         'is_free_of_charge',
@@ -39,7 +39,7 @@ class RecipientCertificate extends Model
         'valid_to'                 => 'date',
         'issue_date'               => 'date',
         'is_cap_management_target' => 'boolean',
-        'cap_managing_facility_id' => 'integer',
+        'cap_managing_facility_id' => 'integer', 'cap_managing_external_facility_id'=>'integer',
         'is_free_of_charge'        => 'boolean',
     ];
 
