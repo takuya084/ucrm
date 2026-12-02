@@ -170,6 +170,7 @@ test('monthly recalculation retains correction references and paid invoices and 
   await visit(page,'/billing?month=2026-07','月次請求');
   await expect(page.locator('input[type=month]')).toHaveValue('2026-07');
   page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
+  await expect(page.locator('[role=alert]')).toHaveCount(0);
   await expect(page).toHaveURL(/\/billing\/\d+$/);
   await expect(page.getByText('2026-07の請求計算が完了しました。',{exact:true})).toBeVisible();
  }
@@ -1272,10 +1273,10 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  let modal=page.getByRole('dialog');await modal.getByLabel('月遅れにする理由（必須）',{exact:true}).fill('架空：相手事業所からの結果待ち');await modal.getByRole('button',{name:'月遅れにして保留する',exact:true}).click();await expect(modal).not.toBeVisible();
  await boardCloseAndCalculate(page);await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
  await expect(page.getByRole('button',{name:'確定して提出データを作る',exact:true})).toBeVisible();
- mkdirSync('previews',{recursive:true});await page.screenshot({path:`previews/board-ready-${testInfo.project.name}.png`,fullPage:true});
+ mkdirSync('previews',{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/board-ready-${testInfo.project.name}.png`,fullPage:true});
  await boardAction(page,'確定して提出データを作る');
  await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(2);await expect(page.getByRole('button',{name:/^保留/})).toContainText('1');
- await page.screenshot({path:`previews/board-prepared-${testInfo.project.name}.png`,fullPage:true});
+ await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/board-prepared-${testInfo.project.name}.png`,fullPage:true});
  const downloadPromise=page.waitForEvent('download');await page.getByRole('link',{name:'2名の提出用ZIPをダウンロード',exact:true}).click();const download=await downloadPromise;const path=await download.path();expect(statSync(path).size).toBeLessThan(2*1024*1024);expect(readFileSync(path).subarray(0,2).toString()).toBe('PK');
  await boardAction(page,'送信したことを記録する');await expect(page.getByText('保護者へ配布待ち',{exact:true})).toHaveCount(2);
  await boardAction(page,'請求書の配布を記録する');await page.getByRole('button',{name:/^待ち/}).click();await expect(page.getByText('保護者の入金待ち',{exact:true})).toHaveCount(2);

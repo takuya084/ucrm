@@ -32,6 +32,15 @@ class BillingBoardTest extends TestCase {
   $before=DB::table('audit_logs')->count();$this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Board/Index')->where('board.primary.action','close')->has('board.rows',3)->where('board.month_label','2026年7月利用分（8月10日提出）'));
   $this->assertDatabaseCount('billing_child_cases',0);$this->assertDatabaseCount('billing_workflow_events',0);$this->assertSame($before,DB::table('audit_logs')->count());
  }
+ public function test_draft_correction_does_not_hide_actual_closing_and_legacy_recalculation_preserves_paid_history():void {
+  $ids=$this->ids();$invoice=$this->fixture['invoices'][0];$invoice->update(['paid_amount'=>40,'paid_at'=>'2026-07-10','payment_status'=>'partial']);
+  $detail=BillingDetail::where('child_id',$ids[1])->sole();$correction=\App\Models\ErrorClaim::create(['facility_id'=>$this->facility->id,'billing_detail_id'=>$detail->id,'original_year_month'=>'2026-07','child_id'=>$ids[1],'claim_type'=>'partial_correction','reason'=>'架空の既存訂正参照','status'=>'draft']);
+  $this->assertEqualsCanonicalizing($ids,$this->state()['primary']['ids']);
+  $this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
+  $paid=$invoice->fresh()->getRawOriginal();$reference=$correction->getRawOriginal();
+  foreach(range(1,2) as $attempt)$this->post('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id)->assertSessionHasNoErrors();
+  $this->assertSame($paid,$invoice->fresh()->getRawOriginal());$this->assertSame($reference,$correction->fresh()->getRawOriginal());$this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+ }
  public function test_memo_does_not_reopen_anyone_and_a_time_change_reopens_only_its_child():void {
   $this->closeAll();$ids=$this->ids();UsageRecord::where('child_id',$ids[0])->first()->update(['memo'=>'架空の連絡メモだけを変更']);
   $this->assertSame(['prepare','prepare','prepare'],array_column($this->state()['rows'],'action'));
