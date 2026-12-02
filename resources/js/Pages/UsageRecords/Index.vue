@@ -13,6 +13,7 @@ import { router } from '@inertiajs/vue3'
 import axios from 'axios'
 
 const props = defineProps({
+  billingReturnMonth: String,
   date:              String,
   dayName:           String,
   rows:              Array,
@@ -205,7 +206,7 @@ const changeStatus = (row, newStatus) => {
 <template>
   <Head title="日別の出欠・利用実績" />
   <BreezeAuthenticatedLayout>
-    <template #header>
+    <template #header><Link v-if="billingReturnMonth" :href="route('billing.workflow.index',{month:billingReturnMonth})" class="mb-2 inline-block text-sm text-primary-700 underline">請求ボードへ戻る</Link>
       <div class="flex items-center gap-3 flex-wrap">
         <h2 class="font-semibold text-xl text-gray-800">日別の出欠・利用実績</h2>
         <Link v-if="canReviewMonthly" :href="route('billing.daily-records.index',{month:date.slice(0,7)})" class="text-sm text-primary-700 underline">月別の利用実績・請求確認</Link>

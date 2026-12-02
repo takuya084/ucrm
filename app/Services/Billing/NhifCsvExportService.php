@@ -40,6 +40,7 @@ class NhifCsvExportService
      */
     public function generateBillingCsv(BillingPeriod $period): string
     {
+        $period=BillingClaimScope::eligible($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $period->load([
@@ -51,7 +52,7 @@ class NhifCsvExportService
 
         $facility  = $period->facility;
         $serviceYm = str_replace('-', '', $period->year_month);
-        $builder   = new NhifExchangeFileBuilder('K11', $facility->facility_code ?? '', $this->processingYm($period->year_month));
+        $builder   = new NhifExchangeFileBuilder('K11', $facility->facility_code ?? '', $period->processingMonth??$this->processingYm($period->year_month));
 
         // 市町村（都道府県等番号）ごとに請求書を作成し、続けて明細書を編綴する
         $byMunicipality = $period->billingDetails
@@ -76,6 +77,7 @@ class NhifCsvExportService
      */
     public function generatePerformanceRecordCsv(BillingPeriod $period): string
     {
+        $period=BillingClaimScope::eligible($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $period->load([
@@ -88,7 +90,7 @@ class NhifCsvExportService
 
         $facility  = $period->facility;
         $serviceYm = str_replace('-', '', $period->year_month);
-        $builder   = new NhifExchangeFileBuilder('K61', $facility->facility_code ?? '', $this->processingYm($period->year_month));
+        $builder   = new NhifExchangeFileBuilder('K61', $facility->facility_code ?? '', $period->processingMonth??$this->processingYm($period->year_month));
 
         foreach ($period->billingDetails->sortBy(fn ($d) => $d->recipientCertificate?->certificate_number ?? '') as $detail) {
             $this->addPerformanceRecords($builder, $detail, $facility, $serviceYm, $period->year_month);
@@ -100,16 +102,17 @@ class NhifCsvExportService
     /**
      * 利用者負担上限額管理結果票情報（K411）を生成
      */
-    public function generateCapManagementCsv(int $facilityId, string $yearMonth): string
+    public function generateCapManagementCsv(int $facilityId, string $yearMonth, ?array $childIds=null, ?string $processingMonth=null): string
     {
         $facility = Facility::findOrFail($facilityId);
         $managements = CopaymentCapManagement::where('managing_facility_id', $facilityId)
             ->where('year_month', $yearMonth)
+            ->when($childIds!==null,fn($q)=>$q->whereIn('child_id',$childIds))
             ->with(['child.recipientCertificates', 'child.guardians', 'details'])
             ->get();
 
         $serviceYm = str_replace('-', '', $yearMonth);
-        $builder   = new NhifExchangeFileBuilder('K41', $facility->facility_code ?? '', $this->processingYm($yearMonth));
+        $builder   = new NhifExchangeFileBuilder('K41', $facility->facility_code ?? '', $processingMonth??$this->processingYm($yearMonth));
 
         foreach ($managements as $mgmt) {
             $this->addCapManagementRecords($builder, $mgmt, $facility, $serviceYm, $yearMonth);

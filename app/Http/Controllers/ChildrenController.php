@@ -260,7 +260,9 @@ class ChildrenController extends Controller
             'assessments' => fn ($q) => $q->orderByDesc('assessed_at')->limit(10)->with('staff:id,name'),
         ]);
 
+        $renewalNeeded=\App\Services\RecipientCertificateSelection::expiring($child->recipientCertificates()->get(),now('Asia/Tokyo')->toDateString())->isNotEmpty();
         return Inertia::render('Children/Show', [
+            'certificateRenewalRequired'=>$renewalNeeded,
             'child' => $child,
         ]);
     }

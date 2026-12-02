@@ -1,0 +1,200 @@
+<?php
+namespace Tests\Feature\Billing;
+use App\Models\{BillingChildCase,BillingDetail,BillingExport,Child,Facility,GuardianInvoice,Staff,UsageRecord,User};
+use App\Services\Billing\{BillingBoard,BillingCalculationService,BillingClaimScope,BillingWorkflow};
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{DB,Storage};
+use Tests\TestCase;
+
+class BillingBoardTest extends TestCase {
+ use RefreshDatabase;
+ private Facility $facility;private array $fixture;
+ protected function setUp():void {
+  parent::setUp();$this->travelTo(Carbon::parse('2026-08-02 12:00:00','Asia/Tokyo'));
+  $this->facility=Facility::create(['name'=>'架空ボード施設','facility_code'=>'1234567890','area_category_code'=>'01','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
+  $user=User::factory()->create();Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$user->id,'name'=>'架空請求担当','role'=>'admin','is_active'=>true]);$this->actingAs($user);
+  require_once base_path('tests/Fixtures/guardian-print.php');$this->fixture=guardianPrintFixture($this->facility,3);
+  $this->fixture['period']->update(['status'=>'draft']);$this->fixture['period']->billingDetails()->get()->each(fn($d)=>$d->update(['status'=>'draft']));
+  foreach($this->fixture['invoices'] as $i)$i->update(['paid_amount'=>0,'paid_at'=>null,'payment_status'=>'unpaid']);
+  $shift=\App\Models\MonthlyShift::create(['facility_id'=>$this->facility->id,'year'=>2026,'month'=>7]);
+  foreach(['leader','staff'] as $index=>$role){$staff=Staff::create(['facility_id'=>$this->facility->id,'user_id'=>User::factory()->create()->id,'name'=>'架空配置職員'.$index,'role'=>$role,'is_active'=>true]);\App\Models\ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-07-01','work_type'=>'日勤']);}
+  config(['billing_workflow.required'=>true]);Storage::fake('local');
+ }
+ protected function tearDown():void {$this->travelBack();parent::tearDown();}
+ private function state():array {return app(BillingBoard::class)->state($this->facility->id,'2026-07');}
+ private function ids():array {return array_map(fn($c)=>$c->id,$this->fixture['children']);}
+ private function act(string $action,array $ids,array $data=[]){
+  $rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
+ }
+ private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->act('calculate',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
+ public function test_board_get_is_read_only_and_has_one_server_selected_next_action():void {
+  $before=DB::table('audit_logs')->count();$this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Board/Index')->where('board.primary.action','close')->has('board.rows',3)->where('board.month_label','2026年7月利用分（8月10日提出）'));
+  $this->assertDatabaseCount('billing_child_cases',0);$this->assertDatabaseCount('billing_workflow_events',0);$this->assertSame($before,DB::table('audit_logs')->count());
+ }
+ public function test_draft_correction_does_not_hide_actual_closing_and_legacy_recalculation_preserves_paid_history():void {
+  $ids=$this->ids();$invoice=$this->fixture['invoices'][0];$invoice->update(['paid_amount'=>40,'paid_at'=>'2026-07-10','payment_status'=>'partial']);
+  $detail=BillingDetail::where('child_id',$ids[1])->sole();$correction=\App\Models\ErrorClaim::create(['facility_id'=>$this->facility->id,'billing_detail_id'=>$detail->id,'original_year_month'=>'2026-07','child_id'=>$ids[1],'claim_type'=>'partial_correction','reason'=>'架空の既存訂正参照','status'=>'draft']);
+  $this->assertEqualsCanonicalizing($ids,$this->state()['primary']['ids']);
+  $this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
+  $paid=$invoice->fresh()->getRawOriginal();$reference=$correction->fresh()->getRawOriginal();
+  foreach(range(1,2) as $attempt)$this->post('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id)->assertSessionHasNoErrors();
+  $this->assertSame($paid,$invoice->fresh()->getRawOriginal());$this->assertSame($reference,$correction->fresh()->getRawOriginal());$this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+ }
+ public function test_memo_does_not_reopen_anyone_and_a_time_change_reopens_only_its_child():void {
+  $this->closeAll();$ids=$this->ids();UsageRecord::where('child_id',$ids[0])->first()->update(['memo'=>'架空の連絡メモだけを変更']);
+  $this->assertSame(['prepare','prepare','prepare'],array_column($this->state()['rows'],'action'));
+  UsageRecord::where('child_id',$ids[0])->first()->update(['check_out_time'=>'17:10']);$rows=collect($this->state()['rows'])->keyBy('child_id');
+  $this->assertFalse($rows[$ids[0]]['actual']['done']);$this->assertStringContainsString('2026-07-01',$rows[$ids[0]]['reason']);$this->assertTrue($rows[$ids[1]]['actual']['done']);$this->assertTrue($rows[$ids[2]]['actual']['done']);
+ }
+ public function test_hold_excludes_only_one_child_from_all_three_csvs_and_late_release_does_not_unlock_submitted_children():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：結果票の到着待ち'])->assertRedirect()->assertSessionHasNoErrors();
+  $raw=DB::table('billing_child_cases')->where('child_id',$ids[2])->value('hold_reason');$this->assertStringNotContainsString('結果票',$raw);
+  $this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();$export=BillingExport::sole();$this->assertSame([$ids[0],$ids[1]],$export->child_ids);
+  $zip=new \ZipArchive();$this->assertTrue($zip->open(Storage::path($export->file_path))===true);
+  foreach(['K11','K61'] as $prefix){$found=false;for($n=0;$n<$zip->numFiles;$n++){if(!str_starts_with($zip->getNameIndex($n),$prefix))continue;$bytes=mb_convert_encoding($zip->getFromIndex($n),'UTF-8','SJIS-win');$this->assertStringNotContainsString('0000000003',$bytes);$this->assertStringContainsString('0000000001',$bytes);$found=true;}$this->assertTrue($found);}$zip->close();
+  $before=BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal();
+  $this->act('send',[$ids[0],$ids[1]],['export_id'=>$export->id,'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $locked=BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal();
+  $this->act('release',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('calculate',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame($locked,BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal());$this->assertTrue(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[0]));$this->assertFalse(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[2]));
+  $this->act('prepare',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();$this->assertDatabaseCount('billing_exports',2);
+  $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+ }
+ public function test_hold_requires_reason_and_cannot_hide_paid_or_finalized_claims():void {
+  $ids=$this->ids();$this->act('hold',[$ids[0]])->assertStatus(422);
+  $this->fixture['invoices'][0]->update(['paid_amount'=>40,'payment_status'=>'partial']);$this->act('hold',[$ids[0]],['reason'=>'架空'])->assertStatus(422);
+  $this->assertDatabaseCount('billing_child_cases',0);
+ }
+ public function test_tokens_conflict_only_for_the_affected_child_and_bulk_failure_is_atomic():void {
+  $ids=$this->ids();$state=$this->state();$tokens=collect($state['rows'])->mapWithKeys(fn($r)=>[$r['child_id']=>$r['token']])->all();
+  $this->act('hold',[$ids[0]],['reason'=>'架空：一時保留'])->assertRedirect();
+  $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'close','child_ids'=>[$ids[1]],'tokens'=>$tokens,'confirmed'=>true])->assertRedirect()->assertSessionHasNoErrors();
+  $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'close','child_ids'=>[$ids[0],$ids[2]],'tokens'=>$tokens,'confirmed'=>true])->assertStatus(422);
+  $this->assertNull(BillingChildCase::where('child_id',$ids[2])->first());
+ }
+ public function test_submit_requires_exact_batch_children_and_file_digest():void {
+  $ids=$this->ids();$this->closeAll();$this->act('prepare',$ids)->assertRedirect()->assertSessionHasNoErrors();$export=BillingExport::sole();
+  $this->act('send',[$ids[0]],['export_id'=>$export->id,'date'=>'2026-08-02'])->assertStatus(422);$this->assertFalse($export->fresh()->is_submitted);
+  Storage::put($export->file_path,'tampered');$this->act('send',$ids,['export_id'=>$export->id,'date'=>'2026-08-02'])->assertStatus(422);$this->assertFalse($export->fresh()->is_submitted);
+ }
+ public function test_unknown_facility_and_child_tokens_never_allow_cross_facility_actions():void {
+  $other=Facility::create(['name'=>'架空別施設']);$child=Child::create(['facility_id'=>$other->id,'name'=>'架空別児童']);
+  $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'hold','child_ids'=>[$child->id],'tokens'=>[$child->id=>str_repeat('a',64)],'confirmed'=>true,'data'=>['reason'=>'架空']])->assertStatus(422);
+  $this->assertDatabaseCount('billing_child_cases',0);
+ }
+ public function test_close_is_available_next_day_without_a_month_end_overdue_warning():void {
+  $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));$this->act('close',$this->ids())->assertStatus(422);
+  $this->travelTo(Carbon::parse('2026-08-01 00:01:00','Asia/Tokyo'));$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->assertSame('2026-08-02',$this->state()['close_target']);
+ }
+ public function test_required_checks_apply_before_any_workflow_event_exists():void {
+  $this->assertDatabaseCount('billing_workflow_events',0);$this->patchJson('/billing/'.$this->fixture['period']->id.'/confirm')->assertStatus(422);$this->assertSame('draft',$this->fixture['period']->fresh()->status);
+ }
+ public function test_guardian_and_nhif_cash_are_independent_and_delivery_is_batched_with_the_actual_date():void {
+  $ids=$this->ids();$this->closeAll();$this->act('prepare',$ids)->assertRedirect()->assertSessionHasNoErrors();$export=BillingExport::sole();
+  $this->act('send',$ids,['export_id'=>$export->id,'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('deliver',$ids,['date'=>'2026-08-01','reference'=>'架空：手渡し'])->assertRedirect()->assertSessionHasNoErrors();
+  foreach($ids as $id){$event=\App\Models\BillingWorkflowEvent::where('event_key','invoice:'.$id)->latest('id')->firstOrFail();$this->assertSame('2026-08-01',$event->payload['date']);}
+  $first=collect($this->state()['rows'])->firstWhere('child_id',$ids[0]);
+  $this->act('grant',[$ids[0]],['amount'=>(int)$first['insurance'],'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $first=collect($this->state()['rows'])->firstWhere('child_id',$ids[0]);$this->assertTrue($first['proxy_ready']);
+  $this->act('proxy',[$ids[0]],['date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('payment',[$ids[0]],['amount'=>(int)$first['guardian_total'],'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame('complete',collect($this->state()['rows'])->firstWhere('child_id',$ids[0])['state']);
+  $second=collect($this->state()['rows'])->firstWhere('child_id',$ids[1]);$this->act('grant',[$ids[1]],['amount'=>(int)$second['insurance'],'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame('complete',collect($this->state()['rows'])->firstWhere('child_id',$ids[0])['state']);
+ }
+ public function test_an_error_for_one_child_does_not_stop_calculation_for_the_others():void {
+  $ids=$this->ids();$this->act('close',$ids)->assertRedirect();
+  $this->fixture['children'][0]->supportPlans()->delete();
+  $this->act('calculate',$ids)->assertRedirect()->assertSessionHasNoErrors();$rows=collect($this->state()['rows'])->keyBy('child_id');
+  $this->assertSame('calculation_error',$rows[$ids[0]]['state']);$this->assertSame('prepare',$rows[$ids[1]]['action']);$this->assertSame('prepare',$this->state()['primary']['action']);
+ }
+ public function test_prepare_requires_explicit_hold_reason_and_current_tokens_for_omitted_problem_children():void {
+  $ids=$this->ids();$this->closeAll();UsageRecord::where('child_id',$ids[2])->first()->update(['check_out_time'=>null]);
+  $this->act('prepare',[$ids[0],$ids[1]])->assertStatus(422);$this->assertDatabaseCount('billing_exports',0);$this->assertSame('draft',$this->fixture['period']->fresh()->status);
+  $third=collect($this->state()['rows'])->firstWhere('child_id',$ids[2]);
+  $this->act('prepare',[$ids[0],$ids[1]],['reason'=>'架空：時刻の確認を翌月に行う','defer_tokens'=>[$ids[2]=>$third['token']]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertTrue(BillingChildCase::where('child_id',$ids[2])->sole()->on_hold);$this->assertFalse(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[2]));
+ }
+ public function test_old_batch_download_keeps_identical_bytes_after_a_late_child_is_added():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：後日追加'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();$first=BillingExport::sole();$digest=hash('sha256',Storage::get($first->file_path));
+  $this->act('send',[$ids[0],$ids[1]],['export_id'=>$first->id,'date'=>'2026-08-02'])->assertRedirect();
+  $this->act('release',[$ids[2]])->assertRedirect();$this->act('calculate',[$ids[2]])->assertRedirect();$this->act('prepare',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();
+  $second=BillingExport::latest('id')->firstOrFail();$this->assertNotSame($first->file_path,$second->file_path);$this->assertSame($digest,hash('sha256',Storage::get($first->file_path)));
+  $this->get('/billing/workflow/exports/'.$first->id)->assertOk()->assertDownload($first->file_name);
+ }
+ public function test_missing_entire_detail_is_not_hidden_by_output_selection():void {
+  $id=$this->ids()[2];$detail=BillingDetail::where('child_id',$id)->firstOrFail();GuardianInvoice::where('billing_detail_id',$detail->id)->delete();$detail->delete();
+  config(['billing_workflow.required'=>false]);
+  try{app(\App\Services\Billing\NhifCsvExportService::class)->generateBillingCsv($this->fixture['period']);$this->fail('Omitted child was accepted.');}
+  catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('billing_detail_missing',collect($e->errors())->flatten()->first());}
+ }
+ public function test_inline_actual_change_is_scoped_and_preserves_other_children_and_existing_context():void {
+  $ids=$this->ids();$this->closeAll();$record=UsageRecord::where('child_id',$ids[0])->firstOrFail();$record->update(['billing_context'=>['extension_requested'=>false,'actual_support_minutes'=>120]]);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$ids[0]);$other=UsageRecord::where('child_id',$ids[1])->firstOrFail()->getRawOriginal();
+  $payload=['month'=>'2026-07','child_id'=>$ids[0],'token'=>$row['token'],'check_in_time'=>'15:05','check_out_time'=>'17:10','status'=>'attended','shortening_reason'=>'none','billing_target'=>true,'pickup_done'=>true,'dropoff_done'=>true];
+  $this->patchJson('/billing/workflow/actual/'.$record->id,$payload)->assertRedirect()->assertSessionHasNoErrors();$this->assertSame(120,$record->fresh()->billing_context['actual_support_minutes']);$this->assertSame($other,UsageRecord::where('child_id',$ids[1])->firstOrFail()->getRawOriginal());
+  $this->patchJson('/billing/workflow/actual/'.$record->id,$payload)->assertStatus(422);
+ }
+ public function test_manager_default_is_tenant_scoped_and_used_next_month_without_an_event():void {
+  $child=$this->fixture['children'][0];$cert=$child->recipientCertificates()->sole();$cert->update(['is_cap_management_target'=>true]);
+  $manager=\App\Models\ExternalFacility::create(['facility_id'=>$this->facility->id,'name'=>'架空の管理先','facility_number'=>'9876543210','service_type'=>'after_school']);$cert->externalFacilities()->attach($manager->id);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$child->id);$this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>'role:'.$child->id,'token'=>$row['role']['token'],'revision'=>$this->state()['revision'],'confirmed'=>true,'data'=>['role'=>'other','manager_id'=>$manager->id,'persist'=>true]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame($manager->id,$cert->fresh()->cap_managing_external_facility_id);
+  $this->deleteJson('/external-facilities/'.$manager->id)->assertStatus(422);$this->assertNotNull($manager->fresh());
+  $record=UsageRecord::where('child_id',$child->id)->firstOrFail()->replicate();$record->date='2026-08-01';$record->save();
+  $next=app(BillingWorkflow::class)->overview($this->facility->id,'2026-08',false);$role=collect($next['roles'])->firstWhere('child_id',$child->id);$this->assertSame('other',$role['role']);$this->assertSame($manager->id,$role['manager_id']);$this->assertFalse($role['configured_event']);
+ }
+ public function test_locked_child_cannot_be_edited_or_recalculated_via_selected_operations():void {
+  $ids=$this->ids();$this->closeAll();$this->act('prepare',$ids)->assertRedirect()->assertSessionHasNoErrors();$before=BillingDetail::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();
+  $this->act('calculate',[$ids[0]])->assertStatus(422);$this->act('hold',[$ids[0]],['reason'=>'架空'])->assertStatus(422);$this->assertSame($before,BillingDetail::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
+ }
+ public function test_upgrade_carries_existing_approval_without_fabricating_delivery_and_is_idempotent():void {
+  $period=$this->fixture['period'];$period->update(['status'=>'submitted','submitted_at'=>now()]);$period->billingDetails()->get()->each(fn($d)=>$d->update(['status'=>'submitted']));
+  $invoices=DB::table('guardian_invoices')->orderBy('id')->get()->toJson();$details=DB::table('billing_details')->orderBy('id')->get()->toJson();
+  app(BillingBoard::class)->upgradeLegacyEvidence($this->facility->id,'2026-07');
+  $this->assertDatabaseCount('billing_child_cases',3);$this->assertSame($invoices,DB::table('guardian_invoices')->orderBy('id')->get()->toJson());$this->assertSame($details,DB::table('billing_details')->orderBy('id')->get()->toJson());$this->assertDatabaseCount('billing_workflow_events',0);
+  $audit=DB::table('audit_logs')->count();app(BillingBoard::class)->upgradeLegacyEvidence($this->facility->id,'2026-07');$this->assertSame($audit,DB::table('audit_logs')->count());
+  foreach(BillingChildCase::all() as $case){$this->assertNotNull($case->finalized_at);$this->assertNotNull($case->submitted_at);$this->assertNull($case->grant_date);}
+ }
+ public function test_explicit_compatibility_mode_does_not_change_when_an_event_is_first_recorded():void {
+  config(['billing_workflow.required'=>false]);$this->act('hold',[$this->ids()[0]],['reason'=>'架空'])->assertRedirect();
+  $this->assertFalse($this->state()['required']);$this->assertDatabaseCount('billing_workflow_events',0);
+  $state=app(BillingWorkflow::class)->overview($this->facility->id,'2026-07',false);$task=$state['steps'][0]['tasks'][0];
+  $this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>'actual','token'=>$task['token'],'revision'=>$state['revision'],'confirmed'=>true])->assertRedirect();
+  $this->assertFalse($this->state()['required']);
+ }
+ public function test_scoped_nested_eager_and_missing_loads_keep_the_exact_children():void {
+  $ids=$this->ids();$period=BillingClaimScope::select($this->fixture['period'],[$ids[1]]);
+  $period->load('billingDetails.child.guardians','billingDetails.recipientCertificate');$this->assertSame([$ids[1]],$period->billingDetails->pluck('child_id')->all());
+  $period->unsetRelation('billingDetails')->loadMissing('billingDetails.child.guardians');$this->assertSame([$ids[1]],$period->billingDetails->pluck('child_id')->all());
+  $period->load(['billingDetails'=>fn($q)=>$q->where('service_type','houday')]);$this->assertSame([$ids[1]],$period->billingDetails->pluck('child_id')->all());
+ }
+ public function test_single_child_payment_list_does_not_include_other_children_or_held_children_in_the_all_child_list():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();
+  $captured=null;\Illuminate\Support\Facades\View::composer('billing.beneficiary-payment-list-pdf',function($v)use(&$captured){$captured=$v->getData()['rows'];});
+  $this->get('/billing/cap-management/payment-list?year_month=2026-07&child_id='.$ids[1])->assertOk();$this->assertCount(1,$captured);$this->assertSame($this->fixture['children'][1]->name,$captured->first()['child_name']);
+  $this->get('/billing/cap-management/payment-list?year_month=2026-07')->assertOk();$this->assertCount(2,$captured);
+ }
+ public function test_returned_child_is_an_actionable_reclaim_row_without_reopening_the_original_financial_data():void {
+  $ids=$this->ids();$detail=BillingDetail::where('child_id',$ids[1])->firstOrFail();$before=$detail->getRawOriginal();
+  \App\Models\ClaimReturn::create(['facility_id'=>$this->facility->id,'child_id'=>$ids[1],'billing_detail_id'=>$detail->id,'year_month'=>'2026-07','status'=>'returned','original_amount'=>900,'return_reason'=>'架空：証番号の確認']);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$ids[1]);$this->assertSame('resubmission',$row['state']);$this->assertSame('correction',$row['action']);$this->assertStringContainsString('証番号',$row['reason']);$this->assertSame($before,$detail->fresh()->getRawOriginal());
+ }
+ public function test_partial_daily_save_preserves_locked_children_and_rejects_locked_changes_atomically():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
+  $before=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();
+  $records=UsageRecord::where('facility_id',$this->facility->id)->whereDate('date','2026-07-01')->orderBy('child_id')->get()->map(fn($r)=>$r->only(['child_id','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','memo','absent_reason','billing_context']))->all();$records[2]['check_out_time']='17:10';
+  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertOk();$this->assertSame($before,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
+  $after=UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal();$records[0]['check_out_time']='17:20';$records[2]['check_out_time']='17:25';
+  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertStatus(423);$this->assertSame($after,UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal());
+ }
+ public function test_unfinalized_child_can_correct_its_calendar_in_a_partially_finalized_month():void {
+  $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
+  $other=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();$record=UsageRecord::where('child_id',$ids[2])->firstOrFail();$row=collect($this->state()['rows'])->firstWhere('child_id',$ids[2]);
+  $this->patchJson('/billing/workflow/actual/'.$record->id,['month'=>'2026-07','child_id'=>$ids[2],'token'=>$row['token'],'status'=>'attended','check_in_time'=>'15:05','check_out_time'=>'17:05','pickup_done'=>true,'dropoff_done'=>true,'billing_target'=>true,'shortening_reason'=>'none','school_day'=>false])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertFalse(\App\Services\SchoolDayCalendar::value($this->facility->id,$ids[2],'2026-07-01'));$this->assertSame($other,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
+ }
+}

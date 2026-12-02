@@ -231,7 +231,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 // ── 請求管理（leader以上） ──────────────────
 Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing')->group(function () {
-    Route::get('/workflow', [\App\Http\Controllers\Billing\BillingWorkflowController::class,'index'])->name('billing.workflow.index');
+    Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
+    Route::patch('/workflow/actual/{usageRecord}', [\App\Http\Controllers\Billing\BillingBoardController::class,'actual'])->name('billing.board.actual');
+    Route::post('/workflow/action', [\App\Http\Controllers\Billing\BillingBoardController::class,'action'])->name('billing.board.action');
+    Route::get('/workflow/exports/{billingExport}', [\App\Http\Controllers\Billing\BillingBoardController::class,'download'])->name('billing.board.download');
     Route::post('/workflow/record', [\App\Http\Controllers\Billing\BillingWorkflowController::class,'record'])->name('billing.workflow.record');
     Route::post('/workflow/calculate-cap', [\App\Http\Controllers\Billing\BillingWorkflowController::class,'calculateCap'])->name('billing.workflow.calculate-cap');
     // 月次請求（一覧・計算）

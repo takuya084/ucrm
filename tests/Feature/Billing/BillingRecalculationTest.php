@@ -128,4 +128,87 @@ class BillingRecalculationTest extends TestCase
         $detail=BillingDetail::create(['billing_period_id'=>$period->id,'child_id'=>$child->id,'service_type'=>'houday','total_amount'=>1234]);
         $before=$detail->fresh()->getRawOriginal();$this->recalculate();$this->assertSame($before,$detail->fresh()->getRawOriginal());
     }
+    public function test_exact_reported_sequence_retains_two_invoices_including_one_fully_paid_and_audits_recalculation():void
+    {
+        $invoice=$this->fixture['invoices'][0];$invoice->update(['payment_status'=>'paid','paid_amount'=>$invoice->total_amount,'paid_at'=>'2026-08-01']);
+        $before=DB::table('guardian_invoices')->orderBy('id')->get()->toJson();
+        $this->assertDatabaseCount('guardian_invoices',2);
+        $this->post('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('guardian_invoices',2);$this->assertSame($before,DB::table('guardian_invoices')->orderBy('id')->get()->toJson());
+        $audit=\App\Models\AuditLog::where('action','billing.recalculated')->latest('id')->firstOrFail();
+        $this->assertCount(2,$audit->old_values['details']);$this->assertCount(2,$audit->new_values['details']);
+        $this->assertArrayHasKey('daily_service_records_count',$audit->old_values['details'][0]);
+        $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+    }
+
+    private function adjustedPaidFixture(bool $self=false): array
+    {
+        foreach($this->fixture['invoices'] as $invoice)$invoice->update(['payment_status'=>'unpaid','paid_amount'=>0,'paid_at'=>null]);
+        $child=$this->fixture['children'][0];$cert=$child->recipientCertificates()->sole();
+        $cert->update(['is_cap_management_target'=>true,'cap_managing_facility_id'=>$self?$this->facility->id:null]);
+        $external=\App\Models\ExternalFacility::create(['facility_id'=>$this->facility->id,'name'=>'架空管理事業所','facility_number'=>'9876543210','service_type'=>'houday']);
+        $cert->externalFacilities()->attach($external->id);
+        \App\Models\ServiceCodeMaster::where('service_code','999902')->sole()->update(['unit_count'=>$self?4000:6000]);
+        $this->recalculate();$detail=$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole();
+        if($self){
+            config(['billing.cap_allocation_method'=>'proportional']);
+            $management=app(\App\Services\Billing\CopaymentCapService::class)->calculateCap($child,'2026-07',$this->facility->id);
+            $management->details()->where('billable_facility_type',\App\Models\ExternalFacility::class)->update(['total_amount'=>52000,'copayment_amount'=>5200]);
+            app(\App\Services\Billing\CopaymentCapService::class)->recomputeAllocation($management->fresh('details'));
+            $management->update(['status'=>'confirmed','confirmed_at'=>now()]);
+        }else{
+            $detail->update(['cap_management_result_code'=>'3','cap_managing_facility_code'=>'9876543210','cap_result_amount'=>2000,'copayment_cap_applied'=>2000,'insurance_amount'=>58000]);
+        }
+        app(GuardianInvoicePdfService::class)->createInvoicesFromBillingPeriod($this->fixture['period']->fresh());
+        $invoice=$this->fixture['invoices'][0]->fresh();$this->assertSame(2000,(int)$invoice->total_amount);
+        $invoice->update(['payment_status'=>'paid','paid_amount'=>2000,'paid_at'=>'2026-08-01']);
+        return [$detail->fresh(),$external];
+    }
+
+    public function test_unchanged_external_adjustment_and_paid_invoice_survive_repeated_month_recalculation():void
+    {
+        [$detail]=$this->adjustedPaidFixture();$before=DB::table('guardian_invoices')->orderBy('id')->get()->toJson();
+        for($i=0;$i<2;$i++){
+            $this->postJson('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id);
+            $fresh=$detail->fresh();$this->assertSame(2000,(int)$fresh->cap_result_amount);$this->assertSame(2000,(int)$fresh->copayment_cap_applied);
+            $this->assertSame('3',$fresh->cap_management_result_code);$this->assertSame('9876543210',$fresh->cap_managing_facility_code);
+            $this->assertSame($before,DB::table('guardian_invoices')->orderBy('id')->get()->toJson());
+        }
+        $this->assertTrue(DB::table('audit_logs')->where('action','billing.cap_result_preserved')->exists());
+        $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+    }
+
+    public function test_a_paid_adjusted_child_does_not_block_recalculation_of_another_child():void
+    {
+        [$detail]=$this->adjustedPaidFixture();$before=$this->fixture['invoices'][0]->fresh()->getRawOriginal();$this->addDay(1);
+        $this->postJson('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id);
+        $this->assertSame(2000,(int)$detail->fresh()->copayment_cap_applied);
+        $other=$this->fixture['period']->billingDetails()->where('child_id',$this->fixture['children'][1]->id)->sole();
+        $this->assertSame(120000,(int)$other->total_amount);$this->assertSame(2,(int)$other->total_days);
+        $this->assertSame($before,$this->fixture['invoices'][0]->fresh()->getRawOriginal());
+    }
+
+    public function test_self_managed_adjustment_is_preserved_only_against_its_existing_allocation_source():void
+    {
+        [$detail]=$this->adjustedPaidFixture(true);$management=\App\Models\CopaymentCapManagement::where('child_id',$detail->child_id)->sole();
+        $before=$management->fresh()->getRawOriginal();$rows=DB::table('copayment_cap_details')->orderBy('id')->get()->toJson();
+        $this->postJson('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id);
+        $this->assertSame(2000,(int)$detail->fresh()->cap_result_amount);$this->assertSame(2000,(int)$detail->fresh()->copayment_cap_applied);
+        $this->assertSame($before,$management->fresh()->getRawOriginal());$this->assertSame($rows,DB::table('copayment_cap_details')->orderBy('id')->get()->toJson());
+    }
+
+    public function test_changed_financial_source_still_rejects_a_paid_adjusted_recalculation_atomically():void
+    {
+        $this->adjustedPaidFixture();\App\Models\ServiceCodeMaster::where('service_code','999902')->sole()->update(['unit_count'=>7000]);$before=$this->snapshot();
+        $this->postJson('/billing/calculate',['year_month'=>'2026-07'])->assertStatus(422)->assertJsonValidationErrors('billing');
+        $this->assertSame($before,$this->snapshot());
+    }
+
+    public function test_removed_external_manager_does_not_silently_reuse_the_paid_adjustment():void
+    {
+        [$detail,$external]=$this->adjustedPaidFixture();$detail->recipientCertificate->externalFacilities()->detach($external->id);$before=$this->snapshot();
+        $this->postJson('/billing/calculate',['year_month'=>'2026-07'])->assertStatus(422)->assertJsonValidationErrors('billing');
+        $this->assertSame($before,$this->snapshot());
+    }
+
 }

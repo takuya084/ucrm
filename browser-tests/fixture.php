@@ -2,6 +2,7 @@
 
 if (PHP_SAPI !== 'cli') throw new RuntimeException('fixture_cli_only');
 $app = require __DIR__.'/bootstrap.php';
+config(['billing_workflow.required'=>false]); // Synthetic fixture construction only; web server is a separate process.
 use App\Models\{Facility, User, Staff, School, Child, UsageRecord, SupportRecord};
 use Illuminate\Support\Facades\{Artisan, Hash};
 
@@ -38,11 +39,19 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
- } elseif (in_array($command,['billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other'],true)) {
+ } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
-    $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
+    $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail(),$command==='billing-board'?3:2);
     $flowFixture['period']->update(['status'=>'draft']);
     $flowFixture['period']->billingDetails()->update(['status'=>'draft']);
+    if($command==='billing-board'){
+        $facility=Facility::where('name','架空事業所a')->firstOrFail();$facility->update(['facility_code'=>'1234567890','area_category_code'=>'01']);
+        $flowFixture['period']->update(['year_month'=>'2026-11']);
+        foreach($flowFixture['invoices'] as $invoice)$invoice->update(['year_month'=>'2026-11','paid_amount'=>0,'paid_at'=>null,'payment_status'=>'unpaid']);
+        foreach($flowFixture['children'] as $child){UsageRecord::where('child_id',$child->id)->get()->each(fn($record)=>$record->update(['date'=>'2026-11-30']));\Illuminate\Support\Facades\DB::table('child_school_days')->where('child_id',$child->id)->update(['date'=>'2026-11-30']);}
+        $shift=\App\Models\MonthlyShift::create(['facility_id'=>$facility->id,'year'=>2026,'month'=>11]);
+        foreach(['leader','staff'] as $role){$staff=Staff::where('facility_id',$facility->id)->where('role',$role)->firstOrFail();\App\Models\ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-11-30','work_type'=>'日勤']);}
+    }
     if($command==='billing-workflow-no-bill')$flowFixture['period']->delete();
     if($command==='billing-recalculate'){
         $detail=$flowFixture['period']->billingDetails()->where('child_id',$flowFixture['children'][1]->id)->firstOrFail();
@@ -72,7 +81,14 @@ if ($command === 'reset') {
     \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
  } elseif ($command === 'guardian-print') {
     require_once base_path('tests/Fixtures/guardian-print.php');
-    guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail());
+    $printFacility=Facility::where('name','架空事業所a')->firstOrFail();$printFixture=guardianPrintFixture($printFacility);
+    $printFixture['period']->update(['status'=>'completed','submitted_at'=>'2026-08-10','payment_decided_at'=>'2026-09-15','payment_decided_amount'=>1800]);
+    $evidence=app(\App\Services\Billing\BillingWorkflow::class)->overview($printFacility->id,'2026-07',false);
+    foreach($evidence['actual_children'] as $row){$detail=$printFixture['period']->billingDetails()->where('child_id',$row['child_id'])->sole();
+        \App\Models\BillingChildCase::create(['facility_id'=>$printFacility->id,'child_id'=>$row['child_id'],'year_month'=>'2026-07','revision'=>1,
+            'closed_hash'=>$row['hash'],'closed_snapshot'=>$row['snapshot'],'closed_at'=>'2026-08-01','finalized_at'=>'2026-08-10','submitted_at'=>'2026-08-10',
+            'grant_amount'=>(int)$detail->insurance_amount,'grant_date'=>'2026-09-15']);}
+
  } elseif ($command === 'transport-summary') {
     $own=Child::where('name','架空児童a-active')->firstOrFail();
     $staff=Staff::where('facility_id',$own->facility_id)->where('role','staff')->firstOrFail();

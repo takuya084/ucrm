@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\Storage;
  */
 class BeneficiaryPaymentListPdfService
 {
-    public function generate(int $facilityId, string $yearMonth): string
+    public function generate(int $facilityId, string $yearMonth,?int $childId=null): string
     {
         $facility = Facility::findOrFail($facilityId);
+        if($childId&&BillingClaimScope::cases($facilityId,$yearMonth)->get($childId)?->on_hold)throw \Illuminate\Validation\ValidationException::withMessages(['billing'=>'この児童は保留中です。請求ボードで再開してから出力してください。']);
 
         $period = BillingPeriod::where('facility_id', $facilityId)
             ->where('year_month', $yearMonth)
@@ -23,6 +24,11 @@ class BeneficiaryPaymentListPdfService
                 'billingDetails.recipientCertificate',
             ])
             ->first();
+
+        if($period){
+            $period=$childId?BillingClaimScope::select($period,[$childId]):BillingClaimScope::eligible($period);
+            $period->load('billingDetails.child.guardians','billingDetails.recipientCertificate');
+        }
 
         $capByChild = CopaymentCapManagement::where('managing_facility_id', $facilityId)
             ->where('year_month', $yearMonth)
@@ -68,7 +74,8 @@ class BeneficiaryPaymentListPdfService
         ])->setPaper('A4', 'landscape');
 
         $ym = str_replace('-', '', $yearMonth);
-        $filename = "beneficiary_payment_list_{$facilityId}_{$ym}.pdf";
+        $suffix=$childId?'_child'.$childId:'';
+        $filename = "beneficiary_payment_list_{$facilityId}_{$ym}{$suffix}.pdf";
         $path = "cap-management/{$filename}";
         Storage::disk('local')->put($path, $pdf->output());
 

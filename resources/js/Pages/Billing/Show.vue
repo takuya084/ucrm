@@ -151,33 +151,7 @@ const CAP_STATUS_LABEL = {
   confirmed: { cls: 'bg-green-100 text-green-700',    label: '確定済' },
 }
 
-// ── 請求業務ステップガイド ─────────────────
-const flowSteps = computed(() => {
-  const s = props.period.status
-  const confirmed = ['confirmed', 'submitted', 'completed'].includes(s)
-  const submitted = ['submitted', 'completed'].includes(s)
-  return [
-    { label: '請求計算',     done: ['draft', 'confirmed', 'submitted', 'completed'].includes(s) },
-    { label: '内容確認',     done: confirmed || (!blocker.value && reviewRollup.value.errors === 0) },
-    { label: '確定',         done: confirmed },
-    { label: 'CSV出力',      done: submitted || (confirmed && props.exports.length > 0) },
-    { label: '国保連へ伝送', done: submitted },
-    { label: '支払突合',     done: s === 'completed' },
-  ]
-})
-const currentStep = computed(() => flowSteps.value.findIndex(st => !st.done))
-const nextAction = computed(() => {
-  if (blocker.value) return '請求データを修正してください'
-  switch (currentStep.value) {
-    case 0: return '請求計算の状況を確認'
-    case 1: return '児童別明細の要修正を確認'
-    case 2: return '内容を確認して確定'
-    case 3: return '提出用ZIPを出力'
-    case 4: return '国保連へ伝送し、送信を記録'
-    case 5: return '支払決定通知と請求額を照合'
-    default: return '国保連請求の提出・支払確認は完了しています'
-  }
-})
+
 </script>
 
 <template>
@@ -233,32 +207,10 @@ const nextAction = computed(() => {
       <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
 
-        <!-- 国保連請求の詳細操作 -->
         <div class="rounded-lg border bg-white p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-semibold text-gray-800">国保連への提出・支払確認</h3><Link :href="route('billing.workflow.index',{month:period.year_month})" class="text-sm text-primary-700 underline">5ステップの進捗へ</Link></div>
-          <section class="mt-4 rounded-md bg-primary-50 p-4" aria-labelledby="next-action">
-            <h3 id="next-action" class="font-semibold text-primary-900">{{ nextAction }}</h3>
-            <p v-if="blocker && !page.props.errors?.billing" role="alert" class="mt-2 text-sm text-red-800">{{ blocker }}</p>
-            <p v-else-if="currentStep === 4" class="mt-1 text-sm text-gray-700">電子請求受付システムで送信した後、出力履歴で該当のZIPに送信済マークを付けます。</p>
-            <p v-else-if="currentStep === 5" class="mt-1 text-sm text-gray-700">通知が届いたら、記載された金額と日付を入力します。</p>
-            <div v-if="blocker || currentStep !== -1" class="mt-3 flex flex-wrap items-center gap-3 text-sm">
-              <Link v-if="blocker || currentStep === 0" :href="route('billing.index', { month: period.year_month })" class="font-medium text-primary-700 underline">
-                {{ period.year_month }}の月次請求へ
-              </Link>
-              <a v-else-if="currentStep === 1" href="#billing-details" class="font-medium text-primary-700 underline">児童別請求明細へ</a>
-              <button v-else-if="currentStep === 2" @click="confirmPeriod" class="rounded-md bg-primary-600 px-4 py-2 font-medium text-white hover:bg-primary-700">確定する</button>
-              <template v-else-if="currentStep === 3">
-                <button @click="runValidate" :disabled="checking" class="rounded-md bg-primary-600 px-4 py-2 font-medium text-white hover:bg-primary-700 disabled:opacity-50">
-                  {{ checking ? 'チェック中…' : '出力前 整合性チェック' }}
-                </button>
-                <button @click="exportBundle" class="rounded-md border border-primary-300 bg-white px-4 py-2 font-medium text-primary-800 hover:bg-primary-100">複式CSV一括出力（ZIP）</button>
-                <button @click="router.reload({ only: ['exports'] })" class="text-primary-700 underline">出力履歴を更新</button>
-              </template>
-              <a v-else-if="currentStep === 4" href="#export-history" class="font-medium text-primary-700 underline">出力履歴へ</a>
-              <a v-else-if="currentStep === 5" href="#payment-decision" class="font-medium text-primary-700 underline">支払決定額を記録する</a>
-            </div>
-          </section>
-          <div v-if="canOutput && !blocker && currentStep !== 3" class="mt-3 flex flex-wrap gap-4 text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3"><h3 class="font-semibold">請求データの内訳・出力履歴</h3><Link :href="route('billing.workflow.index',{month:period.year_month})" class="rounded bg-primary-600 px-4 py-2 text-sm text-white">請求ボードで作業を進める</Link></div>
+          <p v-if="blocker && !page.props.errors?.billing" role="alert" class="mt-3 text-sm text-red-800">{{ blocker }}</p>
+          <div v-if="canOutput && !blocker" class="mt-3 flex flex-wrap gap-4 text-sm">
             <button @click="runValidate" :disabled="checking" class="text-primary-700 underline disabled:opacity-50">{{ checking ? 'チェック中…' : '出力前 整合性チェック' }}</button>
             <button @click="exportBundle" class="text-primary-700 underline">複式CSV一括出力（ZIP）</button>
             <a v-if="exports.length" href="#export-history" class="text-primary-700 underline">出力履歴へ</a>

@@ -22,6 +22,8 @@ const form = reactive({
   copayment_rate:              10,
   copayment_cap_monthly:       '',
   is_cap_management_target:    false,
+  cap_managing_facility_id:     '',
+  cap_managing_external_facility_id: '',
   service_type:                '',
   municipality_code:           '',
   external_facility_ids:       [],
@@ -54,7 +56,7 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
 
           <!-- 注意書き -->
           <div class="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-700">
-            ステータスを「有効」にすると、既存の有効な受給者証は自動的に「期限切れ」になります。
+            利用日と有効期間で受給者証を選びます。翌月開始の証を登録しても、現在の証は期限切れになりません。有効期間の重複は登録できません。
           </div>
 
           <form @submit.prevent="store" class="space-y-5">
@@ -130,6 +132,16 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
             </div>
 
             <!-- 併給先（他社事業所） -->
+            <label v-if="form.is_cap_management_target" class="block text-sm font-medium text-gray-700">上限管理をする事業所
+              <select v-model="form.cap_managing_facility_id" aria-label="上限管理をする事業所" @change="form.cap_managing_external_facility_id=''" :class="inputClass" class="mt-1">
+                <option value="">未設定</option>
+                <option :value="$page.props.auth.facility.id">自事業所</option>
+              </select>
+            </label>
+            <label v-if="form.is_cap_management_target && !form.cap_managing_facility_id" class="block text-sm font-medium">他事業所が管理する場合
+              <select v-model="form.cap_managing_external_facility_id" aria-label="他の上限管理事業所" :class="inputClass"><option value="">未設定</option><option v-for="ef in externalFacilities" :key="ef.id" :value="ef.id">{{ ef.name }}</option></select>
+              <p class="mt-1 text-xs text-gray-500">この受給者証が有効な月に引き継がれます。</p>
+            </label>
             <div v-if="form.is_cap_management_target">
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mt-2">併給先（他社事業所）</h3>
               <p class="text-xs text-gray-500 mt-2 mb-3">

@@ -19,12 +19,13 @@ class CopaymentCapPdfService
     {
         $management->load([
             'child.guardians',
-            'child.activeRecipientCertificate',
+            'child.recipientCertificates',
             'managingFacility',
             'details.billableFacility',
         ]);
 
-        $certificate = $management->child->activeRecipientCertificate;
+        $detail=\App\Models\BillingDetail::where('child_id',$management->child_id)->whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$management->managing_facility_id)->where('year_month',$management->year_month))->first();
+        $certificate=\App\Services\RecipientCertificateSelection::forMonth($management->child->recipientCertificates,$management->year_month,$detail?->recipient_certificate_id);
         $primaryGuardian = $management->child->guardians
             ->first(fn ($g) => (bool) ($g->pivot->is_primary ?? false))
             ?? $management->child->guardians->first();

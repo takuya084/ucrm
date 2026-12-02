@@ -65,7 +65,12 @@ class ExternalFacilityController extends Controller
     {
         abort_if($externalFacility->facility_id !== $this->facilityId(), 403);
 
-        $externalFacility->delete();
+        \Illuminate\Support\Facades\DB::transaction(function()use($externalFacility){
+            \App\Models\Facility::whereKey($this->facilityId())->lockForUpdate()->firstOrFail();
+            if(\Illuminate\Support\Facades\Schema::hasColumn('recipient_certificates','cap_managing_external_facility_id')&&\App\Models\RecipientCertificate::where('cap_managing_external_facility_id',$externalFacility->id)->whereHas('child',fn($q)=>$q->where('facility_id',$this->facilityId()))->exists())
+                throw \Illuminate\Validation\ValidationException::withMessages(['facility'=>'受給者証の上限管理事業所として登録されています。受給者証の管理先を確認してから操作してください。']);
+            $externalFacility->delete();
+        });
 
         return to_route('external-facilities.index')
             ->with(['message' => '他社事業所を削除しました。', 'status' => 'success']);

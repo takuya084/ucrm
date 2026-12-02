@@ -47,9 +47,50 @@ class BillingPeriod extends Model
         return $this->belongsTo(Staff::class, 'confirmed_by');
     }
 
+    /** Transient, server-controlled selection for an immutable submission batch. */
+    public ?array $claimChildIds = null;
+    public ?string $processingMonth = null;
     public function billingDetails(): HasMany
     {
-        return $this->hasMany(BillingDetail::class);
+        $relation=$this->hasMany(BillingDetail::class);
+        if($this->claimChildIds!==null)$relation->whereIn('child_id',$this->claimChildIds);
+        return $relation;
+    }
+
+
+    /** Eloquent eager loaders construct a fresh parent, so carry the selection as an explicit constraint. */
+    private function scopedLoads(array $relations): array
+    {
+        if ($this->claimChildIds === null) return $relations;
+        $requested = false;
+        foreach ($relations as $key => $value) {
+            $name = is_int($key) ? $value : $key;
+            if (is_string($name) && ($name === 'billingDetails' || str_starts_with($name, 'billingDetails.'))) $requested = true;
+        }
+        if ($requested) {
+            $original = $relations['billingDetails'] ?? null;
+            $ids = $this->claimChildIds;
+            $relations['billingDetails'] = function ($query) use ($ids, $original) {
+                $query->whereIn('billing_details.child_id', $ids);
+                if (is_callable($original)) $original($query);
+            };
+        }
+        return $relations;
+    }
+
+    public function load($relations)
+    {
+        return parent::load($this->scopedLoads(is_string($relations) ? func_get_args() : $relations));
+    }
+
+    public function loadMissing($relations)
+    {
+        $relations = is_string($relations) ? func_get_args() : $relations;
+        $scoped = $this->scopedLoads($relations);
+        if ($this->claimChildIds !== null && isset($scoped['billingDetails']) && !$this->relationLoaded('billingDetails')) {
+            $this->load(['billingDetails' => $scoped['billingDetails']]);
+        }
+        return parent::loadMissing($relations);
     }
 
     public function getStatusLabelAttribute(): string

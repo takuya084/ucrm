@@ -154,7 +154,8 @@ class SchoolCalendarTest extends TestCase
             'certificate_number'=>'1234567899','status'=>'active','valid_from'=>'2026-07-01','valid_to'=>'2026-12-31',
             'monthly_limit'=>23,'service_type'=>'jidou',
         ])->assertRedirect();
-        $this->assertSame('expired',$this->child->recipientCertificates()->orderBy('id')->first()->status);
+        $this->assertSame('active',$this->child->recipientCertificates()->orderBy('id')->first()->status);
+        $this->assertCount(2,$this->child->recipientCertificates()->where('status','active')->get());
         $this->assertSame('houday',ChildServiceType::forDate($this->facility->id,$this->child->id,'2026-06-30')['type']);
         $this->assertSame('jidou',ChildServiceType::forDate($this->facility->id,$this->child->id,'2026-07-01')['type']);
     }

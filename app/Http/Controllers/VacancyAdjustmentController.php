@@ -33,7 +33,7 @@ class VacancyAdjustmentController extends Controller
         $availableSlots=max(0,$capacity-$attended);
         $absentChildIds=$rosterRows->whereIn('status',['absent','absent_notice','cancel'])->pluck('child_id');
 
-        $absentChildren = Child::whereIn('id', $absentChildIds)
+        $absentChildren = Child::where('facility_id',$facilityId)->whereIn('id', $absentChildIds)
             ->with(['guardians' => fn($q) => $q->orderByPivot('priority_order')])
             ->get()
             ->map(fn($child) => [
@@ -53,15 +53,15 @@ class VacancyAdjustmentController extends Controller
             ->whereNotIn('id', $scheduledChildIds)
             ->with([
                 'guardians'                => fn($q) => $q->orderByPivot('priority_order'),
-                'activeRecipientCertificate',
+                'recipientCertificates',
                 'schedules'                => fn($q) => $q
                     ->where('start_date', '<=', $date)
                     ->where(fn($q2) => $q2->whereNull('end_date')->orWhere('end_date', '>=', $date)),
             ])
             ->get()
-            ->map(function ($child) use ($monthFrom, $monthUntil) {
-                $cert        = $child->activeRecipientCertificate;
-                $usedDays    = UsageRecord::where('child_id', $child->id)
+            ->map(function ($child) use ($monthFrom, $monthUntil,$date,$facilityId) {
+                $cert        = \App\Services\RecipientCertificateSelection::current($child->recipientCertificates,$date);
+                $usedDays    = UsageRecord::where('facility_id',$facilityId)->where('child_id', $child->id)
                     ->where('billing_target', true)
                     ->where('status', 'attended')
                     ->where('date', '>=', $monthFrom)

@@ -8,6 +8,9 @@ use App\Models\Child;
 use App\Models\ExternalFacility;
 use App\Models\RecipientCertificate;
 use Inertia\Inertia;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use App\Models\AuditLog;
 
 class RecipientCertificateController extends Controller
 {
@@ -25,19 +28,16 @@ class RecipientCertificateController extends Controller
     public function store(StoreRecipientCertificateRequest $request, Child $child)
     {
         abort_if($child->facility_id !== $this->facilityId(), 403);
-        // 新しくactiveにする場合、既存のactiveを expiredに更新
-        if ($request->status === 'active') {
-            $child->recipientCertificates()
-                ->where('status', 'active')
-                ->update(['status' => 'expired']);
-        }
-
-        $data = $request->validated();
-        $externalIds = $data['external_facility_ids'] ?? [];
-        unset($data['external_facility_ids']);
-
-        $certificate = $child->recipientCertificates()->create($data);
-        $certificate->externalFacilities()->sync($externalIds);
+        DB::transaction(function () use ($request, $child) {
+            \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
+            Child::whereKey($child->id)->lockForUpdate()->firstOrFail();
+            $data=$request->validated();$externalIds=$data['external_facility_ids']??[];unset($data['external_facility_ids']);
+            if(!empty($data['cap_managing_external_facility_id']))$externalIds=array_values(array_unique([...$externalIds,(int)$data['cap_managing_external_facility_id']]));
+            $this->assertNoOverlap($child,$data);
+            $certificate=$child->recipientCertificates()->create($data);
+            $certificate->externalFacilities()->sync($externalIds);
+            AuditLog::record('recipient_certificate.parties_changed',$certificate,null,['external_facility_ids'=>$externalIds]);
+        });
 
         return to_route('children.show', $child)
             ->with(['message' => '受給者証を登録しました。', 'status' => 'success']);
@@ -66,20 +66,18 @@ class RecipientCertificateController extends Controller
         abort_if($child->facility_id !== $this->facilityId(), 403);
         abort_if($certificate->child_id !== $child->id, 404);
 
-        // 有効に変更する場合、他のactiveをexpiredに
-        if ($request->status === 'active' && $certificate->status !== 'active') {
-            $child->recipientCertificates()
-                ->where('status', 'active')
-                ->where('id', '!=', $certificate->id)
-                ->update(['status' => 'expired']);
-        }
-
-        $data = $request->validated();
-        $externalIds = $data['external_facility_ids'] ?? [];
-        unset($data['external_facility_ids']);
-
-        $certificate->update($data);
-        $certificate->externalFacilities()->sync($externalIds);
+        DB::transaction(function () use ($request,$child,$certificate) {
+            \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
+            Child::whereKey($child->id)->lockForUpdate()->firstOrFail();
+            $data=$request->validated();$externalIds=$data['external_facility_ids']??[];unset($data['external_facility_ids']);
+            if(!empty($data['cap_managing_external_facility_id']))$externalIds=array_values(array_unique([...$externalIds,(int)$data['cap_managing_external_facility_id']]));
+            $this->assertNoOverlap($child,$data,$certificate->id);
+            $months=\App\Models\BillingDetail::where('child_id',$child->id)->where('recipient_certificate_id',$certificate->id)->whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$child->facility_id))->with('billingPeriod')->get()->pluck('billingPeriod.year_month')->unique();
+            foreach($months as $month)app(\App\Services\Billing\BillingWorkflow::class)->upgradeValidEvidence($child->facility_id,$month);
+            $before=$certificate->externalFacilities()->pluck('external_facilities.id')->all();
+            $certificate->update($data);$certificate->externalFacilities()->sync($externalIds);
+            if($before!==$externalIds)AuditLog::record('recipient_certificate.parties_changed',$certificate,['external_facility_ids'=>$before],['external_facility_ids'=>$externalIds]);
+        });
 
         return to_route('children.show', $child)
             ->with(['message' => '受給者証を更新しました。', 'status' => 'success']);
@@ -91,10 +89,30 @@ class RecipientCertificateController extends Controller
         abort_if($child->facility_id !== $this->facilityId(), 403);
         abort_if($certificate->child_id !== $child->id, 404);
 
-        $certificate->delete();
+        DB::transaction(function()use($child,$certificate){
+            \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
+            Child::whereKey($child->id)->lockForUpdate()->firstOrFail();
+            $locked=RecipientCertificate::whereKey($certificate->id)->where('child_id',$child->id)->lockForUpdate()->firstOrFail();
+            if($locked->billingDetails()->exists())throw ValidationException::withMessages([
+                'certificate'=>'この受給者証は請求明細で使用しているため削除できません。過去の請求・帳票を再出力する根拠として保持します。',
+            ]);
+            $locked->delete();
+        });
 
         return to_route('children.show', $child)
             ->with(['message' => '受給者証を削除しました。', 'status' => 'success']);
+    }
+
+    /** Keep historical dates and status; a future renewal never expires the current certificate. */
+    private function assertNoOverlap(Child $child,array $data,?int $except=null):void
+    {
+        if(($data['status']??null)!=='active')return;
+        $from=$data['valid_from']??'0001-01-01';$to=$data['valid_to']??'9999-12-31';
+        foreach($child->recipientCertificates()->where('id','!=',$except??0)->get() as $other){
+            if(!\App\Services\RecipientCertificateSelection::eligible($other))continue;
+            $otherFrom=$other->valid_from?->format('Y-m-d')??'0001-01-01';$otherTo=$other->valid_to?->format('Y-m-d')??'9999-12-31';
+            if($from<=$otherTo&&$to>=$otherFrom)throw ValidationException::withMessages(['valid_from'=>'既存の受給者証と有効期間が重複しています。既存の証は変更していません。開始日・終了日を確認してください。']);
+        }
     }
 
     /** 自施設の他社事業所一覧（選択肢用） */

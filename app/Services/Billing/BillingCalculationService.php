@@ -32,7 +32,7 @@ class BillingCalculationService
     /**
      * 月次請求を計算
      */
-    public function calculateMonthlyBilling(int $facilityId, string $yearMonth): BillingPeriod
+    public function calculateMonthlyBilling(int $facilityId, string $yearMonth, ?array $childIds=null): BillingPeriod
     {
         $facility = Facility::findOrFail($facilityId);
 
@@ -41,33 +41,47 @@ class BillingCalculationService
             ->where('year_month', $yearMonth)
             ->first();
 
-        if ($existing && $existing->isLocked()) {
+        if ($existing && $existing->isLocked() && $childIds===null) {
             throw new BillingPeriodLockedException(
                 "{$yearMonth} は{$existing->status_label}のため再計算できません。過誤申立・返戻処理を行ってください。"
             );
         }
 
-        return DB::transaction(function () use ($facility, $yearMonth) {
+        return DB::transaction(function () use ($facility, $yearMonth, $childIds) {
             Facility::whereKey($facility->id)->lockForUpdate()->firstOrFail();
             $locked = BillingPeriod::where('facility_id', $facility->id)
                 ->where('year_month', $yearMonth)->lockForUpdate()->first();
-            if ($locked && $locked->isLocked()) {
+            if ($locked && $locked->isLocked() && $childIds===null) {
                 throw new BillingPeriodLockedException("{$yearMonth} は確定済みのため再計算できません。");
             }
 
-            // 請求期間を取得または作成
-            $period = BillingPeriod::updateOrCreate(
-                ['facility_id' => $facility->id, 'year_month' => $yearMonth],
-                ['status' => 'calculating']
-            );
+            if($childIds!==null){
+                $childIds=array_values(array_unique(array_map('intval',$childIds)));
+                $cases=BillingClaimScope::cases($facility->id,$yearMonth);
+                foreach($childIds as $id){
+                    if(BillingClaimScope::locked($facility->id,$yearMonth,$id)||$cases->get($id)?->on_hold)
+                        throw ValidationException::withMessages(['billing'=>'確定済み・保留中の児童は再計算できません。']);
+                    if(!Child::where('facility_id',$facility->id)->whereKey($id)->exists())abort(403);
+                }
+            }
+            $period=$locked??BillingPeriod::create(['facility_id'=>$facility->id,'year_month'=>$yearMonth,'status'=>'draft']);
+            $originalStatus=$period->status;
+            if(!$period->isLocked())$period->update(['status'=>'calculating']);
+            if($childIds!==null)$period=BillingClaimScope::select($period,$childIds);
 
             // Keep detail IDs: invoices, payments, returns and correction requests refer to them.
-            $previous = $period->billingDetails()->lockForUpdate()->get();
+            $previous = $period->billingDetails()->withCount(['dailyServiceRecords','billingDetailLines'])->lockForUpdate()->get();
+            $beforeAudit=$previous->map(fn($row)=>$row->only(['id','child_id','total_amount','copayment_amount','copayment_cap_applied','daily_service_records_count','billing_detail_lines_count']))->all();
             $invoices = GuardianInvoice::whereIn('billing_detail_id', $previous->modelKeys())
                 ->lockForUpdate()->get();
 
             // 対象の児童を取得（当月に請求対象の利用記録がある児童）
             $children = $this->getTargetChildren($facility->id, $yearMonth);
+            $held=BillingClaimScope::cases($facility->id,$yearMonth)->where('on_hold',true)->keys()->all();
+            $children=$children->reject(fn($c)=>in_array($c->id,$held,true));
+            if($childIds!==null)$children=$children->whereIn('id',$childIds);
+            else $period=BillingClaimScope::select($period,$children->pluck('id')->merge($previous->pluck('child_id'))->reject(fn($id)=>in_array($id,$held,true))->all());
+            $previous=$previous->reject(fn($d)=>in_array($d->child_id,$held,true));
 
             $retained = [];
             foreach ($children as $child) {
@@ -86,6 +100,10 @@ class BillingCalculationService
                 $obsolete->dailyServiceRecords()->delete();
                 $obsolete->delete();
             }
+            foreach($previous as $before){
+                $after=$period->billingDetails()->find($before->id);
+                if($after)$this->restoreUnchangedCapResult($before,$after,$facility);
+            }
             foreach ($invoices as $invoice) {
                 $paid = (int) $invoice->paid_amount > 0 || $invoice->paid_at
                     || in_array($invoice->payment_status, ['paid', 'partial'], true);
@@ -97,12 +115,44 @@ class BillingCalculationService
             }
 
             $this->completeness->assertCalculation($period);
-            $period->update(['status' => 'draft']);
+            $period->update(['status' => in_array($originalStatus,['confirmed','submitted','completed'],true)?$originalStatus:'draft']);
             AuditLog::record('billing.recalculated', $period,
-                ['detail_ids' => $previous->modelKeys()], ['detail_ids' => $retained]);
+                ['detail_ids' => $previous->modelKeys(),'details'=>$beforeAudit],
+                ['detail_ids' => $retained,'details'=>$period->billingDetails()->withCount(['dailyServiceRecords','billingDetailLines'])->get()->map(fn($row)=>$row->only(['id','child_id','total_amount','copayment_amount','copayment_cap_applied','daily_service_records_count','billing_detail_lines_count']))->all()]);
 
             return $period->load('billingDetails.child', 'billingDetails.billingDetailLines');
         });
+    }
+
+    /** Preserve an existing allocation decision only while its financial source is unchanged. */
+    private function restoreUnchangedCapResult(BillingDetail $before,BillingDetail $after,Facility $facility):void
+    {
+        if($before->cap_result_amount===null||!in_array((string)$before->cap_management_result_code,['1','2','3'],true)
+            ||!preg_match('/^\d{10}$/D',(string)$before->cap_managing_facility_code))return;
+        foreach(['recipient_certificate_id','service_type','total_days','total_units','unit_price_yen','total_amount','copayment_amount','copayment_cap'] as $field){
+            if((string)$before->$field!==(string)$after->$field)return;
+        }
+        $certificate=$after->recipientCertificate;$amount=(int)$before->cap_result_amount;
+        if(!$certificate||$certificate->child_id!==$after->child_id||!$certificate->is_cap_management_target||$certificate->is_free_of_charge
+            ||(int)$after->copayment_cap<=0||$amount<0||$amount>min((int)$after->copayment_amount,(int)$after->copayment_cap))return;
+        $code=(string)$before->cap_management_result_code;
+        if($code==='2'&&$amount!==(int)$after->copayment_amount)return;
+        if((string)$before->cap_managing_facility_code===(string)$facility->facility_code){
+            $management=\App\Models\CopaymentCapManagement::where('managing_facility_id',$facility->id)
+                ->where('child_id',$after->child_id)->where('year_month',$after->billingPeriod->year_month)->with('details')->lockForUpdate()->first();
+            $own=$management?->details->firstWhere('facility_id',$facility->id);
+            if(!$own||(int)$management->cap_amount!==(int)$after->copayment_cap
+                ||(string)$management->management_result!==$code||(int)$own->total_amount!==(int)$after->total_amount
+                ||(int)$own->copayment_amount!==(int)$after->copayment_amount||(int)$own->adjusted_amount!==$amount)return;
+        }else{
+            $manager=$certificate->externalFacilities()->where('external_facilities.facility_id',$facility->id)->get()
+                ->contains(fn($party)=>(string)$party->facility_number===(string)$before->cap_managing_facility_code);
+            if(!$manager||($code==='1'&&$amount!==0))return;
+        }
+        $values=$before->only(['cap_management_result_code','cap_managing_facility_code','cap_result_amount']);
+        $values+=['copayment_cap_applied'=>$amount,'insurance_amount'=>(int)$after->total_amount-$amount];
+        $after->update($values);
+        AuditLog::record('billing.cap_result_preserved',$after,null,$values);
     }
 
     /**

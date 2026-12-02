@@ -51,7 +51,7 @@ class BillingCompletenessGuard
 
     public function assertPeriod(BillingPeriod $period): void
     {
-        app(BillingWorkflow::class)->assertUpstream($period->facility_id,$period->year_month);
+        app(BillingWorkflow::class)->assertUpstream($period->facility_id,$period->year_month,null,$period->claimChildIds);
         $this->assertCalculatedRecords($period);
     }
 
@@ -59,9 +59,13 @@ class BillingCompletenessGuard
     public function assertCalculation(BillingPeriod $period): void
     {
         $workflow=app(BillingWorkflow::class);
-        if ($workflow->adopted($period->facility_id,$period->year_month)) {
-            $actual=$workflow->overview($period->facility_id,$period->year_month,false)['steps'][0]['tasks'][0];
-            if (!$actual['done']) throw ValidationException::withMessages(['billing'=>'請求業務のSTEP1で利用実績を確認して締めてから、下書きを計算してください。']);
+        if(config('billing_workflow.required',true)){
+            $state=$workflow->overview($period->facility_id,$period->year_month,false);
+            $held=BillingClaimScope::cases($period->facility_id,$period->year_month)->where('on_hold',true)->keys()->all();
+            foreach($state['actual_children'] as $row){
+                if(in_array($row['child_id'],$held,true)||($period->claimChildIds!==null&&!in_array($row['child_id'],$period->claimChildIds,true)))continue;
+                if(!$row['done'])throw ValidationException::withMessages(['billing'=>$row['name'].'：利用実績を確認して締めてから計算してください。']);
+            }
         }
         $this->assertCalculatedRecords($period);
     }
@@ -121,7 +125,8 @@ class BillingCompletenessGuard
 
     private function attendances(BillingPeriod $period)
     {
-        return UsageRecord::where('facility_id', $period->facility_id)->where('billing_target', true)
+        return UsageRecord::where('facility_id', $period->facility_id)
+            ->when($period->claimChildIds!==null,fn($q)=>$q->whereIn('child_id',$period->claimChildIds))->where('billing_target', true)
             ->where('status', 'attended')->where('date', 'like', $period->year_month . '%')->orderBy('date')->orderBy('id');
     }
 

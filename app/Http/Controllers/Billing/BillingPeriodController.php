@@ -50,6 +50,7 @@ class BillingPeriodController extends Controller
     public function performancePdfBundle(BillingPeriod $billingPeriod)
     {
         $this->authorizeFacility($billingPeriod);
+        $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
         \App\Models\AuditLog::record('exported', $billingPeriod);
         $path = $this->performancePdfService->generateBundle($billingPeriod);
         return Storage::disk('local')->download($path);
@@ -71,7 +72,8 @@ class BillingPeriodController extends Controller
             'payment_difference_note' => 'nullable|string|max:2000',
         ]);
 
-        $claimedAmount = (int) $billingPeriod->billingDetails()->sum('insurance_amount');
+        $submittedCases=\App\Services\Billing\BillingClaimScope::cases($billingPeriod->facility_id,$billingPeriod->year_month);
+        $claimedAmount = (int) $billingPeriod->billingDetails()->when($submittedCases->isNotEmpty(),fn($q)=>$q->whereIn('child_id',$submittedCases->filter(fn($c)=>$c->submitted_at!==null)->keys()))->sum('insurance_amount');
         $matched = $validated['payment_decided_amount'] === $claimedAmount;
 
         // 差異があるのにメモが無い場合は原因の記録を求める（返戻・過誤対応の証跡）
@@ -115,6 +117,7 @@ class BillingPeriodController extends Controller
     public function proxyReceiptPdfBundle(BillingPeriod $billingPeriod, \App\Services\Billing\ProxyReceiptNoticePdfService $service)
     {
         $this->authorizeFacility($billingPeriod);
+        $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
         abort_if(!in_array($billingPeriod->status, ['confirmed', 'submitted', 'completed'], true), 422,
             '代理受領額通知書は請求確定後に発行できます。');
         \App\Models\AuditLog::record('exported', $billingPeriod);
@@ -247,9 +250,11 @@ class BillingPeriodController extends Controller
     public function confirm(BillingPeriod $billingPeriod)
     {
         $this->authorizeFacility($billingPeriod);
+        $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
         return \Illuminate\Support\Facades\DB::transaction(function()use($billingPeriod){
             \App\Models\Facility::whereKey($billingPeriod->facility_id)->lockForUpdate()->firstOrFail();
             $billingPeriod=BillingPeriod::whereKey($billingPeriod->id)->lockForUpdate()->firstOrFail();
+            $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
             app(BillingCompletenessGuard::class)->assertPeriod($billingPeriod);
 
             if (!$billingPeriod->isDraft()) {
@@ -278,6 +283,7 @@ class BillingPeriodController extends Controller
     public function export(BillingPeriod $billingPeriod)
     {
         $this->authorizeFacility($billingPeriod);
+        $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
         \App\Models\AuditLog::record('exported', $billingPeriod);
 
         $billingCsvPath      = $this->csvExportService->generateBillingCsv($billingPeriod);
@@ -293,6 +299,7 @@ class BillingPeriodController extends Controller
     public function exportPerformance(BillingPeriod $billingPeriod)
     {
         $this->authorizeFacility($billingPeriod);
+        $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
         \App\Models\AuditLog::record('exported', $billingPeriod);
 
         $path = $this->csvExportService->generatePerformanceRecordCsv($billingPeriod);
@@ -313,6 +320,7 @@ class BillingPeriodController extends Controller
     public function validateExport(BillingPeriod $billingPeriod)
     {
         $this->authorizeFacility($billingPeriod);
+        $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
         app(BillingCompletenessGuard::class)->assertPeriod($billingPeriod);
 
         return response()->json([
@@ -326,6 +334,7 @@ class BillingPeriodController extends Controller
     public function exportBundle(BillingPeriod $billingPeriod)
     {
         $this->authorizeFacility($billingPeriod);
+        $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
         \App\Models\AuditLog::record('exported', $billingPeriod);
 
         $export = $this->bundleService->generateBundle($billingPeriod, auth()->id());
@@ -340,7 +349,7 @@ class BillingPeriodController extends Controller
     {
         abort_if($billingExport->facility_id !== $this->facilityId(), 403);
         abort_unless($billingExport->billingPeriod, 422, "元の請求期間が存在しません。");
-        app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
+        if($billingExport->child_ids===null)app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
         \App\Models\AuditLog::record('exported', $billingExport);
         abort_unless(Storage::disk('local')->exists($billingExport->file_path), 404);
 
@@ -357,6 +366,12 @@ class BillingPeriodController extends Controller
     {
         abort_if($billingExport->facility_id !== $this->facilityId(), 403);
         abort_unless($billingExport->billingPeriod, 422, "元の請求期間が存在しません。");
+        if($billingExport->child_ids!==null){
+            $board=app(\App\Services\Billing\BillingBoard::class);$state=$board->state($this->facilityId(),$billingExport->billingPeriod->year_month);
+            $tokens=collect($state['rows'])->whereIn('child_id',$billingExport->child_ids)->mapWithKeys(fn($r)=>[$r['child_id']=>$r['token']])->all();
+            $board->action($this->facilityId(),$state['month'],['action'=>'send','child_ids'=>$billingExport->child_ids,'tokens'=>$tokens,'data'=>['export_id'=>$billingExport->id,'date'=>now('Asia/Tokyo')->toDateString()]],auth()->id());
+            return back()->with(['message'=>'このZIPに含まれる児童の送信を記録しました。','status'=>'success']);
+        }
         app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
 
         $billingExport->update([

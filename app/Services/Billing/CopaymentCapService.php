@@ -3,6 +3,9 @@
 namespace App\Services\Billing;
 
 use App\Models\BillingDetail;
+use App\Models\BillingPeriod;
+use App\Models\AuditLog;
+use App\Services\RecipientCertificateSelection;
 use App\Models\CopaymentCapDetail;
 use App\Models\CopaymentCapManagement;
 use App\Models\Child;
@@ -22,17 +25,15 @@ class CopaymentCapService
      */
     public function calculateCap(Child $child, string $yearMonth, int $facilityId, ?int $managingOverride = null): ?CopaymentCapManagement
     {
-        $certificate = $child->recipientCertificates()
-            ->where('status', 'active')
-            ->where('valid_from', '<=', $yearMonth . '-01')
-            ->where(function ($q) use ($yearMonth) {
-                $q->whereNull('valid_to')
-                  ->orWhere('valid_to', '>=', $yearMonth . '-01');
-            })
-            ->latest('valid_from')
-            ->first();
+        abort_unless($child->facility_id === $facilityId,403);
+        abort_unless($managingOverride === null || $managingOverride === $facilityId,403);
+        return DB::transaction(function()use($child,$yearMonth,$facilityId,$managingOverride){
+        $this->lockMonth($facilityId,$yearMonth);
+        $billed=BillingDetail::where('child_id',$child->id)->whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$facilityId)->where('year_month',$yearMonth))->first();
+        $serviceDate=$billed?null:\App\Models\UsageRecord::where('facility_id',$facilityId)->where('child_id',$child->id)->where('billing_target',true)->whereIn('status',['attended','absent_notice'])->where('date','like',$yearMonth.'%')->get(['date'])->map(fn($r)=>$r->date->format('Y-m-d'))->min();
+        $certificate=RecipientCertificateSelection::forMonth($child->recipientCertificates()->get(),$yearMonth,$billed?->recipient_certificate_id,$serviceDate);
 
-        if (!$certificate || !$certificate->is_cap_management_target) {
+        if (!$certificate || !$certificate->is_cap_management_target || $certificate->is_free_of_charge) {
             return null;
         }
 
@@ -43,18 +44,19 @@ class CopaymentCapService
 
         $managingFacilityId = $managingOverride ?? $certificate->cap_managing_facility_id ?? $facilityId;
 
-        return DB::transaction(function () use ($child, $yearMonth, $managingFacilityId, $capAmount, $certificate) {
+
             $existing = CopaymentCapManagement::where([
                 'child_id' => $child->id,
                 'year_month' => $yearMonth,
                 'managing_facility_id' => $managingFacilityId,
-            ])->first();
+            ])->lockForUpdate()->first();
 
             // 確定済の場合は再計算しない
             if ($existing && $existing->status === 'confirmed') {
                 return $existing->load('details');
             }
 
+            $this->assertMonthUnlocked($facilityId,$yearMonth,$child->id);
             $management = CopaymentCapManagement::updateOrCreate(
                 [
                     'child_id'              => $child->id,
@@ -72,12 +74,14 @@ class CopaymentCapService
                 ->get()
                 ->keyBy('billable_facility_id');
 
+            AuditLog::record('cap.calculation_rows_replaced',$management,
+                ['detail_ids'=>$management->details()->pluck('id')->all()],['source_certificate_id'=>$certificate->id]);
             $management->details()->delete();
 
             // この児童の自社事業所の請求明細
             $billingDetails = BillingDetail::where('child_id', $child->id)
-                ->whereHas('billingPeriod', function ($q) use ($yearMonth) {
-                    $q->where('year_month', $yearMonth);
+                ->whereHas('billingPeriod', function ($q) use ($yearMonth,$facilityId) {
+                    $q->where('year_month', $yearMonth)->where('facility_id',$facilityId);
                 })
                 ->with('billingPeriod.facility')
                 ->get();
@@ -253,7 +257,8 @@ class CopaymentCapService
     public function recomputeAllocation(CopaymentCapManagement $management): void
     {
         DB::transaction(function () use ($management) {
-            $details = $management->details;
+            $management=$this->lockMutable($management);
+            $details = $management->load('details')->details;
             $totalCopayment = (int) $details->sum('copayment_amount');
             $capAmount = $management->cap_amount;
             $managingFacilityId = $management->managing_facility_id;
@@ -284,25 +289,37 @@ class CopaymentCapService
         });
     }
 
+    public function lockMonth(int $facilityId,string $month): void
+    {
+        Facility::whereKey($facilityId)->lockForUpdate()->firstOrFail();
+        BillingPeriod::where('facility_id',$facilityId)->where('year_month',$month)->lockForUpdate()->first();
+    }
+
+    private function assertMonthUnlocked(int $facilityId,string $month,?int $child=null): void
+    {
+        $period=BillingPeriod::where('facility_id',$facilityId)->where('year_month',$month)->first();
+        if($period?->isLocked()&&($child===null||BillingClaimScope::locked($facilityId,$month,$child)))throw ValidationException::withMessages(['billing'=>$month.'の請求は確定・提出済みのため、上限管理の内容は変更できません。正式な訂正手続を確認してください。']);
+    }
+
+    public function lockMutable(CopaymentCapManagement $management,bool $allowConfirmed=false): CopaymentCapManagement
+    {
+        $this->lockMonth($management->managing_facility_id,$management->year_month);
+        $this->assertMonthUnlocked($management->managing_facility_id,$management->year_month,$management->child_id);
+        $locked=CopaymentCapManagement::whereKey($management->id)->lockForUpdate()->firstOrFail();
+        if(!$allowConfirmed&&$locked->status==='confirmed')throw ValidationException::withMessages(['billing'=>'上限管理結果票は確定済みです。請求が未確定の場合だけ、結果票の確定を戻してから修正してください。']);
+        return $locked;
+    }
+
     /**
      * 月次上限管理の一括計算
      */
     public function calculateMonthlyCapManagement(int $facilityId, string $yearMonth): array
     {
+        return DB::transaction(function()use($facilityId,$yearMonth){
+        $this->lockMonth($facilityId,$yearMonth);$this->assertMonthUnlocked($facilityId,$yearMonth);
         $results = [];
 
-        // 上限管理対象の児童を取得
-        $children = Child::where('facility_id', $facilityId)
-            ->whereHas('recipientCertificates', function ($q) use ($yearMonth) {
-                $q->where('is_cap_management_target', true)
-                  ->where('status', 'active')
-                  ->where('valid_from', '<=', $yearMonth . '-01')
-                  ->where(function ($q2) use ($yearMonth) {
-                      $q2->whereNull('valid_to')
-                        ->orWhere('valid_to', '>=', $yearMonth . '-01');
-                  });
-            })
-            ->get();
+        $children=Child::where('facility_id',$facilityId)->whereHas('recipientCertificates')->get();
 
         foreach ($children as $child) {
             $result = $this->calculateCap($child, $yearMonth, $facilityId);
@@ -312,5 +329,6 @@ class CopaymentCapService
         }
 
         return $results;
+        });
     }
 }

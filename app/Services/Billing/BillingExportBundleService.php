@@ -50,42 +50,42 @@ class BillingExportBundleService
             $label = $child->name ?? "ID:{$detail->child_id}";
 
             if (!$cert) {
-                $warnings[] = ['level' => 'error', 'message' => "{$label}: 受給者証が紐付いていません"];
+                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証が紐付いていません"];
                 continue;
             }
             if (!$cert->certificate_number) {
-                $warnings[] = ['level' => 'error', 'message' => "{$label}: 受給者証番号が未登録です"];
+                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証番号が未登録です"];
             }
             if (!$cert->municipality_code || !preg_match('/^\d{6}$/', $cert->municipality_code)) {
-                $warnings[] = ['level' => 'warning', 'message' => "{$label}: 市区町村コードが6桁数字ではありません"];
+                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'warning', 'message' => "{$label}: 市区町村コードが6桁数字ではありません"];
             }
             if ($detail->total_days <= 0) {
-                $warnings[] = ['level' => 'warning', 'message' => "{$label}: 利用日数が0日です"];
+                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'warning', 'message' => "{$label}: 利用日数が0日です"];
             }
             if (!$child?->name_kana) {
-                $warnings[] = ['level' => 'warning', 'message' => "{$label}: カナ氏名が未登録です（明細書・実績記録票のカナ欄が空欄になります）"];
+                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'warning', 'message' => "{$label}: カナ氏名が未登録です（明細書・実績記録票のカナ欄が空欄になります）"];
             }
 
             // 支給量（月間支給日数）超過チェック
             if ($cert->monthly_limit && $detail->total_days > $cert->monthly_limit) {
                 $warnings[] = [
-                    'level'   => 'error',
+                    'child_id'=>$detail->child_id,'level'   => 'error',
                     'message' => "{$label}: 利用日数 {$detail->total_days}日 が受給者証の支給量 {$cert->monthly_limit}日 を超過しています（返戻対象）",
                 ];
             } elseif ($cert->monthly_limit && $detail->total_days === (int) $cert->monthly_limit) {
                 $warnings[] = [
-                    'level'   => 'warning',
+                    'child_id'=>$detail->child_id,'level'   => 'warning',
                     'message' => "{$label}: 利用日数が支給量の上限 {$cert->monthly_limit}日 に達しています",
                 ];
             }
 
             // 受給者証の有効期間チェック
-            $periodDate = $period->year_month . '-01';
+            $periodDate = \App\Models\UsageRecord::where('facility_id',$period->facility_id)->where('child_id',$detail->child_id)->where('billing_target',true)->whereIn('status',['attended','absent_notice'])->where('date','like',$period->year_month.'%')->get(['date'])->map(fn($r)=>$r->date->format('Y-m-d'))->min()??$period->year_month.'-01';
             if ($cert->valid_from && $cert->valid_from->format('Y-m-d') > $periodDate) {
-                $warnings[] = ['level' => 'error', 'message' => "{$label}: 受給者証の有効開始日（{$cert->valid_from->format('Y-m-d')}）が請求対象月より後です"];
+                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証の有効開始日（{$cert->valid_from->format('Y-m-d')}）が請求対象月より後です"];
             }
             if ($cert->valid_to && $cert->valid_to->format('Y-m') < $period->year_month) {
-                $warnings[] = ['level' => 'error', 'message' => "{$label}: 受給者証の有効期限（{$cert->valid_to->format('Y-m-d')}）が請求対象月より前に切れています"];
+                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証の有効期限（{$cert->valid_to->format('Y-m-d')}）が請求対象月より前に切れています"];
             }
         }
 
@@ -103,6 +103,7 @@ class BillingExportBundleService
     public function generateBundle(BillingPeriod $period, ?int $userId = null): BillingExport
     {
 
+        $period=BillingClaimScope::eligible($period);
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $warnings = $this->validate($period);
 
@@ -114,10 +115,10 @@ class BillingExportBundleService
         // 各CSVを生成（NhifCsvExportService が storage/app/billing_csv/ に出力）
         $billingCsvPath     = $this->csv->generateBillingCsv($period);
         $performanceCsvPath = $this->csv->generatePerformanceRecordCsv($period);
-        $capCsvPath         = $this->csv->generateCapManagementCsv($facility->id, $period->year_month);
+        $capCsvPath         = $this->csv->generateCapManagementCsv($facility->id, $period->year_month,$period->claimChildIds,$period->processingMonth);
 
         // ZIP にまとめる
-        $zipRelative = "billing_csv/{$baseName}.zip";
+        $zipRelative = "billing_csv/{$baseName}_".\Illuminate\Support\Str::uuid().".zip";
         $zipAbsolute = Storage::disk('local')->path($zipRelative);
 
         @mkdir(dirname($zipAbsolute), 0755, true);
@@ -143,6 +144,7 @@ class BillingExportBundleService
         $zip->close();
 
         return BillingExport::create([
+            'child_ids'=>$period->claimChildIds,'content_sha256'=>hash_file('sha256',$zipAbsolute),
             'facility_id'       => $facility->id,
             'billing_period_id' => $period->id,
             'kind'              => 'bundle',
