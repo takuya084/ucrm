@@ -42,7 +42,7 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
   AI 下書きは `ai_draft_consented_at`（保護者同意）必須
 - **加算・制度**: 報酬単価・加算要件は推測で実装しない。告示・留意事項通知・自治体ルールを確認し、
   不明な点は条件 JSON（time_category / monthly_limit / rate_based 等）の設定で吸収する
-- **月次請求の入口**: `/billing/workflow` の「今月の請求ボード」（`BillingBoard`）。児童・利用月単位で進行を計算し、主ボタンはサーバーで決定する。
+- **月次請求の入口**: `/billing/workflow` の「請求ボード」（`BillingBoard`）。児童・利用月単位で進行を計算し、主ボタンはサーバーで決定する。
   `BillingChildCase` は保留理由・照合根拠・確定・外部で起きた出来事のみ保存。表示の進行状態を手入力させない。
   提出バッチは対象児童を固定し、3種類のCSVを同じ集合から生成。確定済み児童の再計算は禁止。保留児童だけ追加可能。
   `BILLING_WORKFLOW_REQUIRED` は明示的な施設運用設定（既定 true）。記録の有無によって検証方針を暗黙に切り替えない。
@@ -52,6 +52,6 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
 
 ## テスト
 
-- `php artisan test` — 全テスト（335件）。請求エンジンは `tests/Feature/Billing/` にあり、
+- `php artisan test` — 全テスト（件数は実行結果で確認）。請求エンジンは `tests/Feature/Billing/` にあり、
   請求ロジックを触ったら必ず実行・追加する
 - 主要画面の 200 確認は `tests/Feature/PageSmokeTest.php`。画面を追加したらここにパスを足す

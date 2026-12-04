@@ -1,5 +1,7 @@
 name: Isolated Laravel tests
 on:
+  push:
+    branches: ['codex/billing-ux-phase-*']
   pull_request:
     branches: [main]
 permissions:
@@ -49,7 +51,7 @@ jobs:
           sudo unshare --net -- "${isolated_env[@]}" runuser -u "$runner_user" --preserve-environment -- bash -c '
             set -eu
             php artisan package:discover --ansi
-            php vendor/bin/phpunit --display-warnings --fail-on-warning
+            php artisan test --display-warnings --fail-on-warning
           '
       - uses: docker/setup-qemu-action@v3
         with:

@@ -63,7 +63,8 @@ final class BillingBoard
    if($returned&&!$case?->on_hold){$state=$returned->status==='resubmitted'?'resubmission_wait':'resubmission';$label=$returned->status==='resubmitted'?'再請求済・受付結果待ち':'返戻・再請求の対応';$action='correction';$reason=$returned->return_reason;}
    elseif($correction&&!$case?->on_hold&&($actual['done']||$finalized)){$state=$correction->status==='draft'?'correction':'correction_wait';$label=$correction->status==='accepted'?'過誤承認済・訂正内容を確認':($correction->status==='submitted'?'過誤申立・結果待ち':'過誤申立の準備');$action='correction';$reason=$correction->reason;}
    $token=$this->workflow->hash([$id,$month,$actual['hash'],$case?->getRawOriginal(),$detail?->only(['id','total_amount','copayment_amount','copayment_cap_applied','insurance_amount','cap_result_amount','cap_management_result_code']),$invoice?->only(['id','total_amount','paid_amount','payment_status']),array_map(fn($t)=>[$t['key'],$t['token'],$t['done'],$t['event_revision']??0],$childTasks),$deliveries->get($id)['done']??false,$proxies->get($id)['done']??false]);
-   $rows[]=['child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
+   $holdReason=BillingBoardPresentation::holdReason((bool)$case?->on_hold,(bool)$finalized,$invoice);
+   $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$invoice&&((int)$invoice->paid_amount>(int)$invoice->total_amount)?(int)$invoice->paid_amount-(int)$invoice->total_amount:null,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
     'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$invoice?->paid_amount,'guardian_total'=>$invoice?->total_amount,
@@ -80,6 +81,17 @@ final class BillingBoard
     }else $officeIssues[]=$warning;
    }
   }
+  $names=collect($rows)->groupBy('name');$filterCounts=['attention'=>0,'waiting'=>0,'held'=>0,'all'=>count($rows)];
+  foreach($rows as &$row){
+   $row['filter_group']=BillingBoardPresentation::filter($row);
+   if(isset($filterCounts[$row['filter_group']]))$filterCounts[$row['filter_group']]++;
+   $row['disambiguation']=null;
+   if($names[$row['name']]->count()>1){
+    $sameKana=$names[$row['name']]->filter(fn($other)=>(string)$other['name_kana']===(string)$row['name_kana'])->count()>1;
+    $row['disambiguation']=$sameKana?($row['certificate_suffix']?'受給者証 …'.$row['certificate_suffix']:'受給者証の登録を確認'):$row['name_kana'];
+   }
+   unset($row['name_kana'],$row['certificate_suffix'],$row['role']['certificate_suffix']);
+  }unset($row);
   $primary=['action'=>null,'label'=>'要対応の児童を確認してください','ids'=>[]];
   foreach(['close'=>'実績を締める','calculate'=>'請求を計算する','prepare'=>'確定して提出データを作る','send'=>'送信したことを記録する','invoice'=>'請求書を作る','deliver'=>'請求書の配布を記録する','proxy'=>'代理受領通知の配布を記録する'] as $action=>$label){
    $available=array_values(array_filter($rows,fn($row)=>$row['action']===$action&&($action!=='calculate'||$row['state']!=='calculation_error')&&($action!=='close'||now('Asia/Tokyo')->toDateString()>$month.'-'.Carbon::parse($month.'-01')->endOfMonth()->format('d'))));
@@ -93,7 +105,7 @@ final class BillingBoard
   $exports=$period?BillingExport::where('facility_id',$facility)->where('billing_period_id',$period->id)->where('kind','bundle')->latest('id')->get()->map(fn($e)=>$e->only(['id','file_name','child_ids','is_submitted','submitted_at'])):collect();
   $late=Schema::hasTable('billing_child_cases')?BillingChildCase::where('facility_id',$facility)->where('year_month','<',$month)->whereNull('finalized_at')->with('child:id,name')->get()->map(fn($c)=>['child_id'=>$c->child_id,'name'=>$c->child?->name,'month'=>$c->year_month,'held'=>$c->on_hold])->values():collect();
 
-  return ['month'=>$month,'month_label'=>BillingMonth::label($month),'required'=>(bool)config('billing_workflow.required',true),'available'=>Schema::hasTable('billing_child_cases'),
+  return ['filter_counts'=>$filterCounts,'month'=>$month,'month_label'=>BillingMonth::label($month),'required'=>(bool)config('billing_workflow.required',true),'available'=>Schema::hasTable('billing_child_cases'),
    'office_issues'=>$officeIssues,'revision'=>$overview['revision'],'rows'=>$rows,'primary'=>$primary,'exports'=>$exports,'period_id'=>$period?->id,
    'deadline'=>$tomorrow->copy()->day(config('billing_workflow.submission_day'))->toDateString(),'days_left'=>(int)now('Asia/Tokyo')->startOfDay()->diffInDays($tomorrow->copy()->day(config('billing_workflow.submission_day')),false),
    'close_from'=>$tomorrow->toDateString(),'close_target'=>$tomorrow->copy()->day(config('billing_workflow.close_target_day'))->toDateString(),
@@ -138,7 +150,7 @@ final class BillingBoard
     if($action==='hold'){
      if($row['finalized'])$this->fail($row['name'].'は確定済みです。保留にせず訂正手続を使ってください。');
      $invoice=$row['invoice_id']?GuardianInvoice::find($row['invoice_id']):null;
-     if($invoice&&((int)$invoice->paid_amount>0||$invoice->paid_at||in_array($invoice->payment_status,['partial','paid'],true)))$this->fail('入金記録があるため保留できません。入金・訂正内容を確認してください。');
+     if(BillingBoardPresentation::hasPayment($invoice))$this->fail('入金記録があるため保留できません。入金・訂正内容を確認してください。');
      if(trim($data['reason']??'')==='')$this->fail('月遅れにする理由を入力してください。');
      $case->fill(['on_hold'=>true,'hold_reason'=>$data['reason'],'held_at'=>now()]);
     }elseif($action==='release'){

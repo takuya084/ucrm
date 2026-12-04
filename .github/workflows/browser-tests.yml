@@ -1,5 +1,7 @@
 name: Browser acceptance
 on:
+  push:
+    branches: ['codex/billing-ux-phase-*']
   pull_request:
     branches: [main]
 permissions:

@@ -29,6 +29,7 @@ function save(undo=false){
  <section :aria-label="compact?undefined:title+'の確認記録'" :class="compact?'':task.stale?'rounded-md border border-amber-300 bg-amber-50 p-3':'rounded-md border border-gray-200 bg-white p-3'">
   <div v-if="!compact" class="flex flex-wrap items-start justify-between gap-2"><div><p class="text-sm font-semibold">{{title}}</p><p v-if="task.name" class="mt-1 text-xs text-gray-600">{{task.label}}</p></div><span class="text-xs" :class="task.done?'text-green-700':task.stale?'text-amber-800':'text-gray-600'">{{task.done?'確認済み':task.stale?'内容変更・再確認':task.waiting?'相手からの受領待ち':'未完了'}}</span></div>
   <p v-else-if="task.done||task.stale" class="text-sm" :class="task.done?'text-green-700':'text-amber-800'">{{task.done?'実績を締めました。':'実績に変更があります。もう一度確認して締めてください。'}}</p>
+  <p v-if="task.stale&&task.stale_reason" class="mt-2 text-sm text-amber-900">{{task.stale_reason}}</p>
   <p v-if="!hideReason&&task.reason&&!task.done" class="mt-2 text-sm text-amber-800">{{task.reason}}</p>
   <p v-if="task.recorded_at" class="mt-1 text-xs text-gray-500">記録 {{new Date(task.recorded_at).toLocaleString('ja-JP')}}</p>
   <div v-if="task.done&&task.record" class="mt-2 space-y-1 text-sm text-gray-700">

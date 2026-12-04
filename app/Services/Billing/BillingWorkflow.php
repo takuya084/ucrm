@@ -21,7 +21,18 @@ final class BillingWorkflow
   $hash=$this->hash($source);$event=$events->get($key);$marked=(bool)($event?->payload['done']??false);
   $legacyToken=$legacySource===null?$hash:$this->hash($legacySource);
   $done=$marked && (hash_equals($event->source_hash,$hash)||hash_equals($event->source_hash,$legacyToken));
-  return $extra+['key'=>$key,'label'=>$label,'token'=>$hash,'legacy_token'=>$legacyToken,'done'=>$done,'stale'=>$marked&&!$done,
+  $staleReason=null;
+  if($marked&&!$done){
+   $changes=[];$previous=$event->payload['source_checks']??[];
+   foreach($extra['source_checks']??[] as $label=>$check){
+    if(isset($previous[$label])&&$previous[$label]['hash']!==$check['hash']){
+     $when=$check['updated_at']?'（関連データ最終更新：'.Carbon::parse($check['updated_at'])->timezone('Asia/Tokyo')->format('n/j H:i').'）':'';
+     $changes[]=$label.'が前回確認時と異なります'.$when;
+    }
+   }
+   $staleReason=$changes?implode('。',$changes).'。再確認してください。':'前回確認後に照合対象の内容が変更されています。実績・受給者証・請求明細・書類の記録を確認してください。';
+  }
+  return $extra+['stale_reason'=>$staleReason,'key'=>$key,'label'=>$label,'token'=>$hash,'legacy_token'=>$legacyToken,'done'=>$done,'stale'=>$marked&&!$done,
    'event_revision'=>(int)($event?->id??0),'recorded_at'=>$done?($event->payload['recorded_at']??null):null,
    'record'=>$done?array_intersect_key($event->payload,array_flip(['reference','total_amount','copayment_amount','amount','date','waived','reason','receipt_status','result_code'])):null,
    'can_record'=>true,'reason'=>null];
@@ -77,7 +88,7 @@ final class BillingWorkflow
    $childIssues=array_values(array_filter($issues,fn($issue)=>(int)$issue['child_id']===$child->id));
    $closed=$case?->closed_hash!==null?hash_equals($case->closed_hash,$childHash):$actual['done'];
    $childActual=$actual;$childActual['done']=$closed&&!$childIssues;
-   $actualChildren[$child->id]=['child_id'=>$child->id,'name'=>$child->name,'hash'=>$childHash,'snapshot'=>$childSource,
+   $actualChildren[$child->id]=['child_id'=>$child->id,'name'=>$child->name,'name_kana'=>$child->name_kana,'hash'=>$childHash,'snapshot'=>$childSource,
     'done'=>$childActual['done'],'issues'=>$childIssues,'case_revision'=>$case?->revision??0,
     'changed'=>$case?->closed_hash!==null&&!$closed,'closed_at'=>$case?->closed_at?->toIso8601String(),
     'reason'=>$this->changeReason($case?->closed_snapshot,$childSource)];
@@ -96,14 +107,18 @@ final class BillingWorkflow
    $parties=$cert?->externalFacilities->filter(fn($e)=>$external->has($e->id))->values()??collect();
    $claiming=$detail!==null||$invoice!==null||$records->contains(fn($r)=>$r->child_id===$child->id&&$r->billing_target&&in_array($r->status,['attended','absent_notice'],true));
    if(!$claiming)$role='none';
-   $roleInfo=['no_claim'=>!$claiming,'child_id'=>$child->id,'name'=>$child->name,'role'=>$role,'manager_id'=>$manager?->id,'token'=>$this->hash($roleSource),'certificate_id'=>$cert?->id,'configured_event'=>$override!==null,'default_saved'=>$role==='none'||($role==='self'&&$cert?->cap_managing_facility_id===$facilityId)||($role==='other'&&(int)$cert?->cap_managing_external_facility_id===(int)$manager?->id),
+   $roleInfo=['certificate_suffix'=>$cert?->certificate_number?mb_substr((string)$cert->certificate_number,-4):null,'no_claim'=>!$claiming,'child_id'=>$child->id,'name'=>$child->name,'role'=>$role,'manager_id'=>$manager?->id,'token'=>$this->hash($roleSource),'certificate_id'=>$cert?->id,'configured_event'=>$override!==null,'default_saved'=>$role==='none'||($role==='self'&&$cert?->cap_managing_facility_id===$facilityId)||($role==='other'&&(int)$cert?->cap_managing_external_facility_id===(int)$manager?->id),
     'calculation'=>$detail?['detail_id'=>$detail->id,'total_amount'=>(int)$detail->total_amount,'copayment_before_cap'=>(int)$detail->copayment_amount,'monthly_cap'=>(int)$detail->copayment_cap]:null];$roles[]=$roleInfo;
    $base=[$childHash,$child->id,$role,$manager?->only(['id','facility_number']),$roleSource,
     $cert?->only(['certificate_number','service_type','valid_from','valid_to','copayment_rate'])];
    $amountSource=$detail?->only(['id','total_units','total_amount','copayment_amount','copayment_cap']);
    $base[]=$amountSource;
    $legacyBase=[$legacyActualHash,$child->id,$role,$manager?->only(['id','facility_number']),[$cert?->only(['id','is_cap_management_target','is_free_of_charge','copayment_cap_monthly','cap_managing_facility_id']),$partiesSource],$cert?->only(['certificate_number','service_type','valid_from','valid_to','copayment_rate']),$amountSource];
-   $extra=['child_id'=>$child->id,'name'=>$child->name,'role'=>$role];
+   $extra=['child_id'=>$child->id,'name'=>$child->name,'role'=>$role,'source_checks'=>[
+    '実績・送迎予定'=>['hash'=>$childHash,'updated_at'=>$records->where('child_id',$child->id)->max('updated_at')?->toIso8601String()],
+    '受給者証・上限管理先'=>['hash'=>$this->hash([$roleSource,$cert?->only(['certificate_number','service_type','valid_from','valid_to','copayment_rate'])]),'updated_at'=>$cert?->updated_at?->toIso8601String()],
+    '請求明細'=>['hash'=>$this->hash($amountSource),'updated_at'=>$detail?->updated_at?->toIso8601String()],
+   ]];
    if($role==='unknown'){
     $listTasks[]=$extra+['key'=>'setup:'.$child->id,'label'=>'受給者証と管理事業所を確認','done'=>false,'stale'=>false,'can_record'=>false,'reason'=>'児童ごとの管理役割を設定してください。','token'=>$this->hash($base),'action'=>'setup'];
    }elseif($role==='self'){
@@ -279,7 +294,8 @@ final class BillingWorkflow
     }
     $fresh=$this->overview($facilityId,$month,false);
     $freshTasks=collect($fresh['steps'])->flatMap(fn($step)=>$step['tasks'])->merge([$fresh['later']['grant']])->merge($fresh['later']['proxy']);
-    $hash=$freshTasks->firstWhere('key',$key)['token'];
+    $freshTask=$freshTasks->firstWhere('key',$key);$hash=$freshTask['token'];
+    if(!$undo&&isset($freshTask['source_checks']))$payload['source_checks']=$freshTask['source_checks'];
     if(in_array($action,['list_received','list_sent'],true))$payload['waived']=(bool)($data['waived']??false);
     if($action==='list_received')$payload+=['total_amount'=>$data['total_amount']??null,'copayment_amount'=>$data['copayment_amount']??null];
    }
