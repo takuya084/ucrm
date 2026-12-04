@@ -69,6 +69,14 @@ class PageSmokeTest extends TestCase
         ]);
     }
 
+    public function test_payment_review_page_is_read_only_and_available_for_an_owned_invoice(): void
+    {
+        $this->actingAs($this->user);
+        require_once base_path('tests/Fixtures/guardian-print.php');
+        $fixture=guardianPrintFixture($this->facility,1);
+        $this->get('/billing/workflow/invoices/'.$fixture['invoices'][0]->id.'/payment-review')->assertOk();
+    }
+
     public function test_主要ページが認証済みで200を返す(): void
     {
         $pages = [
