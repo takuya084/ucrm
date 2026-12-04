@@ -16,13 +16,13 @@ final class BillingBoardController extends Controller {
   $facility=$this->facilityId();abort_unless($guardianInvoice->facility_id===$facility,403);
   BillingMonth::remember($request,$guardianInvoice->year_month);
   $guardianInvoice->load('child:id,name');
-  $fields=['total_amount'=>'請求額','paid_amount'=>'累計入金','paid_at'=>'入金日','payment_status'=>'入金状態'];
+  $fields=['total_amount'=>\App\Services\Billing\BillingGuide::text('php_168f40f68c'),'paid_amount'=>\App\Services\Billing\BillingGuide::text('php_569651d9d0'),'paid_at'=>\App\Services\Billing\BillingGuide::text('php_60fd86964b'),'payment_status'=>\App\Services\Billing\BillingGuide::text('php_fe190fb3fe')];
   $format=function($key,$value){
-   if($value===null)return '記録なし';
-   if(in_array($key,['total_amount','paid_amount'],true))return is_numeric($value)?number_format((int)$value).'円':'記録内容を確認';
-   if($key==='payment_status')return \App\Models\GuardianInvoice::PAYMENT_STATUS_LABELS[$value]??'記録内容を確認';
-   if(!is_string($value)||!preg_match('/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/D',$value))return '記録内容を確認';
-   try{return \Carbon\Carbon::parse($value)->format('Y/m/d');}catch(\Throwable){return '記録内容を確認';}
+   if($value===null)return \App\Services\Billing\BillingGuide::text('php_e5c0826623');
+   if(in_array($key,['total_amount','paid_amount'],true))return is_numeric($value)?number_format((int)$value).\App\Services\Billing\BillingGuide::text('php_08002c6675'):\App\Services\Billing\BillingGuide::text('php_8e07af264e');
+   if($key==='payment_status')return \App\Models\GuardianInvoice::PAYMENT_STATUS_LABELS[$value]??\App\Services\Billing\BillingGuide::text('php_8e07af264e');
+   if(!is_string($value)||!preg_match('/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/D',$value))return \App\Services\Billing\BillingGuide::text('php_8e07af264e');
+   try{return \Carbon\Carbon::parse($value)->format('Y/m/d');}catch(\Throwable){return \App\Services\Billing\BillingGuide::text('php_8e07af264e');}
   };
   $history=\App\Models\AuditLog::where('facility_id',$facility)->where('auditable_type',\App\Models\GuardianInvoice::class)->where('auditable_id',$guardianInvoice->id)->whereIn('action',['created','updated'])->orderByDesc('id')->paginate(30)->through(function($entry)use($fields,$format){
    $before=$entry->old_values??[];$after=$entry->new_values??[];$changes=[];
@@ -30,7 +30,7 @@ final class BillingBoardController extends Controller {
    return ['recorded_at'=>$entry->created_at->timezone('Asia/Tokyo')->format('Y/m/d H:i'),'changes'=>$changes];
   });
   \App\Models\AuditLog::record('billing.payment_reviewed',$guardianInvoice);
-  return Inertia::render('Billing/Board/PaymentReview',['review'=>['name'=>$guardianInvoice->child?->name,'month'=>$guardianInvoice->year_month,'month_label'=>BillingMonth::label($guardianInvoice->year_month),'total'=>(int)$guardianInvoice->total_amount,'paid'=>(int)$guardianInvoice->paid_amount,'paid_at'=>$guardianInvoice->paid_at?->format('Y/m/d'),'overpayment'=>max(0,(int)$guardianInvoice->paid_amount-(int)$guardianInvoice->total_amount)],'history'=>$history]);
+  return Inertia::render('Billing/Board/PaymentReview',['review'=>['name'=>$guardianInvoice->child?->name,'month'=>$guardianInvoice->year_month,'month_label'=>BillingMonth::label($guardianInvoice->year_month),'total'=>(int)$guardianInvoice->total_amount,'paid'=>(int)$guardianInvoice->paid_amount,'paid_at'=>$guardianInvoice->paid_at?->format('Y/m/d'),'overpayment'=>max(0,(int)$guardianInvoice->paid_amount-(int)$guardianInvoice->total_amount)],'history'=>$history,'guide'=>\App\Services\Billing\BillingGuide::all()]);
  }
  public function action(Request $request,BillingBoard $board){
   $input=$request->validate([
@@ -57,12 +57,12 @@ final class BillingBoardController extends Controller {
    'shortening_reason'=>['required','in:none,user,school,traffic,facility'],
    'billing_target'=>['required','boolean'],'pickup_done'=>['required','boolean'],'dropoff_done'=>['required','boolean']]);
   $board->updateActual($this->facilityId(),$data['month'],$usageRecord,$data);
-  return to_route('billing.workflow.index',['month'=>$data['month']])->with(['message'=>'この児童の実績を保存しました。実績を再確認して締めてください。','status'=>'success']);
+  return to_route('billing.workflow.index',['month'=>$data['month']])->with(['message'=>\App\Services\Billing\BillingGuide::text('php_ec884c404b'),'status'=>'success']);
  }
  public function download(BillingExport $billingExport){
   abort_unless($billingExport->facility_id===$this->facilityId(),403);
   abort_unless(Storage::disk('local')->exists($billingExport->file_path),404);
-  if($billingExport->content_sha256)abort_unless(hash_equals($billingExport->content_sha256,hash_file('sha256',Storage::disk('local')->path($billingExport->file_path))),409,'出力ファイルの内容が一致しません。');
+  if($billingExport->content_sha256)abort_unless(hash_equals($billingExport->content_sha256,hash_file('sha256',Storage::disk('local')->path($billingExport->file_path))),409,\App\Services\Billing\BillingGuide::text('php_608fa2486e'));
   \App\Models\AuditLog::record('billing.batch_downloaded',$billingExport);
   return Storage::disk('local')->download($billingExport->file_path,$billingExport->file_name);
  }

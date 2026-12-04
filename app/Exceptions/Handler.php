@@ -43,6 +43,11 @@ class Handler extends ExceptionHandler
      */
     public function register()
     {
+        $this->renderable(function (BillingIssueException $e, $request) {
+            $payload=['code'=>$e->issueCode,'values'=>$e->issueValues];
+            if($request->expectsJson()&&!$request->header('X-Inertia'))return response()->json(['message'=>$e->getMessage(),'errors'=>$e->errors(),'issue'=>\App\Services\Billing\IssueCatalog::describe($e->issueCode,$e->issueValues)],422);
+            return redirect()->back()->withInput($request->except($this->dontFlash))->withErrors($e->errors(),$e->errorBag)->with('billing_issue',$payload);
+        });
         $this->reportable(function (Throwable $e) {
             //
         });

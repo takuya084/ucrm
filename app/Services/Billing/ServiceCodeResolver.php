@@ -27,7 +27,7 @@ class ServiceCodeResolver
         ?array $rules = null
     ): ServiceCodeMaster {
         if ($plannedMinutes === null || $plannedMinutes <= 0) {
-            throw new \App\Exceptions\BaseCodeResolutionException('planned_time_missing', '有効な個別支援計画の支援時間がありません。');
+            throw new \App\Exceptions\BaseCodeResolutionException('planned_time_missing', \App\Services\Billing\BillingGuide::text('php_f96faba2bf'));
         }
 
         $query = ServiceCodeMaster::forServiceType($serviceType)
@@ -42,7 +42,7 @@ class ServiceCodeResolver
             $exists = ServiceCodeMaster::forServiceType($serviceType)->ofCategory('base')->exists();
             throw new \App\Exceptions\BaseCodeResolutionException(
                 $exists ? 'base_code_period_mismatch' : 'base_code_missing',
-                $exists ? '対象月に有効な基本報酬コードがありません。' : 'サービス種別に対応する基本報酬コードがありません。'
+                $exists ? \App\Services\Billing\BillingGuide::text('php_07662878f3') : \App\Services\Billing\BillingGuide::text('php_ca6fecfe40')
             );
         }
 
@@ -102,8 +102,8 @@ class ServiceCodeResolver
         if ($matches->count() !== 1) {
             throw new \App\Exceptions\BaseCodeResolutionException(
                 $matches->isEmpty() ? 'base_code_conditions_mismatch' : 'base_code_ambiguous',
-                $matches->isEmpty() ? '学校日・計画時間区分・定員等の適用条件に一致する基本報酬コードがありません。'
-                    : '適用条件で絞り込んでも基本報酬コードが複数残ります。マスターの重複・条件を確認してください。'
+                $matches->isEmpty() ? \App\Services\Billing\BillingGuide::text('php_851a3f1c23')
+                    : \App\Services\Billing\BillingGuide::text('php_30e0f7e198')
             );
         }
         return $matches->first();
@@ -145,7 +145,7 @@ class ServiceCodeResolver
         if($record->status==='attended'&&($record->billing_context['extension_requested']??false)){
             $assessment??=app(BillingTimeAssessment::class)->assess($record,$type);
             $matches=$additions->filter(fn($code)=>isset($code->calculation_rule['extension_tier'])||isset($code->conditions['extension_tier']));
-            if($matches->count()!==1)throw new \App\Exceptions\BaseCodeResolutionException('extension_code_unresolved','延長支援の時間区分に一致する有効な加算コードが1件になりません。加算・減算設定で区分を確認してください。');
+            if($matches->count()!==1)throw new \App\Exceptions\BaseCodeResolutionException('extension_code_unresolved',\App\Services\Billing\BillingGuide::text('php_4b50942818'));
         }
         return $additions;
     }

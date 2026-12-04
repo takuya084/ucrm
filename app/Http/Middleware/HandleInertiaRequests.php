@@ -63,6 +63,7 @@ class HandleInertiaRequests extends Middleware
                 'facility' => fn () => $request->user()?->staff?->facility?->only(['id', 'name']),
                 'staff_role' => fn () => $request->user()?->staff?->role,
             ],
+            'billingIssue'=>function()use($request){$issue=$request->session()->get('billing_issue');return is_array($issue)?\App\Services\Billing\IssueCatalog::describe($issue['code'],$issue['values'],['month'=>$request->session()->get('billing_work_month.'.$request->user()?->staff?->facility_id)]):null;},
             'billingMonthLabel'=>function()use($request){$month=$request->session()->get('billing_work_month.'.$request->user()?->staff?->facility_id);return $month?\App\Services\Billing\BillingMonth::label($month):null;},
             'billingMonth' => fn () => $request->session()->get('billing_work_month.'.$request->user()?->staff?->facility_id),
             'ziggy' => function () use ($request) {

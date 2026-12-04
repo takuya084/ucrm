@@ -91,7 +91,7 @@ class PdfRuntimeTest extends TestCase
         DB::table('usage_records')->where('status','attended')->whereNull('check_out_time')->update(['billing_target'=>false]);
         $period=BillingPeriod::where('year_month','2026-11')->sole();
         try{app(GuardianInvoicePdfService::class)->createInvoicesFromBillingPeriod($period);$this->fail('Incomplete sample data was accepted');}
-        catch(ValidationException $error){$this->assertStringContainsString('billing_detail_missing',$error->getMessage());}
+        catch(ValidationException $error){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$error);$this->assertSame('billing_detail_missing',$error->issueCode);$this->assertStringNotContainsString('billing_detail_missing',$error->getMessage());}
         $payments=GuardianInvoice::where('year_month','2026-11')->get()->keyBy('child_id')->map(fn($i)=>$i->only(['paid_amount','paid_at','payment_method','other_charges','notes']));
         $report=repairReviewBillingSamples($facility->id,'2026-11');
         $this->assertSame(11,$report['details']);$this->assertSame(11,$report['invoices']);

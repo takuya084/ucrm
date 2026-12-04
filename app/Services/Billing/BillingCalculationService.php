@@ -43,7 +43,7 @@ class BillingCalculationService
 
         if ($existing && $existing->isLocked() && $childIds===null) {
             throw new BillingPeriodLockedException(
-                "{$yearMonth} は{$existing->status_label}のため再計算できません。過誤申立・返戻処理を行ってください。"
+                \App\Services\Billing\BillingGuide::text('php_f698159946', ['value1'=>$yearMonth, 'value2'=>$existing->status_label])
             );
         }
 
@@ -52,7 +52,7 @@ class BillingCalculationService
             $locked = BillingPeriod::where('facility_id', $facility->id)
                 ->where('year_month', $yearMonth)->lockForUpdate()->first();
             if ($locked && $locked->isLocked() && $childIds===null) {
-                throw new BillingPeriodLockedException("{$yearMonth} は確定済みのため再計算できません。");
+                throw new BillingPeriodLockedException(\App\Services\Billing\BillingGuide::text('php_fea51fc630', ['value1'=>$yearMonth]));
             }
 
             if($childIds!==null){
@@ -60,7 +60,7 @@ class BillingCalculationService
                 $cases=BillingClaimScope::cases($facility->id,$yearMonth);
                 foreach($childIds as $id){
                     if(BillingClaimScope::locked($facility->id,$yearMonth,$id)||$cases->get($id)?->on_hold)
-                        throw ValidationException::withMessages(['billing'=>'確定済み・保留中の児童は再計算できません。']);
+                        IssueCatalog::raise('calculation_child_locked');
                     if(!Child::where('facility_id',$facility->id)->whereKey($id)->exists())abort(403);
                 }
             }
@@ -94,8 +94,7 @@ class BillingCalculationService
                     || $obsolete->errorClaims()->exists()
                     || $obsolete->claimReturns()->exists()
                     || ClaimReturn::where('resubmitted_billing_detail_id', $obsolete->id)->exists()) {
-                    throw ValidationException::withMessages(['billing' => $yearMonth
-                        . '：請求対象から外れた児童に請求書・返戻・過誤申立の記録があります。関連する記録を保持して処理を中止しました。訂正内容を確認してください。']);
+                    IssueCatalog::raise('calculation_obsolete_referenced',['month'=>$yearMonth]);
                 }
                 $obsolete->dailyServiceRecords()->delete();
                 $obsolete->delete();
@@ -109,8 +108,7 @@ class BillingCalculationService
                     || in_array($invoice->payment_status, ['paid', 'partial'], true);
                 $detail = $period->billingDetails()->find($invoice->billing_detail_id);
                 if ($paid && (!$detail || (int) $invoice->copayment_amount !== (int) $detail->copayment_cap_applied)) {
-                    throw ValidationException::withMessages(['billing' => $yearMonth
-                        . '：入金記録のある請求書の利用者負担額が変わるため、再計算を中止しました。請求書・入金記録は変更していません。訂正内容を確認してください。']);
+                    IssueCatalog::raise('paid_copayment_change',['month'=>$yearMonth,'before'=>(int)$invoice->copayment_amount,'after'=>$detail?(int)$detail->copayment_cap_applied:null,'paid'=>(int)$invoice->paid_amount]);
                 }
             }
 
@@ -178,14 +176,13 @@ class BillingCalculationService
         }
 
         $info=\App\Services\ChildServiceType::forDate($facility->id,$child->id,$usageRecords->first()->date->format('Y-m-d'));
-        if (!$info['type']) throw \Illuminate\Validation\ValidationException::withMessages(['billing'=>$child->name.'：'.$info['reason'].' 児童の記録で受給者証を確認してください。']);
+        if (!$info['type']) IssueCatalog::raise($info['reason_code'],['date'=>$usageRecords->first()->date->format('Y-m-d')]);
         $certificate=RecipientCertificate::findOrFail($info['certificate_id']);
         $serviceType=$info['type'];
 
         $existing = $period->billingDetails()->where('child_id', $child->id)->lockForUpdate()->get();
         if ($existing->count() > 1) {
-            throw ValidationException::withMessages(['billing' => $yearMonth
-                . '：同じ児童に複数のサービス種別の明細があります。元の明細を保持して処理を中止しました。受給者証と明細を確認してください。']);
+            IssueCatalog::raise('service_details_ambiguous',['month'=>$yearMonth]);
         }
         $detail = $existing->first() ?? new BillingDetail();
         // These are derived calculation rows; original attendance and linked financial records stay intact.
@@ -292,7 +289,7 @@ class BillingCalculationService
 
         // 加算コードの適用（月回数上限付きの加算は上限到達で算定しない。例: 欠席時対応加算(Ⅰ) 月4回）
         try {$additions = $this->codeResolver->limitedAdditions($record, $facility, $yearMonth,$additionMonthlyCounts);}
-        catch(\App\Exceptions\BaseCodeResolutionException $e){throw \Illuminate\Validation\ValidationException::withMessages(['billing'=>$record->date->format('Y-m-d').'（児童ID '.$record->child_id.'） '.$e->getMessage()]);}
+        catch(\App\Exceptions\BaseCodeResolutionException $e){IssueCatalog::raise($e->issueCode??$e->reason,$e->issueValues+['date'=>$record->date->format('Y-m-d')]);}
         foreach ($additions as $addition) {
             DailyServiceRecord::create([
                 'calculation_snapshot'  => $snapshot,

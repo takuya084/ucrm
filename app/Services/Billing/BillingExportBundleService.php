@@ -33,59 +33,52 @@ class BillingExportBundleService
         $facility = $period->facility;
 
         if (!$facility->facility_code || !preg_match('/^\d{10}$/', $facility->facility_code)) {
-            $warnings[] = ['level' => 'error', 'message' => "事業所番号が10桁の数字ではありません（現在値: {$facility->facility_code}）"];
+            $warnings[] = IssueCatalog::warning('facility_code_invalid',['current'=>$facility->facility_code],'error',['month'=>$period->year_month]);
         }
 
         if (!$facility->area_category_code) {
-            $warnings[] = ['level' => 'error', 'message' => '地域区分コードが未設定です（施設情報で設定してください。明細書の必須項目です）'];
+            $warnings[] = IssueCatalog::warning('area_category_missing',[],'error',['month'=>$period->year_month]);
         }
 
         if ($period->billingDetails->isEmpty()) {
-            $warnings[] = ['level' => 'error', 'message' => '請求明細が0件です。計算を実行してください。'];
+            $warnings[] = IssueCatalog::warning('details_empty',['month'=>$period->year_month],'error',['month'=>$period->year_month]);
         }
 
         foreach ($period->billingDetails as $detail) {
             $child = $detail->child;
             $cert  = $detail->recipientCertificate;
-            $label = $child->name ?? "ID:{$detail->child_id}";
 
             if (!$cert) {
-                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証が紐付いていません"];
+                $warnings[] = IssueCatalog::warning('certificate_unlinked',[],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
                 continue;
             }
             if (!$cert->certificate_number) {
-                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証番号が未登録です"];
+                $warnings[] = IssueCatalog::warning('certificate_number_missing',[],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             }
             if (!$cert->municipality_code || !preg_match('/^\d{6}$/', $cert->municipality_code)) {
-                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'warning', 'message' => "{$label}: 市区町村コードが6桁数字ではありません"];
+                $warnings[] = IssueCatalog::warning('municipality_code_invalid',['current'=>$cert->municipality_code],'warning',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             }
             if ($detail->total_days <= 0) {
-                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'warning', 'message' => "{$label}: 利用日数が0日です"];
+                $warnings[] = IssueCatalog::warning('usage_days_zero',['month'=>$period->year_month],'warning',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             }
             if (!$child?->name_kana) {
-                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'warning', 'message' => "{$label}: カナ氏名が未登録です（明細書・実績記録票のカナ欄が空欄になります）"];
+                $warnings[] = IssueCatalog::warning('child_kana_missing',[],'warning',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             }
 
             // 支給量（月間支給日数）超過チェック
             if ($cert->monthly_limit && $detail->total_days > $cert->monthly_limit) {
-                $warnings[] = [
-                    'child_id'=>$detail->child_id,'level'   => 'error',
-                    'message' => "{$label}: 利用日数 {$detail->total_days}日 が受給者証の支給量 {$cert->monthly_limit}日 を超過しています（返戻対象）",
-                ];
+                $warnings[] = IssueCatalog::warning('quantity_exceeded',['month'=>$period->year_month,'days'=>(int)$detail->total_days,'limit'=>(int)$cert->monthly_limit],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             } elseif ($cert->monthly_limit && $detail->total_days === (int) $cert->monthly_limit) {
-                $warnings[] = [
-                    'child_id'=>$detail->child_id,'level'   => 'warning',
-                    'message' => "{$label}: 利用日数が支給量の上限 {$cert->monthly_limit}日 に達しています",
-                ];
+                $warnings[] = IssueCatalog::warning('quantity_at_limit',['month'=>$period->year_month,'limit'=>(int)$cert->monthly_limit],'warning',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             }
 
             // 受給者証の有効期間チェック
             $periodDate = \App\Models\UsageRecord::where('facility_id',$period->facility_id)->where('child_id',$detail->child_id)->where('billing_target',true)->whereIn('status',['attended','absent_notice'])->where('date','like',$period->year_month.'%')->get(['date'])->map(fn($r)=>$r->date->format('Y-m-d'))->min()??$period->year_month.'-01';
             if ($cert->valid_from && $cert->valid_from->format('Y-m-d') > $periodDate) {
-                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証の有効開始日（{$cert->valid_from->format('Y-m-d')}）が請求対象月より後です"];
+                $warnings[] = IssueCatalog::warning('certificate_starts_later',['date'=>$periodDate,'valid_from'=>$cert->valid_from->format('Y-m-d')],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             }
             if ($cert->valid_to && $cert->valid_to->format('Y-m') < $period->year_month) {
-                $warnings[] = ['child_id'=>$detail->child_id,'level' => 'error', 'message' => "{$label}: 受給者証の有効期限（{$cert->valid_to->format('Y-m-d')}）が請求対象月より前に切れています"];
+                $warnings[] = IssueCatalog::warning('certificate_expired_for_month',['month'=>$period->year_month,'valid_to'=>$cert->valid_to->format('Y-m-d')],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
             }
         }
 

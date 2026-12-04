@@ -128,7 +128,7 @@ class SchoolCalendarTest extends TestCase
     {
         $record=UsageRecord::create(['facility_id'=>$this->facility->id,'child_id'=>$this->child->id,'date'=>'2026-07-01','status'=>'attended','is_school_day'=>true]);
         try {app(\App\Services\Billing\BillingCompletenessGuard::class)->resolve($record,$this->facility,'houday','2026-07');$this->fail('Unconfirmed school day must block billing');}
-        catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('school_day_unconfirmed',json_encode($e->errors()));}
+        catch(\Illuminate\Validation\ValidationException $e){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);$this->assertSame('school_day_unconfirmed',$e->issueCode);$this->assertStringNotContainsString('school_day_unconfirmed',$e->getMessage());}
     }
     public function test_month_end_historical_attendance_still_includes_the_child(): void
     {

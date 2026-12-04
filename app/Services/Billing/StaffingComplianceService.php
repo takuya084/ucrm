@@ -78,29 +78,17 @@ class StaffingComplianceService
             $label = Carbon::parse($date)->format('n/j');
 
             if ($actual < $required) {
-                $warnings[] = [
-                    'level'   => 'error',
-                    'date'    => (string) $date,
-                    'message' => "{$label}: 利用児童 {$childCount}名 に対して出勤スタッフ {$actual}名（基準 {$required}名）— 人員配置基準未達（減算対象の可能性）",
-                ];
+                $warnings[] = IssueCatalog::warning('staffing_insufficient',['date'=>$date,'children'=>$childCount,'actual'=>$actual,'required'=>$required],'error',['date'=>(string)$date,'month'=>$yearMonth]);
             }
             if (!$hasLeader) {
-                $warnings[] = [
-                    'level'   => 'warning',
-                    'date'    => (string) $date,
-                    'message' => "{$label}: 児発管の勤務が確認できません",
-                ];
+                $warnings[] = IssueCatalog::warning('staffing_leader_missing',['date'=>$date],'warning',['date'=>(string)$date,'month'=>$yearMonth]);
             }
         }
 
         // 利用実績はあるがシフトが全く登録されていない日
         $noShiftDates = array_diff(array_keys($childCountByDate), array_keys($byDate));
         foreach ($noShiftDates as $date) {
-            $warnings[] = [
-                'level'   => 'warning',
-                'date'    => (string) $date,
-                'message' => Carbon::parse($date)->format('n/j') . ': 利用実績があるがシフトが未登録です',
-            ];
+            $warnings[] = IssueCatalog::warning('staffing_shift_missing',['date'=>$date],'warning',['date'=>(string)$date,'month'=>$yearMonth]);
         }
 
         return $warnings;
