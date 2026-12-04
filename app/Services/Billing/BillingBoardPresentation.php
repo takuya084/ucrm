@@ -24,9 +24,9 @@ final class BillingBoardPresentation
 
     public static function holdReason(bool $held, bool $finalized, ?GuardianInvoice $invoice): ?string
     {
-        if ($held) return 'すでに月遅れとして保留しています。';
-        if ($finalized) return '確定済みのため、訂正手続を確認してください。';
-        if (self::hasPayment($invoice)) return '入金記録があります。請求書・入金記録を確認してください。';
+        if ($held) return \App\Services\Billing\BillingGuide::text('php_f7a430e0d6');
+        if ($finalized) return \App\Services\Billing\BillingGuide::text('php_cf650a04d3');
+        if (self::hasPayment($invoice)) return \App\Services\Billing\BillingGuide::text('php_a068a95e07');
         return null;
     }
 }

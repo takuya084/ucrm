@@ -190,7 +190,7 @@ class BillingBoardTest extends TestCase {
   $id=$this->ids()[2];$detail=BillingDetail::where('child_id',$id)->firstOrFail();GuardianInvoice::where('billing_detail_id',$detail->id)->delete();$detail->delete();
   config(['billing_workflow.required'=>false]);
   try{app(\App\Services\Billing\NhifCsvExportService::class)->generateBillingCsv($this->fixture['period']);$this->fail('Omitted child was accepted.');}
-  catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('billing_detail_missing',collect($e->errors())->flatten()->first());}
+  catch(\Illuminate\Validation\ValidationException $e){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);$this->assertSame('billing_detail_missing',$e->issueCode);$this->assertStringNotContainsString('billing_detail_missing',$e->getMessage());}
  }
  public function test_inline_actual_change_is_scoped_and_preserves_other_children_and_existing_context():void {
   $ids=$this->ids();$this->closeAll();$record=UsageRecord::where('child_id',$ids[0])->firstOrFail();$record->update(['billing_context'=>['extension_requested'=>false,'actual_support_minutes'=>120]]);

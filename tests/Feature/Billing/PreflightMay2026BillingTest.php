@@ -182,7 +182,9 @@ class PreflightMay2026BillingTest extends TestCase
             $this->fail('Incomplete billing must be rejected');
         } catch (\Illuminate\Validation\ValidationException $e) {
             $message = $e->errors()['billing'][0];
-            $this->assertStringContainsString($reason, $message);
+            $this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);
+            $this->assertSame($reason,$e->reason);
+            $this->assertStringNotContainsString($reason,$message);
             $this->assertStringContainsString('2026-05-07', $message);
         }
     }
@@ -332,7 +334,8 @@ class PreflightMay2026BillingTest extends TestCase
         $this->from('/billing')->post('/billing/calculate', ['year_month' => '2026-05'])
             ->assertRedirect('/billing')->assertSessionHasErrors('billing');
         $this->assertStringContainsString('2026-05-07', session('errors')->first('billing'));
-        $this->assertStringContainsString('planned_time_missing', session('errors')->first('billing'));
+        $this->assertSame('planned_support_missing',session('billing_issue.code'));
+        $this->assertStringNotContainsString('planned_time_missing',session('errors')->first('billing'));
         $this->noNewBilling();
     }
 
@@ -355,7 +358,7 @@ class PreflightMay2026BillingTest extends TestCase
         \Illuminate\Support\Facades\Storage::disk('local')->put('billing_csv/legacy.zip', 'synthetic legacy export');
         $this->get('/billing/'.$period->id)->assertOk()->assertInertia(fn ($page) => $page
             ->component('Billing/Show')
-            ->where('billingBlocker', fn ($message) => str_contains($message, 'base_record_incomplete')));
+            ->where('billingBlocker', fn ($message) => str_contains($message, '基本報酬実績')&&!str_contains($message,'base_record_incomplete')));
         $this->patchJson('/billing/'.$period->id.'/confirm')->assertUnprocessable()->assertJsonValidationErrors('billing');
         $this->assertSame('draft', $period->fresh()->status);
         $this->postJson('/billing/invoices/generate', ['year_month' => '2026-05'])->assertUnprocessable();

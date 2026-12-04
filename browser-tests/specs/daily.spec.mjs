@@ -1307,3 +1307,16 @@ test('phase 1 duplicate names show only the selected certificate suffix when kan
  await expect(page.getByRole('article').filter({hasText:'受給者証 …0001'})).toHaveCount(1);await expect(page.getByRole('article').filter({hasText:'受給者証 …0002'})).toHaveCount(1);
  await expect(page.getByRole('article').getByText('児童ID',{exact:false})).toHaveCount(0);
 });
+
+test('phase 2 board explains problems and actions without exposing machine diagnostics',async({page})=>{
+ fixture('billing-workflow-issues');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
+ const child=page.getByRole('article').first();await child.getByRole('button',{name:/入力漏れを修正|実績を確認|計算条件を確認|必要な書類を確認/}).first().click();
+ const issue=child.getByTestId('billing-issue');await expect(issue).toBeVisible();
+ for(const text of ['なぜ確認が必要か','直す・確認する方法','確認した後','次から防ぐには'])await expect(issue.getByText(text,{exact:true})).toBeVisible();
+ await issue.getByText('次から防ぐには',{exact:true}).click();await expect(issue).toContainText('確認');
+ expect(await page.locator('main').innerText()).not.toMatch(/児童ID|billing_detail_missing|planned_time_missing|SQLSTATE|pii:v1:/);
+ const guide=child.getByTestId('billing-action-guide').first();await guide.getByText('この操作について',{exact:true}).click();
+ for(const text of ['変わること','取り消し・訂正','外で次にすること','なぜ今行うか'])await expect(guide.getByText(text,{exact:true})).toBeVisible();
+ const reference=page.getByTestId('billing-reference');await reference.getByText('作業・書類の意味を確認',{exact:true}).click();
+ const doc=reference.locator('details').filter({has:page.getByText('利用者負担額一覧表',{exact:true})});await doc.locator('summary').click();await expect(doc).toContainText('上限管理をする事業所');
+});
