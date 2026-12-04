@@ -5,6 +5,24 @@ namespace App\Services\Billing;
 final class IssueDefinitions
 {
  public static function all():array {return [
+    'certificate_overlap' => [
+        'text' => '{date}：有効な受給者証が重複しています。',
+        'category' => 'certificate', 'title' => '受給者証を確認',
+        'why' => '対象日に使う受給者証を登録内容から1枚に特定できていません。',
+        'fix_label' => '受給者証の有効期間・状態を確認', 'fix' => 'certificate',
+        'after' => '原本と有効期間・状態を照合し、正しい内容へ修正してから計算してください。',
+        'prevent' => '更新時は、旧証と新証の有効期間と対象の利用日を照らして確認しましょう。',
+        'blocks' => 'submission',
+    ],
+    'certificate_missing_date' => [
+        'text' => '{date}：この日に有効な受給者証がありません。',
+        'category' => 'certificate', 'title' => '受給者証を確認',
+        'why' => '対象日に使う受給者証を登録内容から1枚に特定できていません。',
+        'fix_label' => '受給者証の有効期間・状態を確認', 'fix' => 'certificate',
+        'after' => '原本と有効期間・状態を照合し、正しい内容へ修正してから計算してください。',
+        'prevent' => '更新時は、旧証と新証の有効期間と対象の利用日を照らして確認しましょう。',
+        'blocks' => 'submission',
+    ],
     'selection_outside_month' => [
         'text' => '選択した児童がこの事業所・利用月に存在しません。',
         'category' => 'board',
@@ -637,8 +655,8 @@ final class IssueDefinitions
         'category' => 'time',
         'title' => '計画と実績時間を確認',
         'why' => '登録した計画・実績・確認項目が、現在の算定ルールの検証を通っていません。',
-        'fix_label' => '計画と出欠の入力を確認',
-        'fix' => 'actual',
+        'fix_label' => '個別支援計画の支援時間を確認',
+        'fix' => 'certificate',
         'after' => '根拠資料と入力を照合して修正し、この児童を再計算してください。',
         'prevent' => '予定の送迎時刻と、実際の来所・退所時刻を区別して記録しましょう。',
         'blocks' => 'submission',
@@ -978,8 +996,8 @@ final class IssueDefinitions
         'category' => 'guard',
         'title' => '計画と実績時間を確認',
         'why' => '登録した計画・実績・確認項目が、現在の算定ルールの検証を通っていません。',
-        'fix_label' => '計画と出欠の入力を確認',
-        'fix' => 'actual',
+        'fix_label' => '個別支援計画の支援時間を確認',
+        'fix' => 'certificate',
         'after' => '根拠資料と入力を照合して修正し、この児童を再計算してください。',
         'prevent' => '予定の送迎時刻と、実際の来所・退所時刻を区別して記録しましょう。',
         'blocks' => 'submission',
@@ -1700,7 +1718,7 @@ final class IssueDefinitions
         'blocks' => 'submission',
     ],
     'reason_e5f491cf80' => [
-        'text' => '上限管理の金額を再確認してください。確定済みなら上限管理の明細で確定を戻して再計算してください。',
+        'text' => '上限管理の金額を再確認してください。確定済みの金額を直す場合は、訂正手続を確認してください。',
         'category' => 'workflow',
         'title' => '記録の確認が必要です',
         'why' => '入力や書類の記録を確認し、次の作業へ進めるか確かめる必要があります。',

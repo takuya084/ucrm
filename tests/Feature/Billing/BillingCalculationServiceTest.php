@@ -322,7 +322,7 @@ class BillingCalculationServiceTest extends TestCase
         $this->createUsageRecord('2026-05-07');
         \Illuminate\Support\Facades\DB::table('child_school_days')->delete();
         $this->expectException(\Illuminate\Validation\ValidationException::class);
-        $this->expectExceptionMessage('school_day_unconfirmed');
+        $this->expectExceptionMessage('学校日・休業日が未設定');
         $this->service()->calculateMonthlyBilling($this->facility->id,'2026-05');
     }
 

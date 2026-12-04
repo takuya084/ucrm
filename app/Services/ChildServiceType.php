@@ -16,6 +16,7 @@ class ChildServiceType
         $type=$certificate && isset(self::LABELS[$certificate->service_type])?$certificate->service_type:null;
         return ['type'=>$type,'label'=>self::LABELS[$type]??'未設定',
             'certificate_id'=>$certificate?->id,
+            'reason_code'=>$type?null:($valid->count()>1?'certificate_overlap':($certificate?'certificate_service_type':'certificate_missing_date')),
             'reason'=>$type?null:($valid->count()>1?'有効な受給者証が重複しています。':($certificate?'受給者証のサービス種別が未設定です。':'この日に有効な受給者証がありません。'))];
     }
 

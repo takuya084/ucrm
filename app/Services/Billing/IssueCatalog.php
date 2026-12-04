@@ -48,7 +48,7 @@ final class IssueCatalog
   if($kind==='reload')return $fix+['action'=>'reload'];
   if($kind==='payment'&&!empty($context['invoice_id']))return $fix+['href'=>route('billing.board.payment-review',$context['invoice_id'])];
   if($kind==='facility')return $fix+['href'=>route('facility.edit')];
-  if($kind==='settings')return $fix+['href'=>route('billing.settings.rules')];
+  if($kind==='settings')return $fix+['href'=>route('billing.settings.service-codes')];
   if($kind==='shifts'){
    $date=$context['date']??($month?($month.'-01'):now('Asia/Tokyo')->toDateString());
    return $fix+['href'=>route('shifts.index',['year'=>(int)substr($date,0,4)]).'#shift-month-'.(int)substr($date,5,2)];

@@ -258,4 +258,29 @@ class BillingBoardTest extends TestCase {
   $this->patchJson('/billing/workflow/actual/'.$record->id,['month'=>'2026-07','child_id'=>$ids[2],'token'=>$row['token'],'status'=>'attended','check_in_time'=>'15:05','check_out_time'=>'17:05','pickup_done'=>true,'dropoff_done'=>true,'billing_target'=>true,'shortening_reason'=>'none','school_day'=>false])->assertRedirect()->assertSessionHasNoErrors();
   $this->assertFalse(\App\Services\SchoolDayCalendar::value($this->facility->id,$ids[2],'2026-07-01'));$this->assertSame($other,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
  }
+ public function test_catalog_errors_are_encrypted_and_board_projects_safe_concrete_guidance():void {
+  $child=$this->fixture['children'][0];$id=$child->id;
+  $child->supportPlans()->get()->each(fn($plan)=>$plan->update(['planned_start_time'=>null,'planned_end_time'=>null,'planned_duration_minutes'=>0]));
+  $invoice=$this->fixture['invoices'][0];$before=$invoice->fresh()->getRawOriginal();
+  $this->act('close',[$id])->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('calculate',[$id])->assertRedirect()->assertSessionHasNoErrors();
+  $case=BillingChildCase::where('facility_id',$this->facility->id)->where('child_id',$id)->where('year_month','2026-07')->sole();
+  $this->assertSame('planned_support_missing',json_decode($case->last_error,true)['code']);
+  $this->assertStringNotContainsString('planned_support_missing',$case->getRawOriginal('last_error'));
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);$this->assertSame('calculation_error',$row['state']);
+  $this->assertSame('planned_support_missing',$row['issue']['code']);$this->assertStringContainsString('2026-07-01',$row['reason']);
+  $this->assertStringNotContainsString('planned_support_missing',$row['reason']);$this->assertStringNotContainsString('児童ID',$row['reason']);
+  $this->assertSame($before,$invoice->fresh()->getRawOriginal());
+ }
+ public function test_export_catalog_keeps_existing_warning_levels_and_removes_repeated_child_name():void {
+  $period=$this->fixture['period'];$child=$this->fixture['children'][0];
+  $this->facility->update(['facility_code'=>'12','area_category_code'=>null]);
+  $child->recipientCertificates()->firstOrFail()->update(['monthly_limit'=>1,'municipality_code'=>'12']);
+  $period->billingDetails()->where('child_id',$child->id)->sole()->update(['total_days'=>2]);
+  $warnings=app(\App\Services\Billing\BillingExportBundleService::class)->validate($period->fresh());
+  foreach(['facility_code_invalid'=>'error','area_category_missing'=>'error','quantity_exceeded'=>'error','municipality_code_invalid'=>'warning'] as $code=>$level){
+   $warning=collect($warnings)->firstWhere('code',$code);$this->assertNotNull($warning,$code);$this->assertSame($level,$warning['level']);
+   $this->assertSame($level==='error'?'submission':'warning',$warning['issue']['blocks']);$this->assertStringNotContainsString($child->name,$warning['message']);
+  }
+ }
 }

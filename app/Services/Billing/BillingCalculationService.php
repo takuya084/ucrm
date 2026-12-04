@@ -176,7 +176,7 @@ class BillingCalculationService
         }
 
         $info=\App\Services\ChildServiceType::forDate($facility->id,$child->id,$usageRecords->first()->date->format('Y-m-d'));
-        if (!$info['type']) IssueCatalog::raise('certificate_unavailable',['date'=>$usageRecords->first()->date->format('Y-m-d')]);
+        if (!$info['type']) IssueCatalog::raise($info['reason_code'],['date'=>$usageRecords->first()->date->format('Y-m-d')]);
         $certificate=RecipientCertificate::findOrFail($info['certificate_id']);
         $serviceType=$info['type'];
 

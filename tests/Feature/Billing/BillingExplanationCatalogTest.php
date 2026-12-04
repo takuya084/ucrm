@@ -28,7 +28,7 @@ REGEX
    foreach($matches[1] as $code)$this->assertTrue(IssueCatalog::has($code),$class.':'.$code);
    $this->assertStringNotContainsString('ValidationException::withMessages',$source,$class);
   }
-  foreach(['planned_time_missing','billing_time_unconfirmed','base_code_period_mismatch','base_code_missing','base_code_conditions_mismatch','base_code_ambiguous','extension_code_unresolved'] as $code)$this->assertTrue(IssueCatalog::has($code));
+  foreach(['planned_time_missing','billing_time_unconfirmed','base_code_period_mismatch','base_code_missing','base_code_conditions_mismatch','base_code_ambiguous','extension_code_unresolved','certificate_overlap','certificate_missing_date'] as $code)$this->assertTrue(IssueCatalog::has($code));
  }
  public function test_all_blocked_states_include_a_fix_even_before_a_case_exists():void {
   // Exercise projection with absent optional records, not a copy of its own definitions.
@@ -50,6 +50,7 @@ REGEX
  }
  public function test_all_board_copy_references_exist_and_vue_does_not_embed_explanatory_copy():void {
   $ui=BillingGuide::all()['ui'];
+  $this->assertStringNotContainsString('児童ID',json_encode($ui,JSON_UNESCAPED_UNICODE));
   foreach(['resources/js/Pages/Billing/Board/Index.vue','resources/js/Pages/Billing/Board/PaymentReview.vue','resources/js/Components/BillingWorkflowTask.vue','resources/js/Components/BillingIssuePanel.vue','resources/js/Components/BillingActionGuide.vue'] as $file){
    $source=file_get_contents(base_path($file));$this->assertDoesNotMatchRegularExpression('/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}]/u',$source,$file);
    preg_match_all("/\\bt\\('([^']+)'/",$source,$matches);foreach($matches[1] as $key)$this->assertArrayHasKey($key,$ui,$file);

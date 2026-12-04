@@ -34,3 +34,8 @@
 `BillingExplanationCatalogTest`、ブラウザの `phase 2 board explains problems and actions without exposing machine diagnostics`。従来の「例外文に内部コードが含まれる」テストは、診断プロパティと人向けメッセージの分離を検証する形へ変更する。
 
 全PHPテスト・ビルド・PC／スマートフォンの結果は、このフェーズのPRに実行結果を記載する。
+
+## 制度用語の参照先
+
+- こども家庭庁「障害児通所給付費に係る通所給付決定事務等について」：上限管理の書類の目的・作成者・受渡し先は、第5・利用者負担の上限額管理事務を確認（2026-12-05確認）。[資料一覧](https://www.cfa.go.jp/policies/shougaijishien/shisaku/jimushori_yoryo)、[事務処理要領・印刷頁58〜61付近](https://www.cfa.go.jp/assets/contents/node/basic_page/field_ref_resources/b27810b0-7802-444c-a95d-22841bdf3eca/94eecc1f/20260423_policies_shougaijishien_shisaku_jimushori_yoryo_54.pdf#page=60)。
+- 代理受領後の額の通知：[e-Gov「児童福祉法に基づく指定通所支援の事業等の人員、設備及び運営に関する基準」第25条および放課後等デイサービスへの準用規定](https://laws.e-gov.go.jp/law/424M60000100015)。このフェーズで通知義務や期限の判定を追加・変更するものではない。

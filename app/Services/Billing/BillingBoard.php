@@ -251,8 +251,8 @@ final class BillingBoard
   $scoped->processingMonth=max(str_replace('-','',Carbon::parse($month.'-01')->addMonth()->format('Y-m')),now('Asia/Tokyo')->format('Ym'));
   app(BillingCompletenessGuard::class)->assertPeriod($scoped);
   $warnings=app(BillingExportBundleService::class)->validate($scoped);
-  $errors=array_column(array_values(array_filter($warnings,fn($w)=>$w['level']==='error')),'message');
-  if($errors)$this->fail(implode("\n",$errors));
+  $errors=array_values(array_filter($warnings,fn($w)=>$w['level']==='error'));
+  if($errors)IssueCatalog::raise($errors[0]['code'],$errors[0]['values'],'board');
   foreach($rows as $row){$case=$this->getCase($facility,$month,$row['child_id']);$case->fill(['finalized_at'=>now(),'revision'=>(int)$case->revision+1])->save();
    $detail=$period->billingDetails()->where('child_id',$row['child_id'])->sole();$detail->update(['status'=>'confirmed']);}
   if(!$period->isLocked())$period->update(['status'=>'confirmed','confirmed_by'=>auth()->user()?->staff?->id]);
