@@ -11,6 +11,27 @@ final class BillingBoardController extends Controller {
   $month=BillingMonth::resolve($request,true);
   return Inertia::render('Billing/Board/Index',['board'=>$board->state($this->facilityId(),$month)]);
  }
+ /** Read-only review remains available when financial output validation correctly blocks a draft. */
+ public function paymentReview(Request $request,\App\Models\GuardianInvoice $guardianInvoice){
+  $facility=$this->facilityId();abort_unless($guardianInvoice->facility_id===$facility,403);
+  BillingMonth::remember($request,$guardianInvoice->year_month);
+  $guardianInvoice->load('child:id,name');
+  $fields=['total_amount'=>'請求額','paid_amount'=>'累計入金','paid_at'=>'入金日','payment_status'=>'入金状態'];
+  $format=function($key,$value){
+   if($value===null)return '記録なし';
+   if(in_array($key,['total_amount','paid_amount'],true))return is_numeric($value)?number_format((int)$value).'円':'記録内容を確認';
+   if($key==='payment_status')return \App\Models\GuardianInvoice::PAYMENT_STATUS_LABELS[$value]??'記録内容を確認';
+   if(!is_string($value)||!preg_match('/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/D',$value))return '記録内容を確認';
+   try{return \Carbon\Carbon::parse($value)->format('Y/m/d');}catch(\Throwable){return '記録内容を確認';}
+  };
+  $history=\App\Models\AuditLog::where('facility_id',$facility)->where('auditable_type',\App\Models\GuardianInvoice::class)->where('auditable_id',$guardianInvoice->id)->whereIn('action',['created','updated'])->orderByDesc('id')->paginate(30)->through(function($entry)use($fields,$format){
+   $before=$entry->old_values??[];$after=$entry->new_values??[];$changes=[];
+   foreach($fields as $key=>$label)if(array_key_exists($key,$after))$changes[]=['label'=>$label,'before'=>$format($key,$before[$key]??null),'after'=>$format($key,$after[$key])];
+   return ['recorded_at'=>$entry->created_at->timezone('Asia/Tokyo')->format('Y/m/d H:i'),'changes'=>$changes];
+  });
+  \App\Models\AuditLog::record('billing.payment_reviewed',$guardianInvoice);
+  return Inertia::render('Billing/Board/PaymentReview',['review'=>['name'=>$guardianInvoice->child?->name,'month'=>$guardianInvoice->year_month,'month_label'=>BillingMonth::label($guardianInvoice->year_month),'total'=>(int)$guardianInvoice->total_amount,'paid'=>(int)$guardianInvoice->paid_amount,'paid_at'=>$guardianInvoice->paid_at?->format('Y/m/d'),'overpayment'=>max(0,(int)$guardianInvoice->paid_amount-(int)$guardianInvoice->total_amount)],'history'=>$history]);
+ }
  public function action(Request $request,BillingBoard $board){
   $input=$request->validate([
    'month'=>['required','date_format:Y-m'],'action'=>['required','in:close,calculate,prepare,send,invoice,hold,release,receipt,grant,deliver,proxy,payment'],

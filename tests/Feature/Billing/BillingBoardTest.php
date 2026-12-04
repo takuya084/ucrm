@@ -56,6 +56,20 @@ class BillingBoardTest extends TestCase {
   $invoice=$this->fixture['invoices'][0];$invoice->update(['paid_amount'=>800,'copayment_amount'=>200,'total_amount'=>200,'payment_status'=>'paid','paid_at'=>'2026-07-10']);$before=$invoice->fresh()->getRawOriginal();
   $row=collect($this->state()['rows'])->firstWhere('child_id',$invoice->child_id);$this->assertSame(600,$row['overpayment']);$this->assertSame('attention',$row['filter_group']);$this->assertFalse($row['can_hold']);$this->assertSame($before,$invoice->fresh()->getRawOriginal());
  }
+ public function test_payment_review_is_available_without_financial_approval_and_keeps_tenant_history_private():void {
+  $invoice=$this->fixture['invoices'][0];$invoice->update(['paid_amount'=>800,'total_amount'=>200,'copayment_amount'=>200,'paid_at'=>'2026-07-10','payment_status'=>'paid']);$before=$invoice->fresh()->getRawOriginal();
+  $other=Facility::create(['name'=>'【架空】別施設']);\App\Models\AuditLog::create(['facility_id'=>$other->id,'action'=>'updated','auditable_type'=>GuardianInvoice::class,'auditable_id'=>$invoice->id,'new_values'=>['paid_amount'=>123456]]);
+  $this->get('/billing/workflow/invoices/'.$invoice->id.'/payment-review')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Board/PaymentReview')->where('review.paid',800)->where('review.overpayment',600)->where('review.month','2026-07')->where('history.data',fn($rows)=>!str_contains(json_encode($rows),'123,456')));
+  $this->assertSame($before,$invoice->fresh()->getRawOriginal());$this->assertDatabaseHas('audit_logs',['facility_id'=>$this->facility->id,'action'=>'billing.payment_reviewed','auditable_id'=>$invoice->id]);
+  $this->get('/billing/invoices/'.$invoice->id)->assertSessionHasErrors('billing');
+  $invoice->facility_id=$other->id;$invoice->save();$this->get('/billing/workflow/invoices/'.$invoice->id.'/payment-review')->assertForbidden();
+ }
+ public function test_overpayment_in_a_completed_month_remains_actionable_instead_of_claiming_everything_is_done():void {
+  $this->closeAll();$ids=$this->ids();$this->act('prepare',$ids)->assertRedirect()->assertSessionHasNoErrors();$export=BillingExport::sole();$this->act('send',$ids,['export_id'=>$export->id,'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();$this->act('deliver',$ids,['date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  foreach($ids as $id){$row=collect($this->state()['rows'])->firstWhere('child_id',$id);$this->act('payment',[$id],['date'=>'2026-08-02','amount'=>(int)$row['guardian_total']])->assertRedirect()->assertSessionHasNoErrors();$this->act('grant',[$id],['date'=>'2026-08-02','amount'=>(int)$row['insurance']])->assertRedirect()->assertSessionHasNoErrors();}
+  $this->act('proxy',$ids,['date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();$this->assertSame('この月の請求・入金は完了しました',$this->state()['primary']['label']);
+  $this->fixture['invoices'][0]->update(['paid_amount'=>800]);$state=$this->state();$row=collect($state['rows'])->firstWhere('child_id',$ids[0]);$this->assertSame('attention',$row['filter_group']);$this->assertSame('入金記録を確認',$row['label']);$this->assertNotSame('この月の請求・入金は完了しました',$state['primary']['label']);
+ }
  public function test_duplicate_names_use_kana_then_selected_certificate_suffix_only_when_needed():void {
   [$a,$b,$c]=$this->fixture['children'];$a->update(['name'=>'【架空】同名児童','name_kana'=>'アオゾラ']);$b->update(['name'=>'【架空】同名児童','name_kana'=>'ホシゾラ']);
   $rows=collect($this->state()['rows'])->keyBy('child_id');$this->assertSame('アオゾラ',$rows[$a->id]['disambiguation']);$this->assertSame('ホシゾラ',$rows[$b->id]['disambiguation']);$this->assertNull($rows[$c->id]['disambiguation']);

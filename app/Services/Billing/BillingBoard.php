@@ -62,9 +62,11 @@ final class BillingBoard
    $correction=$corrections->first(fn($r)=>(int)$r->child_id===$id&&$r->original_year_month===$month);
    if($returned&&!$case?->on_hold){$state=$returned->status==='resubmitted'?'resubmission_wait':'resubmission';$label=$returned->status==='resubmitted'?'再請求済・受付結果待ち':'返戻・再請求の対応';$action='correction';$reason=$returned->return_reason;}
    elseif($correction&&!$case?->on_hold&&($actual['done']||$finalized)){$state=$correction->status==='draft'?'correction':'correction_wait';$label=$correction->status==='accepted'?'過誤承認済・訂正内容を確認':($correction->status==='submitted'?'過誤申立・結果待ち':'過誤申立の準備');$action='correction';$reason=$correction->reason;}
+   $overpayment=$invoice&&((int)$invoice->paid_amount>(int)$invoice->total_amount)?(int)$invoice->paid_amount-(int)$invoice->total_amount:null;
+   if($overpayment&&$state==='complete')$label='入金記録を確認';
    $token=$this->workflow->hash([$id,$month,$actual['hash'],$case?->getRawOriginal(),$detail?->only(['id','total_amount','copayment_amount','copayment_cap_applied','insurance_amount','cap_result_amount','cap_management_result_code']),$invoice?->only(['id','total_amount','paid_amount','payment_status']),array_map(fn($t)=>[$t['key'],$t['token'],$t['done'],$t['event_revision']??0],$childTasks),$deliveries->get($id)['done']??false,$proxies->get($id)['done']??false]);
    $holdReason=BillingBoardPresentation::holdReason((bool)$case?->on_hold,(bool)$finalized,$invoice);
-   $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$invoice&&((int)$invoice->paid_amount>(int)$invoice->total_amount)?(int)$invoice->paid_amount-(int)$invoice->total_amount:null,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
+   $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$overpayment,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
     'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$invoice?->paid_amount,'guardian_total'=>$invoice?->total_amount,
@@ -101,7 +103,7 @@ final class BillingBoard
   if($primary['action']==='prepare'&&$officeIssues){$issue=$officeIssues[0];$primary=['action'=>'navigate','label'=>isset($issue['date'])?'シフト表を確認する':'事業所の請求設定を確認する','ids'=>[],
    'href'=>isset($issue['date'])?route('shifts.index',['year'=>(int)substr($issue['date'],0,4)]).'#shift-month-'.(int)substr($issue['date'],5,2):route('facility.edit')];}
   if(!$rows)$primary['label']='この月の請求対象はありません';
-  elseif(!array_filter($rows,fn($r)=>!in_array($r['state'],['complete','no_claim'],true)))$primary['label']='この月の請求・入金は完了しました';
+  elseif(!array_filter($rows,fn($r)=>$r['overpayment']||!in_array($r['state'],['complete','no_claim'],true)))$primary['label']='この月の請求・入金は完了しました';
   elseif(!array_filter($rows,fn($r)=>!$r['on_hold']))$primary['label']='今月は全員を保留しています';
   $exports=$period?BillingExport::where('facility_id',$facility)->where('billing_period_id',$period->id)->where('kind','bundle')->latest('id')->get()->map(fn($e)=>$e->only(['id','file_name','child_ids','is_submitted','submitted_at'])):collect();
   $late=Schema::hasTable('billing_child_cases')?BillingChildCase::where('facility_id',$facility)->where('year_month','<',$month)->whereNull('finalized_at')->with('child:id,name')->get()->map(fn($c)=>['child_id'=>$c->child_id,'name'=>$c->child?->name,'month'=>$c->year_month,'held'=>$c->on_hold])->values():collect();
