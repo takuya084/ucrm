@@ -90,6 +90,7 @@ final class BillingBoard
     $sameKana=$names[$row['name']]->filter(fn($other)=>(string)$other['name_kana']===(string)$row['name_kana'])->count()>1;
     $row['disambiguation']=$sameKana?($row['certificate_suffix']?'受給者証 …'.$row['certificate_suffix']:'受給者証の登録を確認'):$row['name_kana'];
    }
+   $row['display_name']=$row['name'].($row['disambiguation']?'（'.$row['disambiguation'].'）':'');
    unset($row['name_kana'],$row['certificate_suffix'],$row['role']['certificate_suffix']);
   }unset($row);
   $primary=['action'=>null,'label'=>'要対応の児童を確認してください','ids'=>[]];

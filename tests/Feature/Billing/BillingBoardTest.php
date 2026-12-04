@@ -60,7 +60,7 @@ class BillingBoardTest extends TestCase {
   [$a,$b,$c]=$this->fixture['children'];$a->update(['name'=>'【架空】同名児童','name_kana'=>'アオゾラ']);$b->update(['name'=>'【架空】同名児童','name_kana'=>'ホシゾラ']);
   $rows=collect($this->state()['rows'])->keyBy('child_id');$this->assertSame('アオゾラ',$rows[$a->id]['disambiguation']);$this->assertSame('ホシゾラ',$rows[$b->id]['disambiguation']);$this->assertNull($rows[$c->id]['disambiguation']);
   $b->update(['name_kana'=>'アオゾラ']);$rows=collect($this->state()['rows'])->keyBy('child_id');
-  $this->assertSame('受給者証 …0001',$rows[$a->id]['disambiguation']);$this->assertSame('受給者証 …0002',$rows[$b->id]['disambiguation']);
+  $this->assertSame('受給者証 …0001',$rows[$a->id]['disambiguation']);$this->assertSame('受給者証 …0002',$rows[$b->id]['disambiguation']);$this->assertNotSame($rows[$a->id]['display_name'],$rows[$b->id]['display_name']);
   foreach($rows as $row){$this->assertArrayNotHasKey('certificate_suffix',$row);$this->assertArrayNotHasKey('certificate_suffix',$row['role']);}
  }
  public function test_stale_delivery_names_changed_source_and_its_last_update_without_rewriting_paid_documents():void {
@@ -77,6 +77,7 @@ class BillingBoardTest extends TestCase {
   $task=$method->invoke($workflow,collect(),'invoice:1','【架空】確認',['amount'=>100]);$this->assertFalse($task['done']);$this->assertFalse($task['stale']);$this->assertNull($task['stale_reason']);
   $event=new \App\Models\BillingWorkflowEvent(['source_hash'=>str_repeat('0',64),'payload'=>['done'=>true]]);
   $task=$method->invoke($workflow,collect(['invoice:1'=>$event]),'invoice:1','【架空】確認',['amount'=>100]);$this->assertTrue($task['stale']);$this->assertStringContainsString('前回確認後',$task['stale_reason']);$this->assertStringNotContainsString('最終更新',$task['stale_reason']);
+  $event->payload=['done'=>false];$task=$method->invoke($workflow,collect(['invoice:1'=>$event]),'invoice:1','【架空】確認',['amount'=>100]);$this->assertFalse($task['done']);$this->assertFalse($task['stale']);
  }
  public function test_draft_correction_does_not_hide_actual_closing_and_legacy_recalculation_preserves_paid_history():void {
   $ids=$this->ids();$invoice=$this->fixture['invoices'][0];$invoice->update(['paid_amount'=>40,'paid_at'=>'2026-07-10','payment_status'=>'partial']);

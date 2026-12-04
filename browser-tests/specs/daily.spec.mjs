@@ -1231,7 +1231,7 @@ test('billing board exposes one next action and preserves month across details',
 
 
 test('board receives a partner list, calculates management automatically and records result delivery',async({page})=>{
- fixture('billing-paperwork');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');await boardCloseAndCalculate(page);
+ fixture('billing-paperwork');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');await boardCloseAndCalculate(page);await page.getByRole('button',{name:/^待ち/}).click();
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'必要な書類を確認',exact:true}).click();
  const card=child.getByRole('region',{name:'架空配布児童 01 ／ 架空書類連携先の確認記録',exact:true});
  await expect(card).toContainText('自事業所の上限管理前の負担額：100円 ／ 月額上限 4,600円');
@@ -1240,11 +1240,12 @@ test('board receives a partner list, calculates management automatically and rec
  page.once('dialog',d=>d.accept());await card.getByRole('button',{name:'一覧表の受領を記録',exact:true}).click();
  await expect(child.getByRole('button',{name:'管理結果を請求へ反映',exact:true})).toHaveCount(0);
  page.once('dialog',d=>d.accept());await child.getByRole('button',{name:'管理結果票の送付を記録',exact:true}).click();
- await expect(child.getByText('提出可',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/^要対応/}).click();await expect(child.getByText('提出可',{exact:true})).toBeVisible();
+ fixture('billing-ux-change-cap');await page.reload();await child.getByRole('button',{name:'計算条件を確認',exact:true}).click();await expect(child).toContainText('受給者証・上限管理先が前回確認時と異なります');await expect(child).toContainText('関連データ最終更新：');
 });
 
 test('board records actual no-list contact separately from ordinary received amounts',async({page})=>{
- fixture('billing-paperwork-waiver');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');await boardCloseAndCalculate(page);
+ fixture('billing-paperwork-waiver');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');await boardCloseAndCalculate(page);await page.getByRole('button',{name:/^待ち/}).click();
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'必要な書類を確認',exact:true}).click();
  const card=child.getByRole('region',{name:'架空配布児童 01 ／ 架空書類連携先の確認記録',exact:true});
  await card.getByText('一覧表の提出が不要になった場合',{exact:true}).click();await expect(card).toContainText('連絡は自動送信されません。');
@@ -1255,14 +1256,14 @@ test('board records actual no-list contact separately from ordinary received amo
 });
 
 test('external management default is saved and the board receives an actual allocation result',async({page})=>{
- fixture('billing-paperwork-other');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');await boardCloseAndCalculate(page);
+ fixture('billing-paperwork-other');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');await boardCloseAndCalculate(page);await page.getByRole('button',{name:/^待ち/}).click();
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'必要な書類を確認',exact:true}).click();
  await child.getByLabel('上限管理をする事業所',{exact:true}).selectOption({label:'架空書類連携先'});await child.getByRole('button',{name:'受給者証に保存',exact:true}).click();
  await expect(child.getByRole('button',{name:'一覧表の送付を記録',exact:true})).toBeVisible();
  page.once('dialog',d=>d.accept());await child.getByRole('button',{name:'一覧表の送付を記録',exact:true}).click();
  await child.getByLabel('結果票の自事業所負担額（円）',{exact:true}).fill('20');await child.getByLabel('管理結果区分',{exact:true}).selectOption('3');
  page.once('dialog',d=>d.accept());await child.getByRole('button',{name:'管理結果を請求へ反映',exact:true}).click();
- await expect(child.getByText('提出可',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/^要対応/}).click();await expect(child.getByText('提出可',{exact:true})).toBeVisible();
 });
 
 
@@ -1299,7 +1300,7 @@ test('phase 1 overpayment has a visible warning and a review link while hold act
  fixture('billing-workflow');fixture('billing-ux-overpay');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await expect(child).toContainText('入金記録が請求額を600円超えています。');await child.getByRole('button',{name:'入金記録の超過を確認',exact:true}).click();
  await expect(child.getByRole('button',{name:'今月は請求しない（月遅れにする）',exact:true})).toHaveCount(0);await expect(child.getByRole('link',{name:'請求書・入金記録を確認',exact:true})).toHaveAttribute('href',/billing\/invoices.*2026-07/);
- await page.getByLabel('架空配布児童 01を選択',{exact:true}).check();await expect(page.getByRole('button',{name:'月遅れにして保留する',exact:true})).toHaveCount(0);
+ await page.getByLabel('架空配布児童 01を選択',{exact:true}).check();await expect(page.getByRole('button',{name:'月遅れにして保留する',exact:true})).toHaveCount(0);await child.getByRole('link',{name:'請求書・入金記録を確認',exact:true}).click();await expect(page.getByRole('heading',{name:'架空配布児童 01 - 請求書詳細',exact:true})).toBeVisible();await expect(page.locator('input[type=number]')).toHaveValue('800');
 });
 test('phase 1 duplicate names show only the selected certificate suffix when kana also matches',async({page})=>{
  fixture('billing-workflow');fixture('billing-ux-duplicate');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');

@@ -81,6 +81,8 @@ if ($command === 'reset') {
     \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
  } elseif ($command === 'billing-ux-overpay') {
     $invoice=\App\Models\GuardianInvoice::orderBy('id')->firstOrFail();$invoice->update(['paid_amount'=>800,'copayment_amount'=>200,'total_amount'=>200,'payment_status'=>'paid','paid_at'=>'2026-07-10']);
+ } elseif ($command === 'billing-ux-change-cap') {
+    Child::where('name','架空配布児童 01')->sole()->recipientCertificates()->sole()->update(['copayment_cap_monthly'=>5000]);
  } elseif ($command === 'billing-ux-duplicate') {
     foreach(Child::where('name','like','架空配布児童%')->orderBy('id')->get() as $child)$child->update(['name'=>'【架空】同名児童','name_kana'=>'ドウメイ']);
  } elseif ($command === 'guardian-print') {
