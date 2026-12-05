@@ -21,6 +21,7 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'practice_link'=>'経験した場面と練習',
         'flow_title' => '今月の請求の流れ',
         'flow_hint' => '段階を押すと、その段階の児童だけを表示し、段階の説明を開けます。',
         'flow_status_complete' => '完了',

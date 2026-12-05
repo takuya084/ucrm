@@ -88,6 +88,7 @@ class PageSmokeTest extends TestCase
             '/usage-records',
             '/contact-notes',
             '/billing',
+            '/billing/my-experience',
             '/shifts',
         ];
 

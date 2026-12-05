@@ -195,6 +195,10 @@ if ($command === 'reset') {
     $activity = new \App\Models\DailyActivityPlan(['activity_date'=>'2026-07-01','category'=>'support','title'=>'架空の読み聞かせ','materials'=>'絵本']);
     $activity->facility_id = $facility->id;
     $activity->save();
+} elseif ($command === 'billing-practice') {
+    // Demo-like approximate master in the private CI database; the practice creator itself never adds codes.
+    Artisan::call('db:seed',['--class'=>'ServiceCodeMasterSeeder','--force'=>true]);
+    $practiceResult=app(\App\Support\BillingPracticeData::class)->create('2026-11','Fixture-password-123!');
 } elseif ($command === 'shift-demo') {
     $demoResult=app(\App\Support\ShiftDemoData::class)->create('2026-12','Fixture-password-123!');
 } elseif (!in_array($command,['snapshot','billing-recalculate-state'],true)) {
@@ -210,6 +214,7 @@ echo json_encode([
         'foreign_keys'=>\Illuminate\Support\Facades\DB::select('PRAGMA foreign_key_check'),
     ]:null,
     'shift_demo'=>$demoResult??null,
+    'billing_practice'=>$practiceResult??null,
     'facilities'=>Facility::orderBy('id')->get(['id','name']),
     'staff'=>Staff::orderBy('id')->get(['id','facility_id','name','role','is_active']),
     'schools'=>School::orderBy('id')->get(['id','facility_id','name']),

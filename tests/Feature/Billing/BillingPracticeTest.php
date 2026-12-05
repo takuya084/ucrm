@@ -1,0 +1,264 @@
+<?php
+namespace Tests\Feature\Billing;
+
+use App\Models\{BillingChildCase, BillingDetail, BillingExport, BillingWorkflowEvent, Child, ExternalFacility, Facility, GuardianInvoice, RecipientCertificate, ServiceCodeMaster, Staff, User};
+use App\Services\Billing\{BillingBoard, BillingPractice, BillingWorkflow, GuardianInvoiceCorrection};
+use App\Support\BillingPracticeData;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{Route, Storage};
+use Tests\TestCase;
+
+/** Handoff phase 6: practice scenarios (demo only) and the personal experience page. */
+class BillingPracticeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(Carbon::parse('2026-12-05 12:00:00', 'Asia/Tokyo'));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->travelBack();
+        parent::tearDown();
+    }
+
+    /** Test-only synthetic master, like tests/Fixtures/guardian-print.php. The practice creator never creates one. */
+    private function syntheticMaster(): void
+    {
+        ServiceCodeMaster::create(['revision_date' => '2026-01-01', 'service_type' => 'houday', 'service_code' => '999902',
+            'service_name' => '架空の練習確認用基本報酬', 'unit_count' => 100, 'category' => 'base', 'valid_from' => '2026-01-01']);
+    }
+
+    private function practice(): array
+    {
+        $this->syntheticMaster();
+        return app(BillingPracticeData::class)->create('2026-11', str_repeat('p', 24));
+    }
+
+    private function member(Facility $facility, string $role = 'admin'): User
+    {
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $facility->id, 'user_id' => $user->id, 'name' => '架空職員'.$user->id, 'role' => $role, 'is_active' => true]);
+        return $user;
+    }
+
+    private function facility(string $name = '架空の本番事業所'): Facility
+    {
+        return Facility::create(['name' => $name, 'facility_code' => '1234567890', 'area_category_code' => '01', 'capacity_per_day' => 10, 'billing_type' => 'free', 'is_active' => true]);
+    }
+
+    public function test_practice_data_never_creates_service_codes_and_refuses_without_a_loaded_master(): void
+    {
+        try {
+            app(BillingPracticeData::class)->create('2026-11', str_repeat('p', 24));
+            $this->fail('expected refusal');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('service_code_master_missing', $e->getMessage());
+        }
+        $this->assertDatabaseMissing('facilities', ['name' => BillingPractice::FACILITY]);
+        $this->syntheticMaster();
+        $before = ServiceCodeMaster::count();
+        app(BillingPracticeData::class)->create('2026-11', str_repeat('p', 24));
+        $this->assertSame($before, ServiceCodeMaster::count());
+        $this->expectExceptionMessage('demo_already_exists_no_overwrite');
+        app(BillingPracticeData::class)->create('2026-11', str_repeat('p', 24));
+    }
+
+    public function test_practice_facility_has_one_fictitious_child_group_per_scenario_and_is_isolated(): void
+    {
+        $other = $this->facility();
+        $receipt = $this->practice();
+        $facility = Facility::findOrFail($receipt['facility_id']);
+        $children = Child::where('facility_id', $facility->id)->pluck('name');
+        foreach (BillingPractice::scenarios() as $scenario) {
+            $this->assertTrue($children->contains(fn ($name) => str_starts_with($name, $scenario['child'])), $scenario['child']);
+        }
+        $this->assertTrue($children->every(fn ($name) => str_starts_with($name, '【練習】')));
+        $this->assertSame(0, Child::where('facility_id', $other->id)->count());
+
+        $state = app(BillingBoard::class)->state($facility->id, '2026-11');
+        $rows = collect($state['rows'])->keyBy('name');
+        $this->assertSame('【練習】月遅れ 01', $state['late'][0]['name']);
+        $this->assertTrue($state['late'][0]['held']);
+        $this->assertFalse($rows->has('【練習】月遅れ 01'));
+        $this->assertSame(['actual'], $rows->pluck('state')->unique()->values()->all());
+        $this->assertSame([], app(BillingBoard::class)->state($other->id, '2026-11')['rows']);
+    }
+
+    private int $practiceFacility;
+
+    private function rows(string $month = '2026-11')
+    {
+        return collect(app(BillingBoard::class)->state($this->practiceFacility, $month)['rows'])->keyBy('child_id');
+    }
+
+    private function child(string $prefix): int
+    {
+        return (int) Child::where('facility_id', $this->practiceFacility)->where('name', 'like', $prefix.'%')->orderBy('id')->value('id');
+    }
+
+    private function boardAction(string $action, array $ids, array $data = [], string $month = '2026-11'): void
+    {
+        $rows = $this->rows($month);
+        $this->postJson('/billing/workflow/action', ['month' => $month, 'action' => $action, 'child_ids' => $ids,
+            'tokens' => collect($ids)->mapWithKeys(fn ($id) => [$id => $rows[$id]['token']])->all(), 'confirmed' => true, 'data' => $data])
+            ->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    private function workflowRecord(string $key, array $data = []): void
+    {
+        $overview = app(BillingWorkflow::class)->overview($this->practiceFacility, '2026-11', false);
+        $task = collect($overview['steps'])->flatMap(fn ($step) => $step['tasks'])->firstWhere('key', $key);
+        $this->assertNotNull($task, $key);
+        $this->postJson('/billing/workflow/record', ['month' => '2026-11', 'key' => $key, 'token' => $task['token'], 'revision' => $overview['revision'], 'confirmed' => true, 'data' => $data])
+            ->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    /** Walks every scenario in the documented order with the same endpoints the board uses. */
+    public function test_every_practice_scenario_can_be_completed_on_the_board_and_counts_only_as_practice(): void
+    {
+        Storage::fake('local');
+        $this->seed(\Database\Seeders\ServiceCodeMasterSeeder::class); // Demo-like master; the creator itself never adds codes.
+        $receipt = app(BillingPracticeData::class)->create('2026-11', str_repeat('p', 24));
+        $this->practiceFacility = $receipt['facility_id'];
+        $this->actingAs(User::where('email', BillingPracticeData::EMAIL)->firstOrFail());
+        $this->boardAction('close', $this->rows()->keys()->all());
+
+        // Before submission: certificate renewal, supply quantity, guardian correction.
+        [$renewal, $quantity, $correction] = [$this->child('【練習】受給者証の更新月'), $this->child('【練習】支給量の超過'), $this->child('【練習】入金後の訂正')];
+        $this->boardAction('calculate', [$renewal, $quantity]);
+        $this->assertSame('calculation_error', $this->rows()[$renewal]['state']);
+        RecipientCertificate::create(['child_id' => $renewal, 'service_type' => 'houday', 'status' => 'active', 'valid_from' => '2026-11-01', 'valid_to' => '2027-10-31',
+            'certificate_number' => '9900000099', 'municipality_code' => '999999', 'monthly_limit' => 15, 'copayment_rate' => 10, 'copayment_cap_monthly' => 4600]);
+        $this->assertSame('output_error', $this->rows()[$quantity]['state']);
+        RecipientCertificate::where('child_id', $quantity)->sole()->update(['monthly_limit' => 8]);
+        RecipientCertificate::where('child_id', $correction)->sole()->update(['copayment_cap_monthly' => 4600]);
+        $this->boardAction('calculate', [$renewal, $quantity, $correction]);
+        $this->assertSame('ready', $this->rows()[$renewal]['state']);
+        $this->assertSame('ready', $this->rows()[$quantity]['state']);
+        $this->assertSame('paid_copayment_change', $this->rows()[$correction]['issue']['code']);
+        $invoice = GuardianInvoice::where('child_id', $correction)->sole();
+        $original = $invoice->getRawOriginal();
+        $service = app(GuardianInvoiceCorrection::class);
+        $record = function (string $kind, array $extra = []) use ($invoice, $service) {
+            $state = $service->state($this->practiceFacility, $invoice->fresh());
+            $this->post('/billing/workflow/invoices/'.$invoice->id.'/correction', ['kind' => $kind, 'token' => $state['token'], 'row_token' => $service->proposal($this->practiceFacility, $invoice->fresh())['row_token'],
+                'proposal_id' => $state['proposal_id'], 'confirmed' => true] + $extra)->assertRedirect()->assertSessionHasNoErrors();
+        };
+        $record('opened', ['after' => $service->proposal($this->practiceFacility, $invoice)['after'], 'reason' => '【練習】原本と照合']);
+        $record('notified', ['date' => '2026-12-05']);
+        $record('refund', ['amount' => -$service->state($this->practiceFacility, $invoice->fresh())['balance'], 'date' => '2026-12-05']);
+        $record('closed');
+        $this->assertSame($original, $invoice->fresh()->getRawOriginal());
+
+        // Cap management: other manager, then this facility as manager.
+        $this->boardAction('calculate', $this->rows()->where('action', 'calculate')->keys()->diff([$correction])->values()->all());
+        $partner = ExternalFacility::where('facility_id', $this->practiceFacility)->sole()->id;
+        [$other, $self] = [$this->child('【練習】他事業所が上限管理'), $this->child('【練習】自事業所が上限管理')];
+        $this->workflowRecord("list:$other:$partner");
+        $this->workflowRecord("result:$other", ['amount' => (int) BillingDetail::where('child_id', $other)->sole()->copayment_amount, 'result_code' => '2']);
+        $this->workflowRecord("list:$self:$partner", ['total_amount' => 30000, 'copayment_amount' => 0]);
+        $this->workflowRecord("result_sent:$self:$partner");
+
+        // Ordinary month: submit everyone together; the correction child is left out with a reason.
+        $rows = $this->rows();
+        $ready = $rows->where('action', 'prepare')->keys()->values()->all();
+        $this->assertCount(7, $ready);
+        $this->boardAction('prepare', $ready, ['reason' => '【練習】保護者への訂正済み。扱いを確認中', 'defer_tokens' => [$correction => $rows[$correction]['token']]]);
+        $this->boardAction('send', $ready, ['export_id' => BillingExport::latest('id')->firstOrFail()->id, 'date' => '2026-12-05']);
+        $rejected = $this->child('【練習】返戻');
+        $this->boardAction('receipt', [$rejected], ['receipt_status' => 'rejected', 'date' => '2026-12-05']);
+        $this->assertSame('rejected', $this->rows()[$rejected]['state']);
+
+        // Late: the previous month's held case.
+        $late = $this->child('【練習】月遅れ');
+        foreach (['release', 'close', 'calculate', 'prepare'] as $action) $this->boardAction($action, [$late], [], '2026-10');
+        $this->boardAction('send', [$late], ['export_id' => BillingExport::latest('id')->firstOrFail()->id, 'date' => '2026-12-05'], '2026-10');
+
+        $this->get('/billing/my-experience')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('experience.experienced', [])
+            ->where('experience.practice', fn ($items) => collect($items)->every(fn ($item) => $item['practiced'])));
+    }
+
+    public function test_experience_is_aggregated_on_request_only_for_the_signed_in_user(): void
+    {
+        $facility = $this->facility();
+        $clerk = $this->member($facility, 'leader');
+        $manager = $this->member($facility, 'admin');
+        $child = Child::create(['facility_id' => $facility->id, 'name' => '架空経験児童', 'contract_status' => 'active']);
+        $older = Child::create(['facility_id' => $facility->id, 'name' => '架空経験児童2', 'contract_status' => 'active']);
+        $cert = RecipientCertificate::create(['child_id' => $child->id, 'service_type' => 'houday', 'status' => 'active', 'valid_from' => '2026-01-01', 'valid_to' => '2026-11-15']);
+
+        $this->actingAs($clerk);
+        $case = BillingChildCase::create(['facility_id' => $facility->id, 'child_id' => $child->id, 'year_month' => '2026-11']);
+        $case->update(['finalized_at' => now()]);
+        $case->update(['receipt_status' => 'rejected']);
+        $late = BillingChildCase::create(['facility_id' => $facility->id, 'child_id' => $older->id, 'year_month' => '2026-09']);
+        $late->update(['finalized_at' => now()]);
+        RecipientCertificate::create(['child_id' => $child->id, 'service_type' => 'houday', 'status' => 'active', 'valid_from' => '2026-11-16', 'valid_to' => '2027-11-15']);
+        $cert->update(['monthly_limit' => 8]);
+        BillingWorkflowEvent::create(['facility_id' => $facility->id, 'year_month' => '2026-11', 'event_key' => 'result_sent:'.$child->id, 'child_id' => $child->id, 'actor_id' => $clerk->id, 'source_hash' => str_repeat('a', 64), 'payload' => ['done' => true]]);
+        // Undo records are never counted (no mistake or retry counts).
+        BillingWorkflowEvent::create(['facility_id' => $facility->id, 'year_month' => '2026-11', 'event_key' => 'result:'.$child->id, 'child_id' => $child->id, 'actor_id' => $clerk->id, 'source_hash' => str_repeat('b', 64), 'payload' => ['done' => false]]);
+
+        $this->get('/billing/my-experience')->assertOk()->assertInertia(fn ($page) => $page->component('Billing/Experience/Index')
+            ->where('experience.experienced', fn ($items) => collect($items)->pluck('count', 'scene')->all() === [
+                'ordinary' => 1, 'cap_self' => 1, 'late' => 1, 'rejected' => 1, 'certificate_renewal' => 1, 'quantity' => 1])
+            ->where('experience.not_yet', fn ($items) => collect($items)->pluck('scene')->all() === ['cap_other', 'guardian_correction']));
+
+        // The manager of the same facility sees only their own (empty) record, never the clerk's.
+        $this->actingAs($manager)->get('/billing/my-experience')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('experience.experienced', [])->has('experience.not_yet', count(BillingPractice::SCENES)));
+    }
+
+    public function test_experience_has_no_user_parameter_scores_ranks_rates_or_mistake_counts(): void
+    {
+        $route = Route::getRoutes()->getByName('billing.experience');
+        $this->assertSame([], $route->parameterNames());
+        foreach (Route::getRoutes() as $candidate) {
+            if (str_contains($candidate->uri(), 'experience')) $this->assertSame('billing/my-experience', $candidate->uri());
+        }
+        $facility = $this->facility();
+        $this->actingAs($this->member($facility))->get('/billing/my-experience?user_id=999')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('experience', fn ($value) => array_keys($value->all()) === ['experienced', 'not_yet', 'practice'])
+            ->where('experience.practice.0', fn ($item) => !collect($item)->keys()->intersect(['score', 'rank', 'rate', 'percent', 'errors', 'retries', 'progress'])->count()));
+        $copy = json_encode([BillingPractice::ui(), BillingPractice::scenes(), BillingPractice::scenarios()], JSON_UNESCAPED_UNICODE);
+        foreach (['%', '点数：', '順位：', '達成率', 'ランキング'] as $forbidden) $this->assertStringNotContainsString($forbidden, $copy);
+    }
+
+    public function test_guests_are_redirected_from_the_experience_page(): void
+    {
+        $this->get('/billing/my-experience')->assertRedirect();
+    }
+
+    public function test_practice_experience_is_marked_separately_from_real_work(): void
+    {
+        $receipt = $this->practice();
+        $user = User::where('email', BillingPracticeData::EMAIL)->firstOrFail();
+        $this->actingAs($user);
+        $child = Child::where('facility_id', $receipt['facility_id'])->where('name', 'like', '【練習】返戻%')->firstOrFail();
+        BillingChildCase::create(['facility_id' => $receipt['facility_id'], 'child_id' => $child->id, 'year_month' => '2026-11'])->update(['receipt_status' => 'rejected']);
+        $this->get('/billing/my-experience')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('experience.experienced', [])
+            ->where('experience.practice', fn ($items) => collect($items)->filter(fn ($i) => $i['practiced'])->pluck('key')->all() === ['rejected']));
+    }
+
+    public function test_training_document_and_page_copy_follow_the_scenario_dictionary(): void
+    {
+        $doc = file_get_contents(base_path('docs/billing-training.md'));
+        foreach (BillingPractice::scenarios() as $scenario) {
+            $this->assertStringContainsString('## '.$scenario['title'], $doc);
+            $this->assertStringContainsString($scenario['child'], $doc);
+            foreach ($scenario['reflection'] as $question) $this->assertStringContainsString($question, $doc);
+        }
+        $source = file_get_contents(resource_path('js/Pages/Billing/Experience/Index.vue'));
+        $this->assertDoesNotMatchRegularExpression('/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}]/u', $source);
+        preg_match_all("/\\bt\\('([^']+)'\\s*[,)]/", $source, $matches);
+        foreach ($matches[1] as $key) $this->assertArrayHasKey($key, BillingPractice::ui());
+        $this->assertSame(array_keys(BillingPractice::scenes()), BillingPractice::SCENES);
+    }
+}
