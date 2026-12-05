@@ -12,8 +12,55 @@ final class BillingGuide
   return strtr($copy['ui'][$key],$replacements);
  }
  public static function all():array {return self::copy();}
+ /** 操作が済んだ後の案内（L2）：済んだこと・流れの中の位置・次にすること。 */
+ public static function afterAction(string $action,int $count,?string $nextLabel):?array {
+  $copy=self::copy();$entry=$copy['actions'][$action]??null;
+  if(!$entry||empty($entry['done']))return null;
+  return ['action'=>$action,'stage'=>$entry['stage'],'stage_title'=>$copy['stages'][$entry['stage']]['title'],
+   'done'=>strtr($entry['done'],['{count}'=>(string)$count]),'outside'=>$entry['after_outside']??$entry['next_outside'],'next'=>$nextLabel];
+ }
  private static function copy():array {return [
     'ui' => [
+        'flow_title' => '今月の請求の流れ',
+        'flow_hint' => '段階を押すと、その段階の児童だけを表示し、段階の説明を開けます。',
+        'flow_status_complete' => '完了',
+        'flow_status_active' => '作業中',
+        'flow_status_waiting' => '相手・外部の待ち',
+        'flow_status_problem' => '問題あり',
+        'flow_status_upcoming' => 'これから',
+        'flow_status_none' => '対象なし',
+        'flow_count' => '{done}/{total}名 完了',
+        'flow_current' => 'いまここ',
+        'flow_filtered' => '「{stage}」の段階にいる児童を表示しています。',
+        'flow_clear' => '段階の絞り込みを解除',
+        'flow_none_note' => '今月は、この段階の作業がある児童はいません。どんな作業かは下の説明で確認できます。',
+        'flow_stage_explain' => 'この段階について',
+        'flow_stage_members' => 'この段階にいる児童',
+        'calendar_title' => '今月の日程の目安',
+        'calendar_today' => '今日',
+        'calendar_passed' => '過ぎています',
+        'calendar_is_today' => '今日です',
+        'calendar_days_left' => 'あと{days}日',
+        'calendar_close_from' => '実績の締めができる日',
+        'calendar_close_target' => '実績確認の目安',
+        'calendar_list' => '利用者負担額一覧表のやり取りの目安',
+        'calendar_result' => '上限額管理結果票の目安',
+        'calendar_submission' => '国保連への提出期限',
+        'calendar_note' => '日付は事業所の設定値です。実際の期限は自治体・国保連の案内を確認してください。',
+        'calendar_grant_note' => '国保連からの入金の時期は、このアプリでは目安日を設定していません。自治体・国保連の案内を確認してください。',
+        'done_title' => '済んだこと',
+        'done_stage' => '流れの中の位置',
+        'done_outside' => 'アプリの外で次にすること',
+        'done_next' => '画面で次にすること',
+        'done_no_next' => '今すぐ押すボタンはありません。待ち・保留の児童を確認してください。',
+        'done_close' => 'この案内を閉じる',
+        'detail_mode' => '説明の量',
+        'detail_full' => '詳しく',
+        'detail_brief' => '簡潔',
+        'detail_hint' => '「詳しく」はすべての説明を開いて表示します。「簡潔」は1行の説明だけを表示し、残りは開けば読めます。',
+        'glossary_title' => '用語集',
+        'glossary_hint' => '画面の下線のある用語を押すと、その場で説明を表示します。',
+        'glossary_close' => '説明を閉じる',
         'correction_reverse'=>'入力ミスの記録を訂正する',
         'correction_reversal_reason'=>'入力ミスの内容と訂正する理由（必須）',
         'correction_reversal_note'=>'実際の入金や返金を取り消す操作ではありません。入力が誤っていた記録を履歴に残して照合から除き、正しい内容を記録し直します。完了済みなら、もう一度照合が必要になります。',
@@ -621,6 +668,8 @@ final class BillingGuide
         'notice_review'=>['stage'=>'submission','changes'=>'配置の注意に対する判断・理由・記録者・日時を残します。請求額や加算・減算は変更しません。','undo'=>'理由を記録して確認を取り消せます。元データが変わると再確認が必要になります。','next_outside'=>'実際の勤務や自治体・国保連への確認内容を照合してください。','why_now'=>'提出前に注意の取扱いを判断し、根拠を残すためです。'],
         'notice_undo'=>['stage'=>'submission','changes'=>'理由を追記して、判断の確認を取り消します。','undo'=>'以前の記録は消さず、新しい判断を記録できます。','next_outside'=>'実際の状況や問い合わせの回答を確認してください。','why_now'=>'誤った判断をそのまま使わず、確認し直すためです。'],
         'close' => [
+            'after_outside' => 'アプリの外での作業はありません。続けて、画面で請求を計算します。',
+            'done' => '{count}名の利用実績を締めました。',
             'stage' => 'actual',
             'changes' => '選んだ児童の実績を確認済みとして締めます。',
             'undo' => '未確定の実績を修正すると、この児童の再確認が必要になります。',
@@ -628,6 +677,8 @@ final class BillingGuide
             'why_now' => '実績を確認してから請求計算へ進むためです。',
         ],
         'calculate' => [
+            'after_outside' => '計算結果を、受給者証・個別支援計画などの原本と見比べて確認してください。',
+            'done' => '{count}名の請求計算を実行しました。止まった児童には、一覧の行に直し方を表示します。',
             'stage' => 'calculation',
             'changes' => '選択した児童の請求を計算します。入金記録は保持し、負担額が変わる場合は停止します。',
             'undo' => '未確定の内容は再計算できます。確定済みの児童は再計算しません。',
@@ -635,6 +686,7 @@ final class BillingGuide
             'why_now' => '締めた実績から上限管理・提出に使う金額を出すためです。',
         ],
         'prepare' => [
+            'done' => '{count}名の金額を確定し、提出用ZIPを作りました。',
             'stage' => 'submission',
             'changes' => '選んだ児童の金額と実績を固定し、提出用ZIPを作成します。',
             'undo' => 'この操作では元へ戻せません。後から直す場合は訂正手続を確認してください。',
@@ -642,6 +694,8 @@ final class BillingGuide
             'why_now' => '対象者と金額の準備がそろった内容を固定するためです。',
         ],
         'send' => [
+            'after_outside' => '後日、電子請求受付システムで受付結果を確認し、この画面に記録してください。',
+            'done' => '{count}名の提出データを送信したことを記録しました。',
             'stage' => 'submission',
             'changes' => '実際に送信したZIPと送信日を記録します。このアプリからは送信しません。',
             'undo' => '誤って記録した場合は、実際の送信内容を確認し、責任者に訂正方法を確認してください。',
@@ -649,6 +703,7 @@ final class BillingGuide
             'why_now' => '送信の事実を、ファイル作成と区別して追うためです。',
         ],
         'invoice' => [
+            'done' => '{count}名の保護者向け請求書を作りました。',
             'stage' => 'guardian_invoice',
             'changes' => '確定済みの内容から保護者向け請求書を作成します。',
             'undo' => '入金済みの請求は書き換えません。変更は訂正内容を確認してください。',
@@ -656,6 +711,7 @@ final class BillingGuide
             'why_now' => '確定した負担額を保護者に案内するためです。',
         ],
         'hold' => [
+            'done' => '{count}名を保留にしました。保留を解除するまで、確定・提出の対象に含めません。',
             'stage' => 'calculation',
             'changes' => '理由を記録し、この児童を今回の提出対象から外します。',
             'undo' => '確定・入金の記録がない間は、保留を解除して再開できます。',
@@ -663,6 +719,8 @@ final class BillingGuide
             'why_now' => '確認未了の児童を区別し、準備のできた児童の作業を進めるためです。',
         ],
         'release' => [
+            'after_outside' => 'アプリの外での作業はありません。保留していた児童は、通常の手順に戻ります。',
+            'done' => '{count}名の保留を解除しました。',
             'stage' => 'calculation',
             'changes' => '保留を解除します。過去の保留理由は記録に残ります。',
             'undo' => '再び保留できるかは、確定・入金の有無により確認されます。',
@@ -670,6 +728,8 @@ final class BillingGuide
             'why_now' => '止まっていた児童の請求準備を再開するためです。',
         ],
         'receipt' => [
+            'after_outside' => 'エラーがあった児童は、一覧の行に表示される直し方を確認してください。',
+            'done' => '{count}名の受付結果を記録しました。',
             'stage' => 'acceptance',
             'changes' => '外部システムで確認した受付結果と日付を記録します。',
             'undo' => '記録し直す前に、実際の結果を確認してください。確定金額は変わりません。',
@@ -677,6 +737,8 @@ final class BillingGuide
             'why_now' => '送信だけで終わらず、受付結果を追うためです。',
         ],
         'payment' => [
+            'after_outside' => 'アプリの外での作業はありません。',
+            'done' => '保護者からの入金を記録しました。',
             'stage' => 'guardian_payment',
             'changes' => 'この請求書の累計入金額と入金日を記録します。',
             'undo' => '累計額を減らす操作は止めます。誤記は履歴を保持した訂正内容を確認してください。',
@@ -684,6 +746,8 @@ final class BillingGuide
             'why_now' => '請求額と実際の入金を照合するためです。',
         ],
         'grant' => [
+            'after_outside' => '確認した入金の内容で代理受領通知書を作り、保護者へ渡します。',
+            'done' => '国保連からの入金を記録しました。',
             'stage' => 'grant',
             'changes' => 'この児童分の実際の国保連入金額・日付と、差額の理由を記録します。',
             'undo' => '変更すると通知の再確認が必要になる場合があります。元の記録を照合してください。',
@@ -691,6 +755,8 @@ final class BillingGuide
             'why_now' => '実際の受領額を確かめて代理受領通知へ進むためです。',
         ],
         'deliver' => [
+            'after_outside' => '保護者からの入金を待ち、入金があったら記録します。',
+            'done' => '{count}名の請求書を保護者へ渡したことを記録しました。',
             'stage' => 'guardian_invoice',
             'changes' => '請求書を実際に渡した日とメモを記録します。送信・配布は自動では行いません。',
             'undo' => '誤った記録は、実際の配布状況と履歴を確認してください。',
@@ -698,6 +764,8 @@ final class BillingGuide
             'why_now' => '書類の作成と実際の配布を区別して追うためです。',
         ],
         'proxy' => [
+            'after_outside' => 'アプリの外での作業はありません。',
+            'done' => '{count}名の代理受領通知を保護者へ渡したことを記録しました。',
             'stage' => 'proxy',
             'changes' => '代理受領通知書を実際に渡した日とメモを記録します。送信・配布は自動では行いません。',
             'undo' => '誤った記録は、実際の配布状況と履歴を確認してください。',
@@ -881,6 +949,29 @@ final class BillingGuide
             'recipient' => '電子請求受付システムで提出する担当者',
             'inspect' => '利用月・対象人数・作成したファイルを確認します。ダウンロードだけでは送信されません。',
         ],
+    ],
+    'calendar' => [
+        'close_from' => 'actual',
+        'close_target' => 'actual',
+        'list' => 'cap',
+        'result' => 'cap',
+        'submission' => 'submission',
+    ],
+    'glossary' => [
+        '上限管理事業所' => '上限管理を担当する事業所です。どの事業所が担当するかは、受給者証の記載などで確認します。',
+        '上限管理' => '利用者負担には月ごとの上限額があります。複数の事業所を利用した月に、負担額の合計が上限額を超えないよう、担当の事業所が各事業所の負担額を調整する作業です。',
+        '利用者負担額一覧表' => '各事業所が、その月の総費用額と利用者負担額を上限管理事業所へ伝えるための書類です。',
+        '上限額管理結果票' => '上限管理事業所が調整の結果をまとめ、関係する事業所へ伝える書類です。各事業所は、この結果の負担額で請求します。',
+        '代理受領' => '本来は保護者が受け取る給付費を、事業所が保護者に代わって受け取る仕組みです。受け取った額は、代理受領通知で保護者へ知らせます。',
+        '返戻' => '国保連の審査で請求が受け付けられず、差し戻されることです。原因を直して、もう一度請求します。',
+        '過誤' => '支払いが決まった請求を取り下げる手続きです（過誤申立）。取り下げた後、正しい内容で請求し直します。',
+        '月遅れ' => 'その月の提出に含めず、翌月以降に提出する請求です。提出の時期と扱いは、自治体・国保連の案内を確認してください。',
+        '支給量' => '受給者証に記載された、その月に利用できる日数です。',
+        '算定' => '実績と体制などの条件から、報酬の単位数を計算することです。',
+        '加算' => '体制や支援の内容が条件を満たすときに、基本の報酬に上乗せされる単位です。条件は告示・通知で決まります。',
+        '減算' => '条件を満たさないときなどに、報酬から差し引かれる単位です。条件は告示・通知で決まります。',
+        '国保連' => '国民健康保険団体連合会の略です。市町村から委託を受けて、事業所からの請求の審査と支払いを行います。',
+        '電子請求受付システム' => '請求データをインターネットで国保連へ送るためのシステムです。このアプリで作ったZIPの中身を、ここから送信します。',
     ],
 ];}
 }

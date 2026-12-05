@@ -61,6 +61,8 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
 - ボード・書類記録フォーム・入金記録確認の説明は `BillingGuide`、問題の4点と予防は `IssueCatalog`（データは `IssueDefinitions`）を使う。Vueに説明文を直接追加しない。
 - 診断コード・具体値と、人向けの文章を分離する。コード・内部ID・SQL・暗号文を画面文言に埋め込まない。
 - 説明辞書から算定条件・停止条件を決めない。既存の照合キーや算定用の識別文字列は表示文言と独立させる。
+- 流れの地図・カレンダーの判定は `BillingFlow`（行の state → 段階の対応は `ROW_STAGE`）。画面は `flow_stage`・`child_ids` で絞り込むだけにする。カレンダーの日付は `config/billing_workflow.php` の値だけを使い、設定のない日付（国保連の入金日など）は作らない。
+- 用語集は `BillingGuide.glossary`、操作後の案内（L2）は `actions.*.done` と `BillingGuide::afterAction()`。説明の量（詳しく／簡潔）は `users.billing_guide_detail` に本人の設定として保存する。
 
 ## 保護者への訂正と配置の判断
 
