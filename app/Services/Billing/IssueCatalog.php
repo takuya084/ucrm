@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 final class IssueCatalog
 {
  public const BLOCKED_STATES = [
-  'held'=>'state_held','actual'=>'state_actual','actual_error'=>'actual_time_unconfirmed',
+  'invoice_correction'=>'state_correction','held'=>'state_held','actual'=>'state_actual','actual_error'=>'actual_time_unconfirmed',
   'calculation_error'=>'calculation_unknown','uncalculated'=>'state_uncalculated','cap_wait'=>'state_cap_wait',
   'certificate'=>'state_certificate','prepared'=>'state_prepared','rejected'=>'state_rejected',
   'submitted'=>'state_submitted','invoice'=>'state_invoice','unpaid'=>'state_unpaid',
@@ -59,14 +59,21 @@ final class IssueCatalog
   return $fix+['href'=>route('billing.workflow.index',array_filter(['month'=>$month]))];
  }
  /** Persist only code + concrete values in the existing encrypted column. Old records remain readable. */
- public static function pack(ValidationException $exception):string {
+ public static function pack(ValidationException $exception,array $extra=[]):string {
   $payload=$exception instanceof BillingIssueException?['code'=>$exception->issueCode,'values'=>$exception->issueValues]:['code'=>'calculation_unknown','values'=>[]];
-  return json_encode(['billing_issue'=>1]+$payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+  return json_encode(['billing_issue'=>1]+$payload+array_intersect_key($extra,array_flip(['changed_sources','source_comparison_available'])),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
  }
  public static function unpack(?string $text,array $context=[]):?array {
   if(!$text)return null;
   $data=json_decode($text,true);
-  if(is_array($data)&&($data['billing_issue']??null)===1&&isset($data['code']))return self::describe($data['code'],is_array($data['values']??null)?$data['values']:[],$context);
+  if(is_array($data)&&($data['billing_issue']??null)===1&&isset($data['code'])){
+   $issue=self::describe($data['code'],is_array($data['values']??null)?$data['values']:[],$context);
+   if(isset($data['source_comparison_available'])){
+    $issue['source_comparison_available']=(bool)$data['source_comparison_available'];
+    $issue['changed_sources']=array_values(array_map(fn($key)=>BillingGuide::text('source_'.$key),array_intersect($data['changed_sources']??[],['actual','certificate','cap','plan'])));
+   }
+   return $issue;
+  }
   // Read legacy codes without ever showing a raw exception, SQL, internal ID or ciphertext.
   if(preg_match('/\[([a-z_]+)\]/',$text,$m)&&self::has($m[1])){
    preg_match('/\d{4}-\d{2}-\d{2}/',$text,$date);return self::describe($m[1],['date'=>$date[0]??null],$context);

@@ -19,6 +19,7 @@ class RecipientCertificateController extends Controller
     {
         abort_if($child->facility_id !== $this->facilityId(), 403);
         return Inertia::render('Children/Certificate/Create', [
+            'billingReturnMonth'=>$this->billingReturnMonth(),'billingGuide'=>\App\Services\Billing\BillingGuide::all(),
             'child'              => $child->only('id', 'name'),
             'externalFacilities' => $this->externalFacilityOptions(),
         ]);
@@ -28,6 +29,7 @@ class RecipientCertificateController extends Controller
     public function store(StoreRecipientCertificateRequest $request, Child $child)
     {
         abort_if($child->facility_id !== $this->facilityId(), 403);
+        $billingMonth=$this->billingReturnMonth();
         DB::transaction(function () use ($request, $child) {
             \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
             Child::whereKey($child->id)->lockForUpdate()->firstOrFail();
@@ -39,7 +41,7 @@ class RecipientCertificateController extends Controller
             AuditLog::record('recipient_certificate.parties_changed',$certificate,null,['external_facility_ids'=>$externalIds]);
         });
 
-        return to_route('children.show', $child)
+        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]):to_route('children.show',$child))
             ->with(['message' => '受給者証を登録しました。', 'status' => 'success']);
     }
 
@@ -50,6 +52,7 @@ class RecipientCertificateController extends Controller
         abort_if($certificate->child_id !== $child->id, 404);
 
         return Inertia::render('Children/Certificate/Edit', [
+            'billingReturnMonth'=>$this->billingReturnMonth(),'billingGuide'=>\App\Services\Billing\BillingGuide::all(),
             'child'               => $child->only('id', 'name'),
             'certificate'         => $certificate,
             'externalFacilities'  => $this->externalFacilityOptions(),
@@ -65,6 +68,7 @@ class RecipientCertificateController extends Controller
     ) {
         abort_if($child->facility_id !== $this->facilityId(), 403);
         abort_if($certificate->child_id !== $child->id, 404);
+        $billingMonth=$this->billingReturnMonth();
 
         DB::transaction(function () use ($request,$child,$certificate) {
             \App\Models\Facility::whereKey($child->facility_id)->lockForUpdate()->firstOrFail();
@@ -79,7 +83,7 @@ class RecipientCertificateController extends Controller
             if($before!==$externalIds)AuditLog::record('recipient_certificate.parties_changed',$certificate,['external_facility_ids'=>$before],['external_facility_ids'=>$externalIds]);
         });
 
-        return to_route('children.show', $child)
+        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]):to_route('children.show',$child))
             ->with(['message' => '受給者証を更新しました。', 'status' => 'success']);
     }
 
@@ -122,4 +126,5 @@ class RecipientCertificateController extends Controller
             ->orderBy('name_kana')->orderBy('name')
             ->get(['id', 'name', 'facility_number', 'service_type']);
     }
+    private function billingReturnMonth():?string {return request()->validate(['billing_month'=>['nullable','date_format:Y-m']])['billing_month']??null;}
 }

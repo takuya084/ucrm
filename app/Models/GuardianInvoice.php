@@ -40,6 +40,15 @@ class GuardianInvoice extends Model
         'overdue' => '滞納',
     ];
 
+    protected static function booted():void {
+        static::updating(function($invoice){
+            if($invoice->isDirty(\App\Services\Billing\GuardianInvoiceCorrection::MONEY_FIELDS)
+                &&\Illuminate\Support\Facades\Schema::hasTable('guardian_invoice_correction_events')
+                &&GuardianInvoiceCorrectionEvent::where('facility_id',$invoice->facility_id)->where('guardian_invoice_id',$invoice->id)->exists())
+                \App\Services\Billing\IssueCatalog::raise('correction_original_protected');
+        });
+    }
+
     public function billingDetail(): BelongsTo
     {
         return $this->belongsTo(BillingDetail::class);

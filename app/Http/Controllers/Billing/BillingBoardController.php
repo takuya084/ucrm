@@ -32,6 +32,12 @@ final class BillingBoardController extends Controller {
   \App\Models\AuditLog::record('billing.payment_reviewed',$guardianInvoice);
   return Inertia::render('Billing/Board/PaymentReview',['review'=>['name'=>$guardianInvoice->child?->name,'month'=>$guardianInvoice->year_month,'month_label'=>BillingMonth::label($guardianInvoice->year_month),'total'=>(int)$guardianInvoice->total_amount,'paid'=>(int)$guardianInvoice->paid_amount,'paid_at'=>$guardianInvoice->paid_at?->format('Y/m/d'),'overpayment'=>max(0,(int)$guardianInvoice->paid_amount-(int)$guardianInvoice->total_amount)],'history'=>$history,'guide'=>\App\Services\Billing\BillingGuide::all()]);
  }
+ public function notice(Request $request,\App\Services\Billing\BillingNoticeReview $reviews){
+  $input=$request->validate(['month'=>['required','date_format:Y-m'],'key'=>['required','string','max:150'],'token'=>['required','string','size:64'],
+   'event_revision'=>['required','integer','min:0'],'decision'=>['nullable','in:reduction,checked,awaiting,other'],'reason'=>['required','string','max:2000'],'undo'=>['sometimes','boolean'],'confirmed'=>['required','accepted']]);
+  $reviews->record($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
+  return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>\App\Services\Billing\BillingGuide::text(($input['undo']??false)?'notice_cancelled':'notice_saved'),'status'=>'success']);
+ }
  public function action(Request $request,BillingBoard $board){
   $input=$request->validate([
    'month'=>['required','date_format:Y-m'],'action'=>['required','in:close,calculate,prepare,send,invoice,hold,release,receipt,grant,deliver,proxy,payment'],
