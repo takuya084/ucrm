@@ -2,8 +2,9 @@
 import MenuDestination from '@/Components/MenuDestination.vue'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
-import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
+import BillingBoardRedirect from '@/Components/BillingBoardRedirect.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import axios from 'axios'
 
@@ -90,18 +91,6 @@ onMounted(() => {
   if (query.get('check') === '1' && canOutput.value && !blocker.value) runValidate()
 })
 
-const exportBundle = () => {
-  if (warnings.value && warnings.value.some(w => w.level === 'error')) {
-    if (!confirm('エラーが残っていますが、このまま出力しますか？')) return
-  }
-  window.location = route('billing.export-bundle', props.period.id)
-}
-
-const markSubmitted = (exportId) => {
-  if (!confirm('国保連に送信済としてマークしますか？')) return
-  router.post(route('billing.exports.mark-submitted', exportId))
-}
-
 const KIND_LABEL = {
   bundle: '複式（ZIP）', billing: '請求明細', performance: '実績記録票', cap_mgmt: '上限管理',
 }
@@ -111,11 +100,6 @@ const fmtSize = (n) => n < 1024 ? `${n}B` : n < 1024*1024 ? `${(n/1024).toFixed(
 const STATUS_LABEL = {
   draft: '下書き', calculating: '計算中', confirmed: '確定済',
   submitted: '提出済', completed: '完了', error: 'エラー',
-}
-
-const confirmPeriod = () => {
-  if (!confirm('この請求を確定しますか？確定後は自動再計算できなくなります。')) return
-  router.patch(route('billing.confirm', props.period.id))
 }
 
 // ── 国保連支払通知との突合 ─────────────────
@@ -129,10 +113,6 @@ const paymentDiff = computed(() => {
   if (paymentForm.value.payment_decided_amount == null || paymentForm.value.payment_decided_amount === '') return null
   return Number(paymentForm.value.payment_decided_amount) - Number(props.kpi.insurance_amount ?? 0)
 })
-
-const savePaymentDecision = () => {
-  router.patch(route('billing.payment-decision', props.period.id), paymentForm.value, { preserveScroll: true })
-}
 
 const fmt = (n) => Number(n).toLocaleString()
 
@@ -212,10 +192,11 @@ const CAP_STATUS_LABEL = {
           <p v-if="blocker && !page.props.errors?.billing" role="alert" class="mt-3 text-sm text-red-800">{{ blocker }}</p>
           <div v-if="canOutput && !blocker" class="mt-3 flex flex-wrap gap-4 text-sm">
             <button @click="runValidate" :disabled="checking" class="text-primary-700 underline disabled:opacity-50">{{ checking ? 'チェック中…' : '出力前 整合性チェック' }}</button>
-            <button @click="exportBundle" class="text-primary-700 underline">複式CSV一括出力（ZIP）</button>
             <a v-if="exports.length" href="#export-history" class="text-primary-700 underline">出力履歴へ</a>
           </div>
         </div>
+
+        <BillingBoardRedirect :month="period.year_month" task="確定・提出データの作成・送信の記録・国保連からの入金の記録" />
 
         <!-- 出力前整合性チェック結果（CSV/エクスポート系の検証） -->
         <div v-if="warnings !== null || checkError" aria-live="polite" class="bg-white border border-gray-200 rounded-lg p-5 border-l-4 border-amber-400">
@@ -424,37 +405,15 @@ const CAP_STATUS_LABEL = {
             </span>
             <span v-else class="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-500">未記録</span>
           </div>
-          <div class="flex flex-wrap items-end gap-3">
-            <div>
-              <label class="block text-xs text-gray-500 mb-1">請求給付費（当システム）</label>
-              <div class="text-sm font-bold py-1.5">{{ fmt(kpi.insurance_amount ?? 0) }}円</div>
-            </div>
-            <div>
-              <label class="block text-xs text-gray-500 mb-1">支払決定額（通知記載額）</label>
-              <input v-model.number="paymentForm.payment_decided_amount" type="number" min="0"
-                class="border border-gray-300 rounded-md px-3 py-1.5 text-sm w-36 text-right" />
-            </div>
-            <div>
-              <label class="block text-xs text-gray-500 mb-1">支払決定日</label>
-              <input v-model="paymentForm.payment_decided_at" type="date"
-                class="border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
-            </div>
-            <div class="flex-1 min-w-[14rem]">
-              <label class="block text-xs text-gray-500 mb-1">差異メモ（差異がある場合は必須）</label>
-              <input v-model="paymentForm.payment_difference_note" type="text"
-                class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm"
-                placeholder="例：○○さん分が受給者証番号誤りで返戻" />
-            </div>
-            <button @click="savePaymentDecision"
-              class="px-4 py-2 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600">
-              記録する
-            </button>
-          </div>
+          <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+            <div><dt class="text-xs text-gray-500">請求給付費（当システム）</dt><dd class="mt-1 font-bold">{{ fmt(kpi.insurance_amount ?? 0) }}円</dd></div>
+            <div><dt class="text-xs text-gray-500">支払決定額（記録済み）</dt><dd class="mt-1">{{ period.payment_decided_amount != null ? fmt(period.payment_decided_amount) + '円' : '—' }}</dd></div>
+            <div><dt class="text-xs text-gray-500">支払決定日</dt><dd class="mt-1">{{ period.payment_decided_at?.slice(0, 10) ?? '—' }}</dd></div>
+            <div><dt class="text-xs text-gray-500">差異メモ</dt><dd class="mt-1">{{ period.payment_difference_note || '—' }}</dd></div>
+          </dl>
+          <p class="mt-2 text-xs text-gray-600">国保連からの入金は、請求ボードの各児童の行で記録します。</p>
           <p v-if="paymentDiff !== null && paymentDiff !== 0" class="mt-2 text-xs text-red-600">
             差異があります。<MenuDestination prefix="メニュー" label="返戻管理" :href="route('billing.returns.index')" />・<MenuDestination prefix="メニュー" label="過誤申立" :href="route('billing.error-claims.index')" />で対象月を確認してください。
-          </p>
-          <p v-else-if="period.status === 'submitted'" class="mt-2 text-xs text-gray-400">
-            支払決定額が請求額と一致した場合、この月の請求は自動的に「完了」になります。
           </p>
         </div>
 
@@ -487,11 +446,10 @@ const CAP_STATUS_LABEL = {
                     <span v-if="ex.is_submitted" class="bg-blue-100 text-blue-700 px-2 py-0.5 rounded-md">
                       送信済 {{ fmtDate(ex.submitted_at) }}
                     </span>
-                    <span v-else class="text-gray-400">送信記録なし</span>
+                    <span v-else class="text-gray-400">送信記録なし（送信の記録は請求ボードで行います）</span>
                   </td>
                   <td class="px-4 py-3 text-right space-x-2 text-xs">
                     <a :href="route('billing.exports.download', ex.id)" class="text-primary-600 hover:underline">再DL</a>
-                    <button v-if="!ex.is_submitted" @click="markSubmitted(ex.id)" class="text-blue-600 hover:underline">送信済マーク</button>
                   </td>
                 </tr>
               </tbody>

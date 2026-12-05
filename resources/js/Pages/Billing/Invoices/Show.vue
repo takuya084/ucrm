@@ -2,8 +2,7 @@
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
-import { ref } from 'vue'
-import { router } from '@inertiajs/vue3'
+import BillingBoardRedirect from '@/Components/BillingBoardRedirect.vue'
 
 const props = defineProps({ invoice: Object })
 const fmt = (n) => Number(n).toLocaleString()
@@ -11,17 +10,7 @@ const fmt = (n) => Number(n).toLocaleString()
 const STATUS_LABEL = { unpaid: '未入金', paid: '入金済', partial: '一部入金', overdue: '滞納' }
 const METHOD_LABEL = { bank_transfer: '振込', cash: '現金', other: 'その他' }
 
-const paymentForm = ref({
-  payment_status: props.invoice.payment_status,
-  payment_method: props.invoice.payment_method ?? '',
-  paid_amount: props.invoice.paid_amount ?? props.invoice.total_amount,
-  paid_at: props.invoice.paid_at?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
-  notes: props.invoice.notes ?? '',
-})
 
-const updatePayment = () => {
-  router.patch(route('billing.invoices.update-payment', props.invoice.id), paymentForm.value)
-}
 </script>
 
 <template>
@@ -79,42 +68,18 @@ const updatePayment = () => {
           </table></div>
         </div>
 
-        <!-- 入金管理 -->
+        <!-- 入金の状況（閲覧のみ） -->
         <div class="bg-white border border-gray-200 rounded-lg p-5">
-          <h3 class="text-sm font-semibold text-gray-700 mb-3">入金管理</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs text-gray-500 mb-1">入金状態</label>
-              <select v-model="paymentForm.payment_status" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm">
-                <option v-for="(label, val) in STATUS_LABEL" :key="val" :value="val">{{ label }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs text-gray-500 mb-1">入金方法</label>
-              <select v-model="paymentForm.payment_method" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm">
-                <option value="">未選択</option>
-                <option v-for="(label, val) in METHOD_LABEL" :key="val" :value="val">{{ label }}</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs text-gray-500 mb-1">入金額</label>
-              <input v-model.number="paymentForm.paid_amount" type="number" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
-            </div>
-            <div>
-              <label class="block text-xs text-gray-500 mb-1">入金日</label>
-              <input v-model="paymentForm.paid_at" type="date" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
-            </div>
-            <div class="sm:col-span-2">
-              <label class="block text-xs text-gray-500 mb-1">備考</label>
-              <textarea v-model="paymentForm.notes" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm"></textarea>
-            </div>
-          </div>
-          <div class="mt-4 flex justify-end">
-            <button @click="updatePayment" class="px-6 py-2 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600 transition">
-              更新
-            </button>
+          <h3 class="text-sm font-semibold text-gray-700 mb-3">入金の状況</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+            <div><span class="text-xs text-gray-500 block">入金状態</span>{{ STATUS_LABEL[invoice.payment_status] ?? '—' }}</div>
+            <div><span class="text-xs text-gray-500 block">入金額</span>{{ fmt(invoice.paid_amount ?? 0) }}円</div>
+            <div><span class="text-xs text-gray-500 block">入金日</span>{{ invoice.paid_at?.slice(0, 10) ?? '—' }}</div>
+            <div><span class="text-xs text-gray-500 block">入金方法</span>{{ METHOD_LABEL[invoice.payment_method] ?? '—' }}</div>
+            <div v-if="invoice.notes" class="col-span-2 sm:col-span-4"><span class="text-xs text-gray-500 block">備考</span>{{ invoice.notes }}</div>
           </div>
         </div>
+        <BillingBoardRedirect :month="invoice.year_month" task="入金の記録" />
       </div>
     </div>
   </BreezeAuthenticatedLayout>
