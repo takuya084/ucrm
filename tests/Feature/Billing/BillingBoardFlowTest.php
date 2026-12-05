@@ -151,6 +151,7 @@ class BillingBoardFlowTest extends TestCase
             ->where('board.last_action.stage', 'actual')
             ->where('board.last_action.stage_title', BillingGuide::all()['stages']['actual']['title'])
             ->where('board.last_action.done', '3名の利用実績を締めました。')
+            ->where('board.last_action.outside', BillingGuide::all()['actions']['close']['after_outside'])
             ->where('board.last_action.next', BillingGuide::text('php_36621d7431')));
 
         // 案内は直後の1回だけ。再表示では出さない。

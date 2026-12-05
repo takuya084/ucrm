@@ -17,7 +17,7 @@ final class BillingGuide
   $copy=self::copy();$entry=$copy['actions'][$action]??null;
   if(!$entry||empty($entry['done']))return null;
   return ['action'=>$action,'stage'=>$entry['stage'],'stage_title'=>$copy['stages'][$entry['stage']]['title'],
-   'done'=>strtr($entry['done'],['{count}'=>(string)$count]),'outside'=>$entry['next_outside'],'next'=>$nextLabel];
+   'done'=>strtr($entry['done'],['{count}'=>(string)$count]),'outside'=>$entry['after_outside']??$entry['next_outside'],'next'=>$nextLabel];
  }
  private static function copy():array {return [
     'ui' => [
@@ -668,6 +668,7 @@ final class BillingGuide
         'notice_review'=>['stage'=>'submission','changes'=>'配置の注意に対する判断・理由・記録者・日時を残します。請求額や加算・減算は変更しません。','undo'=>'理由を記録して確認を取り消せます。元データが変わると再確認が必要になります。','next_outside'=>'実際の勤務や自治体・国保連への確認内容を照合してください。','why_now'=>'提出前に注意の取扱いを判断し、根拠を残すためです。'],
         'notice_undo'=>['stage'=>'submission','changes'=>'理由を追記して、判断の確認を取り消します。','undo'=>'以前の記録は消さず、新しい判断を記録できます。','next_outside'=>'実際の状況や問い合わせの回答を確認してください。','why_now'=>'誤った判断をそのまま使わず、確認し直すためです。'],
         'close' => [
+            'after_outside' => 'アプリの外での作業はありません。続けて、画面で請求を計算します。',
             'done' => '{count}名の利用実績を締めました。',
             'stage' => 'actual',
             'changes' => '選んだ児童の実績を確認済みとして締めます。',
@@ -676,6 +677,7 @@ final class BillingGuide
             'why_now' => '実績を確認してから請求計算へ進むためです。',
         ],
         'calculate' => [
+            'after_outside' => '計算結果を、受給者証・個別支援計画などの原本と見比べて確認してください。',
             'done' => '{count}名の請求計算を実行しました。止まった児童には、一覧の行に直し方を表示します。',
             'stage' => 'calculation',
             'changes' => '選択した児童の請求を計算します。入金記録は保持し、負担額が変わる場合は停止します。',
@@ -692,6 +694,7 @@ final class BillingGuide
             'why_now' => '対象者と金額の準備がそろった内容を固定するためです。',
         ],
         'send' => [
+            'after_outside' => '後日、電子請求受付システムで受付結果を確認し、この画面に記録してください。',
             'done' => '{count}名の提出データを送信したことを記録しました。',
             'stage' => 'submission',
             'changes' => '実際に送信したZIPと送信日を記録します。このアプリからは送信しません。',
@@ -716,6 +719,7 @@ final class BillingGuide
             'why_now' => '確認未了の児童を区別し、準備のできた児童の作業を進めるためです。',
         ],
         'release' => [
+            'after_outside' => 'アプリの外での作業はありません。保留していた児童は、通常の手順に戻ります。',
             'done' => '{count}名の保留を解除しました。',
             'stage' => 'calculation',
             'changes' => '保留を解除します。過去の保留理由は記録に残ります。',
@@ -724,6 +728,7 @@ final class BillingGuide
             'why_now' => '止まっていた児童の請求準備を再開するためです。',
         ],
         'receipt' => [
+            'after_outside' => 'エラーがあった児童は、一覧の行に表示される直し方を確認してください。',
             'done' => '{count}名の受付結果を記録しました。',
             'stage' => 'acceptance',
             'changes' => '外部システムで確認した受付結果と日付を記録します。',
@@ -732,6 +737,7 @@ final class BillingGuide
             'why_now' => '送信だけで終わらず、受付結果を追うためです。',
         ],
         'payment' => [
+            'after_outside' => 'アプリの外での作業はありません。',
             'done' => '保護者からの入金を記録しました。',
             'stage' => 'guardian_payment',
             'changes' => 'この請求書の累計入金額と入金日を記録します。',
@@ -740,6 +746,7 @@ final class BillingGuide
             'why_now' => '請求額と実際の入金を照合するためです。',
         ],
         'grant' => [
+            'after_outside' => '確認した入金の内容で代理受領通知書を作り、保護者へ渡します。',
             'done' => '国保連からの入金を記録しました。',
             'stage' => 'grant',
             'changes' => 'この児童分の実際の国保連入金額・日付と、差額の理由を記録します。',
@@ -748,6 +755,7 @@ final class BillingGuide
             'why_now' => '実際の受領額を確かめて代理受領通知へ進むためです。',
         ],
         'deliver' => [
+            'after_outside' => '保護者からの入金を待ち、入金があったら記録します。',
             'done' => '{count}名の請求書を保護者へ渡したことを記録しました。',
             'stage' => 'guardian_invoice',
             'changes' => '請求書を実際に渡した日とメモを記録します。送信・配布は自動では行いません。',
@@ -756,6 +764,7 @@ final class BillingGuide
             'why_now' => '書類の作成と実際の配布を区別して追うためです。',
         ],
         'proxy' => [
+            'after_outside' => 'アプリの外での作業はありません。',
             'done' => '{count}名の代理受領通知を保護者へ渡したことを記録しました。',
             'stage' => 'proxy',
             'changes' => '代理受領通知書を実際に渡した日とメモを記録します。送信・配布は自動では行いません。',
