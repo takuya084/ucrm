@@ -162,24 +162,18 @@ test('billing board shows affected children without duplicate steps and edits ac
  await expect(page.getByText('実績の修正が必要',{exact:true})).toHaveCount(1);
 });
 
-test('monthly recalculation retains correction references and paid invoices and returns a successful details page',async({page})=>{
+test('board recalculation retains correction references and paid invoices without the legacy calculate button',async({page})=>{
  fixture('billing-recalculate');const before=fixture('billing-recalculate-state').billing_recalculation;
- await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
- await boardAction(page,'実績を締める');
- for(let i=0;i<2;i++){
-  await visit(page,'/billing?month=2026-07','月次請求');
-  await expect(page.locator('input[type=month]')).toHaveValue('2026-07');
-  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
-  await expect(page.locator('[role=alert]')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/billing\/\d+$/);
-  await expect(page.getByText('2026-07の請求計算が完了しました。',{exact:true})).toBeVisible();
- }
+ // Phase 5: the legacy month page is read-only and points to the board.
+ await login(page,'admin');await visit(page,'/billing?month=2026-07','月次請求');
+ await expect(page.getByRole('button',{name:'計算実行',exact:true})).toHaveCount(0);await expect(page.getByTestId('billing-board-redirect')).toBeVisible();
+ await visit(page,'/billing/workflow?month=2026-07','請求ボード');
+ await boardCloseAndCalculate(page);await expect(page.locator('[role=alert]')).toHaveCount(0);
  const after=fixture('billing-recalculate-state').billing_recalculation;
- expect(after).toEqual(before);expect(after.foreign_keys).toEqual([]);
- fixture('billing-recalculate-change-paid');await visit(page,'/billing?month=2026-07','月次請求');
- page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
- await expect(page.getByRole('alert')).toContainText('入金記録のある請求書の利用者負担額が変わるため');
- expect(fixture('billing-recalculate-state').billing_recalculation).toEqual(before);
+ expect(after.invoices).toEqual(before.invoices);expect(after.errors).toEqual(before.errors);expect(after.details.map(d=>d.id)).toEqual(before.details.map(d=>d.id));expect(after.foreign_keys).toEqual([]);
+ fixture('billing-recalculate-change-paid');await page.reload();await boardCloseAndCalculate(page);
+ await expect(page.locator('main')).toContainText('入金記録のある請求書の利用者負担額が変わるため');
+ const changed=fixture('billing-recalculate-state').billing_recalculation;expect(changed.invoices).toEqual(before.invoices);expect(changed.foreign_keys).toEqual([]);
 });
 
 test('billing board guides closing then calculation before cap paperwork',async({page})=>{
@@ -1313,12 +1307,55 @@ test('phase 2 board explains problems and actions without exposing machine diagn
  const child=page.getByRole('article').first();await child.getByRole('button',{name:/入力漏れを修正|実績を確認|計算条件を確認|必要な書類を確認/}).first().click();
  const issue=child.getByTestId('billing-issue');await expect(issue).toBeVisible();
  for(const text of ['なぜ確認が必要か','直す・確認する方法','確認した後','次から防ぐには'])await expect(issue.getByText(text,{exact:true})).toBeVisible();
- await issue.getByText('次から防ぐには',{exact:true}).click();await expect(issue).toContainText('確認');
+ // Detail mode is the default for new users, so prevention advice is already open (L4).
+ await expect(issue.locator('details').last()).toHaveAttribute('open','');await expect(issue).toContainText('確認');
  expect(await page.locator('main').innerText()).not.toMatch(/児童ID|billing_detail_missing|planned_time_missing|SQLSTATE|pii:v1:/);
- const guide=child.getByTestId('billing-action-guide').first();await guide.getByText('この操作について',{exact:true}).click();
+ const guide=child.getByTestId('billing-action-guide').first();await expect(guide).toHaveAttribute('open','');
  for(const text of ['変わること','取り消し・訂正','外で次にすること','なぜ今行うか'])await expect(guide.getByText(text,{exact:true})).toBeVisible();
  const reference=page.getByTestId('billing-reference');await reference.getByText('作業・書類の意味を確認',{exact:true}).click();
  const doc=reference.locator('details').filter({has:page.getByText('利用者負担額一覧表',{exact:true})});await doc.locator('summary').click();await expect(doc).toContainText('上限管理をする事業所');
+});
+
+test('phase 5 legacy billing pages are read-only and lead to the board for every state change',async({page})=>{
+ fixture('billing-board');await login(page,'admin');
+ for(const [path,heading] of [['/billing?month=2026-11','月次請求'],['/billing/invoices?month=2026-11','利用者請求'],['/billing/cap-management?month=2026-11','上限管理']]){
+  await visit(page,path,heading);await expect(page.getByTestId('billing-board-redirect')).toBeVisible();
+  for(const label of ['計算実行','請求書一括生成','上限管理を計算','入金記録','送信済マーク'])await expect(page.getByRole('button',{name:label,exact:true})).toHaveCount(0);
+ }
+ await page.getByTestId('billing-board-redirect').getByRole('link',{name:'請求ボードを開く',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'請求ボード',exact:true})).toBeVisible();await expect(page).toHaveURL(/month=2026-11/);
+});
+
+test('phase 4 flow map, calendar, glossary and before/after explanations guide a novice through closing',async({page},testInfo)=>{
+ fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');
+ const map=page.getByTestId('billing-flow-map');await expect(map).toBeVisible();
+ await expect(map.locator('[data-stage]')).toHaveCount(9);
+ await expect(map.locator('[data-stage="actual"]')).toContainText('いまここ');
+ await expect(map.locator('[data-stage="cap"]')).toBeVisible();
+ await expect(page.getByTestId('billing-calendar')).toContainText('国保連への提出期限');
+ await expect(page.getByTestId('billing-calendar')).toContainText('自治体・国保連の案内を確認してください');
+ // Pressing a stage filters to its children and opens its explanation.
+ await map.locator('[data-stage="actual"]').click();await expect(page.getByTestId('billing-stage-filter')).toBeVisible();
+ const stage=page.getByTestId('billing-flow-stage');await expect(stage.getByText('よくある間違い',{exact:true})).toBeVisible();
+ await map.locator('[data-stage="submission"]').click();
+ await stage.getByTestId('glossary-term').filter({hasText:'電子請求受付システム'}).first().click();
+ await expect(stage.getByRole('note')).toContainText('国保連へ送る');
+ await page.getByRole('button',{name:'段階の絞り込みを解除',exact:true}).click();await expect(page.getByTestId('billing-stage-filter')).toHaveCount(0);
+ // L1: the confirmation dialog explains the action before it runs.
+ await page.getByRole('button',{name:'実績を締める',exact:true}).first().click();
+ const modal=page.getByRole('dialog');await expect(modal).toBeVisible();
+ for(const text of ['変わること','取り消し・訂正','外で次にすること','なぜ今行うか'])await expect(modal.getByText(text,{exact:true})).toBeVisible();
+ await modal.getByRole('button',{name:'実績を締める',exact:true}).click();await expect(modal).not.toBeVisible();
+ // L2: what was done, where it sits in the flow, and what comes next stays until closed.
+ const done=page.getByTestId('billing-done');await expect(done).toContainText('名の利用実績を締めました。');
+ await expect(done.locator('[data-stage="actual"]')).toBeVisible();await expect(done).toContainText('請求を計算する');
+ mkdirSync('previews',{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/board-flow-${testInfo.project.name}.png`,fullPage:true});
+ await done.getByRole('button',{name:'この案内を閉じる',exact:true}).click();await expect(done).toHaveCount(0);
+ // L4: brief mode collapses explanations; the setting is saved on the server for this user only.
+ await page.getByRole('button',{name:'簡潔',exact:true}).click();await expect(page.getByRole('button',{name:'簡潔',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.reload();await expect(page.getByRole('button',{name:'簡潔',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByTestId('billing-calendar')).not.toHaveAttribute('open','');
+ await page.getByRole('button',{name:'詳しく',exact:true}).click();await expect(page.getByRole('button',{name:'詳しく',exact:true})).toHaveAttribute('aria-pressed','true');
 });
 
 test('phase 3 office issues explain why ready children are waiting for settings',async({page})=>{

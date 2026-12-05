@@ -51,7 +51,7 @@ REGEX
  public function test_all_board_copy_references_exist_and_vue_does_not_embed_explanatory_copy():void {
   $ui=BillingGuide::all()['ui'];
   $this->assertStringNotContainsString('児童ID',json_encode($ui,JSON_UNESCAPED_UNICODE));
-  foreach(['resources/js/Pages/Billing/Board/Index.vue','resources/js/Pages/Billing/Board/PaymentReview.vue','resources/js/Components/BillingWorkflowTask.vue','resources/js/Components/BillingIssuePanel.vue','resources/js/Components/BillingActionGuide.vue','resources/js/Components/BillingNoticePanel.vue','resources/js/Pages/Billing/Board/InvoiceCorrection.vue'] as $file){
+  foreach(['resources/js/Pages/Billing/Board/Index.vue','resources/js/Pages/Billing/Board/PaymentReview.vue','resources/js/Components/BillingWorkflowTask.vue','resources/js/Components/BillingIssuePanel.vue','resources/js/Components/BillingActionGuide.vue','resources/js/Components/BillingNoticePanel.vue','resources/js/Pages/Billing/Board/InvoiceCorrection.vue','resources/js/Components/BillingFlowMap.vue','resources/js/Components/BillingCalendar.vue','resources/js/Components/BillingDonePanel.vue','resources/js/Components/BillingGlossaryText.vue'] as $file){
    $source=file_get_contents(base_path($file));$this->assertDoesNotMatchRegularExpression('/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}]/u',$source,$file);
    preg_match_all("/\\bt\\('([^']+)'\\s*[,)]/",$source,$matches);foreach($matches[1] as $key)$this->assertArrayHasKey($key,$ui,$file);
   }

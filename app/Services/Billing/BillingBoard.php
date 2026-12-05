@@ -100,6 +100,7 @@ final class BillingBoard
    $row=$remedies->enrich($row,$month,$certificateGroups->get($row['child_id'],collect()));
    if($row['state']==='calculation_error')$row['reason']=$row['issue']['what']??null;
    $row['filter_group']=BillingBoardPresentation::filter($row);
+   $row['flow_stage']=BillingFlow::rowStage($row);
    if(isset($filterCounts[$row['filter_group']]))$filterCounts[$row['filter_group']]++;
    $row['disambiguation']=null;
    if($names[$row['name']]->count()>1){
@@ -125,11 +126,18 @@ final class BillingBoard
   $exports=$period?BillingExport::where('facility_id',$facility)->where('billing_period_id',$period->id)->where('kind','bundle')->latest('id')->get()->map(fn($e)=>$e->only(['id','file_name','child_ids','is_submitted','submitted_at'])):collect();
   $late=Schema::hasTable('billing_child_cases')?BillingChildCase::where('facility_id',$facility)->where('year_month','<',$month)->whereNull('finalized_at')->with('child:id,name')->get()->map(fn($c)=>['child_id'=>$c->child_id,'name'=>$c->child?->name,'month'=>$c->year_month,'held'=>$c->on_hold])->values():collect();
 
+  $flow=BillingFlow::stages($rows,$primary['action']==='navigate'?'prepare':$primary['action']);
   return ['input_issue'=>IssueCatalog::describe('validation_input',[],['month'=>$month]),'guide'=>BillingGuide::all(),'filter_counts'=>$filterCounts,'month'=>$month,'month_label'=>BillingMonth::label($month),'required'=>(bool)config('billing_workflow.required',true),'available'=>Schema::hasTable('billing_child_cases'),
    'office_notices'=>$officeNotices,'office_issues'=>$officeIssues,'revision'=>$overview['revision'],'rows'=>$rows,'primary'=>$primary,'exports'=>$exports,'period_id'=>$period?->id,
    'deadline'=>$tomorrow->copy()->day(config('billing_workflow.submission_day'))->toDateString(),'days_left'=>(int)now('Asia/Tokyo')->startOfDay()->diffInDays($tomorrow->copy()->day(config('billing_workflow.submission_day')),false),
    'close_from'=>$tomorrow->toDateString(),'close_target'=>$tomorrow->copy()->day(config('billing_workflow.close_target_day'))->toDateString(),
-   'late'=>$late,'returns'=>$returns,'corrections'=>$corrections,'external_facilities'=>$overview['external_facilities'],'legacy'=>$overview];
+   'flow'=>$flow,'calendar'=>BillingFlow::calendar($month),'last_action'=>$this->lastAction($primary),'late'=>$late,'returns'=>$returns,'corrections'=>$corrections,'external_facilities'=>$overview['external_facilities'],'legacy'=>$overview];
+ }
+ /** 直前の操作の結果（L2）。セッションの一時値を読み、地図と次の作業を添える。 */
+ private function lastAction(array $primary):?array {
+  $done=session('billing_done');
+  if(!is_array($done)||!isset($done['action'],$done['count']))return null;
+  return BillingGuide::afterAction((string)$done['action'],(int)$done['count'],$primary['action']?$primary['label']:null);
  }
  private function calculationHash(int $facility,string $month,int $child,string $actual):string {
   $certs=\App\Models\RecipientCertificate::where('child_id',$child)->whereHas('child',fn($q)=>$q->where('facility_id',$facility))->get()->filter(fn($c)=>\App\Services\RecipientCertificateSelection::eligible($c)&&(!$c->valid_from||$c->valid_from->format('Y-m')<=$month)&&(!$c->valid_to||$c->valid_to->format('Y-m')>=$month))->map(fn($c)=>$c->only(['id','valid_from','valid_to','service_type','certificate_number','municipality_code','copayment_rate','copayment_cap_monthly','is_free_of_charge','monthly_limit']));
