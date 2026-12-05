@@ -162,24 +162,18 @@ test('billing board shows affected children without duplicate steps and edits ac
  await expect(page.getByText('実績の修正が必要',{exact:true})).toHaveCount(1);
 });
 
-test('monthly recalculation retains correction references and paid invoices and returns a successful details page',async({page})=>{
+test('board recalculation retains correction references and paid invoices without the legacy calculate button',async({page})=>{
  fixture('billing-recalculate');const before=fixture('billing-recalculate-state').billing_recalculation;
- await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
- await boardAction(page,'実績を締める');
- for(let i=0;i<2;i++){
-  await visit(page,'/billing?month=2026-07','月次請求');
-  await expect(page.locator('input[type=month]')).toHaveValue('2026-07');
-  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
-  await expect(page.locator('[role=alert]')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/billing\/\d+$/);
-  await expect(page.getByText('2026-07の請求計算が完了しました。',{exact:true})).toBeVisible();
- }
+ // Phase 5: the legacy month page is read-only and points to the board.
+ await login(page,'admin');await visit(page,'/billing?month=2026-07','月次請求');
+ await expect(page.getByRole('button',{name:'計算実行',exact:true})).toHaveCount(0);await expect(page.getByTestId('billing-board-redirect')).toBeVisible();
+ await visit(page,'/billing/workflow?month=2026-07','請求ボード');
+ await boardCloseAndCalculate(page);await expect(page.locator('[role=alert]')).toHaveCount(0);
  const after=fixture('billing-recalculate-state').billing_recalculation;
- expect(after).toEqual(before);expect(after.foreign_keys).toEqual([]);
- fixture('billing-recalculate-change-paid');await visit(page,'/billing?month=2026-07','月次請求');
- page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'計算実行',exact:true}).click();
- await expect(page.getByRole('alert')).toContainText('入金記録のある請求書の利用者負担額が変わるため');
- expect(fixture('billing-recalculate-state').billing_recalculation).toEqual(before);
+ expect(after.invoices).toEqual(before.invoices);expect(after.errors).toEqual(before.errors);expect(after.details.map(d=>d.id)).toEqual(before.details.map(d=>d.id));expect(after.foreign_keys).toEqual([]);
+ fixture('billing-recalculate-change-paid');await page.reload();await boardCloseAndCalculate(page);
+ await expect(page.locator('main')).toContainText('入金記録のある請求書の利用者負担額が変わるため');
+ const changed=fixture('billing-recalculate-state').billing_recalculation;expect(changed.invoices).toEqual(before.invoices);expect(changed.foreign_keys).toEqual([]);
 });
 
 test('billing board guides closing then calculation before cap paperwork',async({page})=>{
@@ -1320,6 +1314,16 @@ test('phase 2 board explains problems and actions without exposing machine diagn
  for(const text of ['変わること','取り消し・訂正','外で次にすること','なぜ今行うか'])await expect(guide.getByText(text,{exact:true})).toBeVisible();
  const reference=page.getByTestId('billing-reference');await reference.getByText('作業・書類の意味を確認',{exact:true}).click();
  const doc=reference.locator('details').filter({has:page.getByText('利用者負担額一覧表',{exact:true})});await doc.locator('summary').click();await expect(doc).toContainText('上限管理をする事業所');
+});
+
+test('phase 5 legacy billing pages are read-only and lead to the board for every state change',async({page})=>{
+ fixture('billing-board');await login(page,'admin');
+ for(const [path,heading] of [['/billing?month=2026-11','月次請求'],['/billing/invoices?month=2026-11','利用者請求'],['/billing/cap-management?month=2026-11','上限管理']]){
+  await visit(page,path,heading);await expect(page.getByTestId('billing-board-redirect')).toBeVisible();
+  for(const label of ['計算実行','請求書一括生成','上限管理を計算','入金記録','送信済マーク'])await expect(page.getByRole('button',{name:label,exact:true})).toHaveCount(0);
+ }
+ await page.getByTestId('billing-board-redirect').getByRole('link',{name:'請求ボードを開く',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'請求ボード',exact:true})).toBeVisible();await expect(page).toHaveURL(/month=2026-11/);
 });
 
 test('phase 4 flow map, calendar, glossary and before/after explanations guide a novice through closing',async({page},testInfo)=>{

@@ -2,6 +2,7 @@
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
+import BillingBoardRedirect from '@/Components/BillingBoardRedirect.vue'
 import { ref, computed } from 'vue'
 import { router } from '@inertiajs/vue3'
 
@@ -35,10 +36,6 @@ const filtered = computed(() => {
   return props.rows.filter((r) => r.status === filterStatus.value)
 })
 
-const calculate = () => {
-  if (!confirm(`${selectedMonth.value} の上限管理を計算しますか？（確定済は再計算されません）`)) return
-  router.post(route('billing.cap-management.calculate'), { year_month: selectedMonth.value })
-}
 
 const changeMonth = () => {
   router.get(route('billing.cap-management.index'), { month: selectedMonth.value }, { preserveState: true, replace: true })
@@ -72,9 +69,6 @@ const changeMonth = () => {
               <option v-for="(label, key) in labels.status" :key="key" :value="key">{{ label }}</option>
             </select>
           </div>
-          <button @click="calculate" class="px-4 py-2 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600">
-            上限管理を計算
-          </button>
           <a :href="route('billing.cap-management.export', { year_month: selectedMonth })"
             class="px-4 py-2 text-sm bg-green-500 text-white rounded-md hover:bg-green-600">
             CSV出力
@@ -88,6 +82,8 @@ const changeMonth = () => {
             利用者負担額一覧表PDF
           </a>
         </div>
+
+        <BillingBoardRedirect :month="yearMonth" task="上限管理の計算と、書類の送付・受領の記録" />
 
         <p class="text-sm text-gray-600">PDFを出力して相手事業所へ送付した後、<Link :href="route('billing.workflow.index',{month:yearMonth})" class="text-primary-700 underline">請求業務で書類のやり取りを記録</Link>してください。</p>
 
