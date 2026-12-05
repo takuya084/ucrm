@@ -119,7 +119,11 @@ class GuardianInvoiceController extends Controller
             'notes'          => 'nullable|string|max:1000',
         ]);
 
-        $guardianInvoice->update($validated);
+        \Illuminate\Support\Facades\DB::transaction(function()use($guardianInvoice,$validated){
+            \App\Models\Facility::whereKey($this->facilityId())->lockForUpdate()->firstOrFail();
+            $current=GuardianInvoice::where('facility_id',$this->facilityId())->whereKey($guardianInvoice->id)->lockForUpdate()->firstOrFail();
+            $current->update($validated);
+        });
 
         session()->flash('message', '入金情報を更新しました。');
         session()->flash('status', 'success');

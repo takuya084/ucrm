@@ -75,6 +75,7 @@ class PageSmokeTest extends TestCase
         require_once base_path('tests/Fixtures/guardian-print.php');
         $fixture=guardianPrintFixture($this->facility,1);
         $this->get('/billing/workflow/invoices/'.$fixture['invoices'][0]->id.'/payment-review')->assertOk();
+        $this->get('/billing/workflow/invoices/'.$fixture['invoices'][0]->id.'/correction')->assertOk();
     }
 
     public function test_主要ページが認証済みで200を返す(): void

@@ -1,4 +1,5 @@
 <script setup>
+import {billingText} from '@/billing/text'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -6,9 +7,12 @@ import { reactive } from 'vue'
 import { router } from '@inertiajs/vue3'
 
 const props = defineProps({
+  billingReturnMonth:String,billingGuide:Object,
   child:              Object,
   externalFacilities: { type: Array, default: () => [] },
 })
+
+const t=key=>billingText(props.billingGuide,key)
 
 const form = reactive({
   certificate_number:          '',
@@ -30,7 +34,7 @@ const form = reactive({
 })
 
 const store = () => {
-  router.post(route('children.certificates.store', props.child.id), form)
+  router.post(route('children.certificates.store',{child:props.child.id,...(props.billingReturnMonth?{billing_month:props.billingReturnMonth}:{})}), form)
 }
 
 const inputClass = 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300'
@@ -42,7 +46,8 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
   <BreezeAuthenticatedLayout>
     <template #header>
       <div class="flex items-center gap-4">
-        <Link :href="route('children.show', child.id)" class="text-gray-400 hover:text-gray-600 text-sm">
+        <Link v-if="billingReturnMonth" :href="route('billing.workflow.index',{month:billingReturnMonth})" class="text-sm text-primary-700 underline">{{t('billing_return')}}</Link>
+        <Link v-else :href="route('children.show', child.id)" class="text-gray-400 hover:text-gray-600 text-sm">
           ← {{ child.name }} へ戻る
         </Link>
         <h2 class="font-semibold text-xl text-gray-800">受給者証 登録</h2>
@@ -70,16 +75,16 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
                 <input v-model="form.municipality" type="text" :class="inputClass" placeholder="例：東京都渋谷区" />
               </div>
               <div>
-                <label :class="labelClass">有効期間（開始）</label>
-                <input v-model="form.valid_from" type="date" :class="inputClass" />
+                <label for="certificate-valid_from" :class="labelClass">有効期間（開始）</label>
+                <input id="certificate-valid_from" v-model="form.valid_from" type="date" :class="inputClass" />
               </div>
               <div>
-                <label :class="labelClass">有効期間（終了）</label>
-                <input v-model="form.valid_to" type="date" :class="inputClass" />
+                <label for="certificate-valid_to" :class="labelClass">有効期間（終了）</label>
+                <input id="certificate-valid_to" v-model="form.valid_to" type="date" :class="inputClass" />
               </div>
               <div>
                 <label :class="labelClass">月あたり支給量（回） <span class="text-red-500">*</span></label>
-                <input v-model="form.monthly_limit" type="number" min="1" max="31" :class="inputClass" />
+                <input id="certificate-monthly_limit" v-model="form.monthly_limit" type="number" min="1" max="31" :class="inputClass" />
               </div>
               <div>
                 <label :class="labelClass">通所支援種別</label>

@@ -1320,3 +1320,40 @@ test('phase 2 board explains problems and actions without exposing machine diagn
  const reference=page.getByTestId('billing-reference');await reference.getByText('作業・書類の意味を確認',{exact:true}).click();
  const doc=reference.locator('details').filter({has:page.getByText('利用者負担額一覧表',{exact:true})});await doc.locator('summary').click();await expect(doc).toContainText('上限管理をする事業所');
 });
+
+test('phase 3 office issues explain why ready children are waiting for settings',async({page})=>{
+ fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
+ fixture('billing-ux-bad-facility');await page.reload();await expect(page.getByRole('heading',{name:'提出を止めている問題',exact:true})).toBeVisible();
+ await expect(page.getByText('提出可（事業所設定の不備で待ち）',{exact:true})).toHaveCount(3);await expect(page.getByRole('button',{name:'事業所の請求設定を確認する',exact:true})).toBeVisible();
+});
+test('phase 3 staffing decision records a reason and is invalidated by a relevant source edit',async({page})=>{
+ fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
+ fixture('billing-ux-staffing');await page.reload();await page.getByRole('button',{name:'配置の注意と判断を確認する',exact:true}).click();
+ let notice=page.getByTestId('billing-notice').first();await expect(notice).toBeVisible();await expect(notice.getByRole('button',{name:'判断を記録する',exact:true})).toBeDisabled();
+ await notice.getByLabel('判断の内容',{exact:true}).selectOption('checked');await notice.getByLabel('判断の理由（必須）',{exact:true}).fill('【架空】実際の勤務と取扱いを確認');await notice.getByRole('button',{name:'判断を記録する',exact:true}).click();
+ await expect(notice.getByText('確認済み',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'確定して提出データを作る',exact:true})).toBeVisible();
+ fixture('billing-ux-shift-change');await page.reload();await page.getByText(/^判断が必要な注意/).click();notice=page.getByTestId('billing-notice').first();await expect(notice).toContainText('元のデータが変わりました。もう一度判断してください。');
+});
+test('phase 3 missing certificate compares dates and provides exact registration and editing destinations',async({page})=>{
+ fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
+ fixture('billing-ux-missing-certificate');await page.reload();await boardAction(page,'請求を計算する');const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'計算条件を確認',exact:true}).click();
+ const context=child.getByTestId('certificate-comparison');await expect(context).toContainText('2026-11-30');await expect(context).toContainText('2026-12-01');await expect(context).toContainText('登録状態：申請中');await expect(child.getByRole('link',{name:'新しい受給者証を登録',exact:true})).toHaveAttribute('href',/certificates\/create.*billing_month=2026-11/);
+ await context.getByRole('link',{name:'この受給者証を確認・修正',exact:true}).first().click();await expect(page.getByRole('link',{name:'請求ボードへ戻る',exact:true})).toHaveAttribute('href',/month=2026-11/);
+});
+async function correctionOperation(page,label,{reason,amount}={}){
+ const form=page.locator('form').last(),button=form.getByRole('button',{name:label,exact:true});
+ await expect(button).toBeVisible();
+ const history=page.getByTestId('correction-history-entry'),before=await history.count();
+ if(reason)await form.locator('textarea').fill(reason);
+ if(amount!=null)await form.getByLabel('今回実際に入金・返金した額（円）',{exact:true}).fill(String(amount));
+ await form.getByRole('checkbox',{name:'対象月・児童・金額と、実際に行ったことを確認しました',exact:true}).check();
+ await button.click();await expect(history).toHaveCount(before+1);
+}
+
+for(const scenario of [{fixture:'billing-ux-charge-change',action:'追加の入金を記録',amount:100},{fixture:'billing-ux-refund-change',action:'実際の返金を記録',amount:50}])test(`phase 3 ${scenario.fixture} preserves original cash and completes only explicit correction facts`,async({page})=>{
+ fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);fixture(scenario.fixture);await page.reload();await boardAction(page,'請求を計算する');
+ const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'計算条件を確認',exact:true}).click();await expect(child).toContainText('受給者証の登録内容');await child.getByRole('link',{name:'変更が正しい：保護者への訂正を記録',exact:true}).click();
+ await correctionOperation(page,'訂正内容を記録して始める',{reason:'【架空】原本と照合して訂正'});await expect(page.getByText('元の累計入金',{exact:true}).locator('..')).toContainText('100円');
+ await correctionOperation(page,'訂正を保護者へ案内したことを記録');await correctionOperation(page,scenario.action,{amount:scenario.amount});await expect(page.getByText('金額の差なし',{exact:true})).toBeVisible();await correctionOperation(page,'照合して訂正完了を記録');await expect(page.getByText('保護者への訂正は記録済みです。国保連への請求の扱いは別に確認してください。',{exact:true})).toBeVisible();
+ await expect(page.getByText('元の累計入金',{exact:true}).locator('..')).toContainText('100円');expect(await page.locator('main').innerText()).not.toMatch(/児童ID|paid_copayment_change|SQLSTATE|pii:v1:/);
+});

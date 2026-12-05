@@ -232,8 +232,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // ── 請求管理（leader以上） ──────────────────
 Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing')->group(function () {
     Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
+    Route::get('/workflow/invoices/{guardianInvoice}/correction', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'show'])->name('billing.board.invoice-correction');
+    Route::post('/workflow/invoices/{guardianInvoice}/correction', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'record'])->name('billing.board.invoice-correction.record');
+    Route::get('/workflow/invoices/{guardianInvoice}/correction.pdf', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'pdf'])->name('billing.board.invoice-correction.pdf');
     Route::get('/workflow/invoices/{guardianInvoice}/payment-review', [\App\Http\Controllers\Billing\BillingBoardController::class,'paymentReview'])->name('billing.board.payment-review');
     Route::patch('/workflow/actual/{usageRecord}', [\App\Http\Controllers\Billing\BillingBoardController::class,'actual'])->name('billing.board.actual');
+    Route::post('/workflow/notices', [\App\Http\Controllers\Billing\BillingBoardController::class,'notice'])->name('billing.board.notice');
     Route::post('/workflow/action', [\App\Http\Controllers\Billing\BillingBoardController::class,'action'])->name('billing.board.action');
     Route::get('/workflow/exports/{billingExport}', [\App\Http\Controllers\Billing\BillingBoardController::class,'download'])->name('billing.board.download');
     Route::post('/workflow/record', [\App\Http\Controllers\Billing\BillingWorkflowController::class,'record'])->name('billing.workflow.record');

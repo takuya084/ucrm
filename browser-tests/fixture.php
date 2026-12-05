@@ -44,6 +44,15 @@ if ($command === 'reset') {
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail(),$command==='billing-board'?3:2);
     $flowFixture['period']->update(['status'=>'draft']);
     $flowFixture['period']->billingDetails()->update(['status'=>'draft']);
+    // Ordinary workflow cases have valid office settings and staffing. Dedicated commands introduce each fault.
+    $ordinaryFacility=Facility::where('name','架空事業所a')->firstOrFail();
+    $ordinaryFacility->update(['facility_code'=>'1234567890','area_category_code'=>'01']);
+    $ordinaryShift=\App\Models\MonthlyShift::firstOrCreate(['facility_id'=>$ordinaryFacility->id,'year'=>2026,'month'=>7]);
+    foreach(['leader','staff'] as $ordinaryRole){
+        $ordinaryStaff=Staff::where('facility_id',$ordinaryFacility->id)->where('role',$ordinaryRole)->firstOrFail();
+        \App\Models\ShiftEntry::firstOrCreate(['monthly_shift_id'=>$ordinaryShift->id,'staff_id'=>$ordinaryStaff->id,'date'=>'2026-07-01'],['work_type'=>'日勤']);
+    }
+
     if($command==='billing-board'){
         $facility=Facility::where('name','架空事業所a')->firstOrFail();$facility->update(['facility_code'=>'1234567890','area_category_code'=>'01']);
         $flowFixture['period']->update(['year_month'=>'2026-11']);
@@ -79,6 +88,21 @@ if ($command === 'reset') {
     $invoice=\App\Models\GuardianInvoice::where('payment_status','partial')->firstOrFail();
     $record=UsageRecord::where('child_id',$invoice->child_id)->firstOrFail()->replicate();$record->date='2026-07-02';$record->save();
     \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
+ } elseif ($command === 'billing-ux-staffing') {
+    $facility=Facility::where('name','架空事業所a')->firstOrFail();
+    \App\Models\ShiftEntry::whereHas('monthlyShift',fn($q)=>$q->where('facility_id',$facility->id))->whereHas('staff',fn($q)=>$q->where('role','staff'))->delete();
+ } elseif ($command === 'billing-ux-shift-change') {
+    $facility=Facility::where('name','架空事業所a')->firstOrFail();\App\Models\ShiftEntry::whereHas('monthlyShift',fn($q)=>$q->where('facility_id',$facility->id)->where('year',2026)->where('month',11))->whereDate('date','2026-11-30')->firstOrFail()->update(['start_time'=>'09:00']);
+ } elseif ($command === 'billing-ux-bad-facility') {
+    Facility::where('name','架空事業所a')->firstOrFail()->update(['facility_code'=>'12','area_category_code'=>null]);
+ } elseif ($command === 'billing-ux-missing-certificate') {
+    $child=Child::where('name','架空配布児童 01')->firstOrFail();$child->recipientCertificates()->firstOrFail()->update(['valid_from'=>'2026-12-01']);
+    $child->recipientCertificates()->create(['status'=>'expired','valid_from'=>'2026-01-01','valid_to'=>'2026-10-31','service_type'=>'houday']);
+    $child->recipientCertificates()->create(['status'=>'pending','valid_from'=>'2026-11-01','valid_to'=>'2026-11-30','service_type'=>'houday']);
+ } elseif (in_array($command,['billing-ux-charge-change','billing-ux-refund-change'],true)) {
+    $child=Child::where('name','架空配布児童 01')->firstOrFail();
+    \App\Models\GuardianInvoice::where('child_id',$child->id)->sole()->update(['paid_amount'=>100,'payment_status'=>'paid','paid_at'=>'2026-12-01']);
+    $child->recipientCertificates()->firstOrFail()->update(['copayment_rate'=>$command==='billing-ux-charge-change'?20:5]);
  } elseif ($command === 'billing-ux-overpay') {
     $invoice=\App\Models\GuardianInvoice::orderBy('id')->firstOrFail();$invoice->update(['paid_amount'=>800,'copayment_amount'=>200,'total_amount'=>200,'payment_status'=>'paid','paid_at'=>'2026-07-10']);
  } elseif ($command === 'billing-ux-change-cap') {

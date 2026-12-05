@@ -32,7 +32,7 @@ REGEX
  }
  public function test_all_blocked_states_include_a_fix_even_before_a_case_exists():void {
   // Exercise projection with absent optional records, not a copy of its own definitions.
-  foreach(['held','actual','actual_error','calculation_error','uncalculated','cap_wait','certificate','prepared','rejected','submitted','invoice','unpaid','grant_wait','proxy','resubmission','resubmission_wait','correction','correction_wait','output_error'] as $state){
+  foreach(['held','actual','actual_error','calculation_error','uncalculated','cap_wait','certificate','prepared','rejected','submitted','invoice','unpaid','grant_wait','proxy','resubmission','resubmission_wait','correction','correction_wait','output_error','invoice_correction'] as $state){
    $row=['state'=>$state,'child_id'=>7,'invoice_id'=>null,'can_hold'=>false,'reason'=>'old failure','actual'=>['issues'=>[]],'role'=>[],'tasks'=>[]];
    $issue=IssueCatalog::forRow($row,'2026-11');$this->assertNotNull($issue,$state);$this->assertNotEmpty($issue['fixes'],$state);
    $this->assertNotContains('hold',array_column($issue['fixes'],'action'),$state);
@@ -40,7 +40,7 @@ REGEX
  }
  public function test_all_main_row_workflow_and_inline_actions_have_the_four_before_action_fields():void {
   $guide=BillingGuide::all();
-  foreach(['close','calculate','prepare','send','invoice','hold','release','receipt','payment','grant','deliver','proxy','review','detail','correction','navigate','role','save_actual','list_received','list_sent','result_self','result_other','result_sent','actual','acceptance','invoice_delivered','proxy_delivered','setup','undo'] as $action){
+  foreach(['close','calculate','prepare','send','invoice','hold','release','receipt','payment','grant','deliver','proxy','review','detail','correction','navigate','role','save_actual','list_received','list_sent','result_self','result_other','result_sent','actual','acceptance','invoice_delivered','proxy_delivered','setup','undo','notice_review','notice_undo','invoice_correction','correction_open','correction_notified','correction_payment','correction_refund','correction_closed','correction_cancelled','correction_reversed'] as $action){
    $this->assertArrayHasKey($action,$guide['actions']);
    foreach(['changes','undo','next_outside','why_now'] as $key)$this->assertNotEmpty($guide['actions'][$action][$key],$action.':'.$key);
    $this->assertArrayHasKey($guide['actions'][$action]['stage'],$guide['stages']);
@@ -51,9 +51,9 @@ REGEX
  public function test_all_board_copy_references_exist_and_vue_does_not_embed_explanatory_copy():void {
   $ui=BillingGuide::all()['ui'];
   $this->assertStringNotContainsString('児童ID',json_encode($ui,JSON_UNESCAPED_UNICODE));
-  foreach(['resources/js/Pages/Billing/Board/Index.vue','resources/js/Pages/Billing/Board/PaymentReview.vue','resources/js/Components/BillingWorkflowTask.vue','resources/js/Components/BillingIssuePanel.vue','resources/js/Components/BillingActionGuide.vue'] as $file){
+  foreach(['resources/js/Pages/Billing/Board/Index.vue','resources/js/Pages/Billing/Board/PaymentReview.vue','resources/js/Components/BillingWorkflowTask.vue','resources/js/Components/BillingIssuePanel.vue','resources/js/Components/BillingActionGuide.vue','resources/js/Components/BillingNoticePanel.vue','resources/js/Pages/Billing/Board/InvoiceCorrection.vue'] as $file){
    $source=file_get_contents(base_path($file));$this->assertDoesNotMatchRegularExpression('/[\x{3040}-\x{30ff}\x{3400}-\x{9fff}]/u',$source,$file);
-   preg_match_all("/\\bt\\('([^']+)'/",$source,$matches);foreach($matches[1] as $key)$this->assertArrayHasKey($key,$ui,$file);
+   preg_match_all("/\\bt\\('([^']+)'\\s*[,)]/",$source,$matches);foreach($matches[1] as $key)$this->assertArrayHasKey($key,$ui,$file);
   }
   foreach(['BillingBoard','BillingBoardPresentation','BillingWorkflow','BillingCalculationService','ServiceCodeResolver'] as $class){
    preg_match_all("/BillingGuide::text\\('([^']+)'/",file_get_contents(app_path('Services/Billing/'.$class.'.php')),$matches);
