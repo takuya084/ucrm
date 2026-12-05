@@ -14,6 +14,7 @@ final class BillingGuide
  public static function all():array {return self::copy();}
  private static function copy():array {return [
     'ui' => [
+        'practice_link'=>'経験した場面と練習',
         'correction_reverse'=>'入力ミスの記録を訂正する',
         'correction_reversal_reason'=>'入力ミスの内容と訂正する理由（必須）',
         'correction_reversal_note'=>'実際の入金や返金を取り消す操作ではありません。入力が誤っていた記録を履歴に残して照合から除き、正しい内容を記録し直します。完了済みなら、もう一度照合が必要になります。',

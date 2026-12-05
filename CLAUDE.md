@@ -62,6 +62,12 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
 - 診断コード・具体値と、人向けの文章を分離する。コード・内部ID・SQL・暗号文を画面文言に埋め込まない。
 - 説明辞書から算定条件・停止条件を決めない。既存の照合キーや算定用の識別文字列は表示文言と独立させる。
 
+## 練習と経験した場面（フェーズ6）
+
+- 練習シナリオの文言は `BillingPractice`（`docs/billing-training.md` と一致をテストで確認）。シナリオを変えたら両方を更新する。
+- 練習データは `php artisan demo:billing-practice` で**オフラインのデモ環境だけ**に作る（`BillingPracticeData`。ShiftDemoData と同じガード）。本番では動かさない。サービスコードは作らず、マスタ未読込なら停止する。
+- 「経験した場面と練習」（`/billing/my-experience`・`BillingExperience`）は本人専用。利用者IDを受け取るルート・管理者向けの一覧・出力を作らない。新しいテーブルに保存せず、既存の監査ログ・操作記録からその場で集計する。点数・順位・達成率・比較・誤りややり直しの回数を表示しない。
+
 ## 保護者への訂正と配置の判断
 
 - 保護者請求の訂正は `GuardianInvoiceCorrection` と暗号化された追記専用 `GuardianInvoiceCorrectionEvent` を使用する。元の請求書・入金は上書きしない。訂正後の負担額は計算エラーの照合根拠から検証する。

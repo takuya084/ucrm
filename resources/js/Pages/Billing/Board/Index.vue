@@ -81,7 +81,7 @@ const batchOptions=computed(()=>{
 <template>
  <Head :title="t('ui_a0efb84a65')" />
  <Layout>
-  <template #header><div class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600">{{board.month_label}}</p></div><label class="text-sm">{{t('ui_bca70ac01c')}}<input v-model="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month},{preserveState:false})" /></label></div></template>
+  <template #header><div class="flex flex-wrap items-center justify-between gap-3"><div><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600">{{board.month_label}}</p></div><div class="flex flex-wrap items-center gap-4"><Link :href="route('billing.experience')" data-testid="billing-experience-link" class="text-sm text-blue-800 underline">{{t('practice_link')}}</Link><label class="text-sm">{{t('ui_bca70ac01c')}}<input v-model="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month},{preserveState:false})" /></label></div></div></template>
   <div class="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
    <FlashMessage />
    <div v-if="page.props.billingIssue||Object.keys(page.props.errors||{}).length" role="alert"><IssuePanel :issue="page.props.billingIssue||board.input_issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
