@@ -31,7 +31,7 @@ const openScenario=key=>{const el=document.getElementById('scenario-'+key);if(el
     <h2 class="font-semibold">{{t('not_yet_title')}}</h2>
     <p class="mt-1 text-sm text-slate-700">{{t('not_yet_lead')}}</p>
     <ul v-if="experience.not_yet.length" class="mt-3 space-y-2 text-sm">
-     <li v-for="item in experience.not_yet" :key="item.scene" :data-scene="item.scene" class="flex flex-wrap items-center justify-between gap-2"><span>{{item.title}}</span><a v-if="item.scenario" :href="'#scenario-'+item.scenario" @click="openScenario(item.scenario)" class="text-blue-800 underline">{{t('open_scenario')}}</a></li>
+     <li v-for="item in experience.not_yet" :key="item.scene" :data-scene="item.scene" class="flex items-start justify-between gap-3"><span class="min-w-0 flex-1">{{item.title}}</span><a v-if="item.scenario" :href="'#scenario-'+item.scenario" @click="openScenario(item.scenario)" class="shrink-0 text-blue-800 underline">{{t('open_scenario')}}</a></li>
     </ul>
     <p v-else class="mt-3 text-sm">{{t('not_yet_empty')}}</p>
    </section>
