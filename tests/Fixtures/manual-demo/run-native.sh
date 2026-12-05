@@ -35,3 +35,12 @@ php -d memory_limit=128M /app/tools/demo-review/billing-board-maintenance.php ch
 php -d memory_limit=128M /demo/check-fixture.php board-active
 php -d memory_limit=128M /app/tools/demo-review/billing-board-maintenance.php undo
 php -d memory_limit=128M /demo/check-fixture.php board-restored
+
+# Test the checklist-column update against the actual prior phase-6 schema, then restore the exact original bytes.
+php -d memory_limit=128M /demo/tutorial-legacy.php
+php -d memory_limit=128M /app/tools/demo-review/billing-tutorial-maintenance.php prepare
+php -d memory_limit=128M /app/tools/demo-review/billing-tutorial-maintenance.php commit
+php -d memory_limit=128M /app/tools/demo-review/billing-tutorial-maintenance.php check
+php -d memory_limit=128M /app/tools/demo-review/billing-tutorial-maintenance.php undo
+php -d memory_limit=128M /demo/tutorial-legacy.php restored
+php -d memory_limit=256M /demo/tutorial-legacy.php reset-check
