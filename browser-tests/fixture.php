@@ -92,7 +92,7 @@ if ($command === 'reset') {
     $facility=Facility::where('name','架空事業所a')->firstOrFail();
     \App\Models\ShiftEntry::whereHas('monthlyShift',fn($q)=>$q->where('facility_id',$facility->id))->whereHas('staff',fn($q)=>$q->where('role','staff'))->delete();
  } elseif ($command === 'billing-ux-shift-change') {
-    $facility=Facility::where('name','架空事業所a')->firstOrFail();\App\Models\ShiftEntry::whereHas('monthlyShift',fn($q)=>$q->where('facility_id',$facility->id))->firstOrFail()->update(['start_time'=>'09:00']);
+    $facility=Facility::where('name','架空事業所a')->firstOrFail();\App\Models\ShiftEntry::whereHas('monthlyShift',fn($q)=>$q->where('facility_id',$facility->id)->where('year',2026)->where('month',11))->whereDate('date','2026-11-30')->firstOrFail()->update(['start_time'=>'09:00']);
  } elseif ($command === 'billing-ux-bad-facility') {
     Facility::where('name','架空事業所a')->firstOrFail()->update(['facility_code'=>'12','area_category_code'=>null]);
  } elseif ($command === 'billing-ux-missing-certificate') {
