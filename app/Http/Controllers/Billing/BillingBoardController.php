@@ -9,7 +9,17 @@ use Inertia\Inertia;
 final class BillingBoardController extends Controller {
  public function index(Request $request,BillingBoard $board){
   $month=BillingMonth::resolve($request,true);
-  return Inertia::render('Billing/Board/Index',['board'=>$board->state($this->facilityId(),$month)]);
+  return Inertia::render('Billing/Board/Index',['board'=>$board->state($this->facilityId(),$month),'guideDetail'=>self::guideDetail($request)]);
+ }
+ /** 説明の量は本人の設定だけを読み書きする。ほかの利用者の設定は扱わない。 */
+ private static function guideDetail(Request $request):bool {
+  return !\Illuminate\Support\Facades\Schema::hasColumn('users','billing_guide_detail')||(bool)($request->user()->billing_guide_detail??true);
+ }
+ public function guideMode(Request $request){
+  $input=$request->validate(['detail'=>['required','boolean']]);
+  abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('users','billing_guide_detail'),409);
+  $request->user()->forceFill(['billing_guide_detail'=>(bool)$input['detail']])->save();
+  return back();
  }
  /** Read-only review remains available when financial output validation correctly blocks a draft. */
  public function paymentReview(Request $request,\App\Models\GuardianInvoice $guardianInvoice){
@@ -53,7 +63,7 @@ final class BillingBoardController extends Controller {
    'data.reference'=>['nullable','string','max:300'],
   ]);
   $result=$board->action($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
-  return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>$result['message'],'status'=>'success','export_id'=>$result['export_id']??null]);
+  return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>$result['message'],'status'=>'success','export_id'=>$result['export_id']??null,'billing_done'=>['action'=>$input['action'],'count'=>count($input['child_ids'])]]);
  }
  public function actual(Request $request,\App\Models\UsageRecord $usageRecord,BillingBoard $board){
   $data=$request->validate(['month'=>['required','date_format:Y-m'],'child_id'=>['required','integer'],
