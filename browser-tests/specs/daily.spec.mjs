@@ -1395,20 +1395,26 @@ for(const scenario of [{fixture:'billing-ux-charge-change',action:'追加の入�
  await expect(page.getByText('元の累計入金',{exact:true}).locator('..')).toContainText('100円');expect(await page.locator('main').innerText()).not.toMatch(/児童ID|paid_copayment_change|SQLSTATE|pii:v1:/);
 });
 
-test('phase 6 personal experience page lists own scenes and practice scenarios without scores or comparisons',async({page},testInfo)=>{
+test('phase 6 billing tutorial shows ordered checklist with steps and keeps the user own checks',async({page},testInfo)=>{
  const practice=fixture('billing-practice').billing_practice
  await visit(page,'/login');await page.locator('#email').fill(practice.email);await page.locator('#password').fill(password)
  await page.getByRole('button',{name:'ログイン',exact:true}).click();await expect(page.getByRole('heading',{name:'今日の業務',exact:true})).toBeVisible()
  await visit(page,'/billing/workflow?month=2026-11','請求ボード')
  await expect(page.getByRole('article',{name:'【練習】普段の月 01の請求',exact:true})).toBeVisible()
  await page.getByTestId('billing-experience-link').click()
- await expect(page.getByRole('heading',{name:'経験した場面と練習',exact:true})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'請求業務のチュートリアル',exact:true})).toBeVisible()
  await expect(page.getByTestId('experience-private-note')).toContainText('あなただけが見られます')
- await expect(page.getByTestId('experience-done')).toContainText('まだ対応した場面の記録はありません')
- await expect(page.getByTestId('practice-order').getByRole('listitem')).toHaveCount(8)
- await page.getByTestId('experience-not-yet').getByRole('link',{name:'練習シナリオを開く',exact:true}).first().click()
- const ordinary=page.locator('[data-scenario="ordinary"]');await expect(ordinary).toHaveAttribute('open','')
- await expect(ordinary).toContainText('振り返りの問い');await expect(ordinary).toContainText('【練習】普段の月')
+ await expect(page.getByText('まだ経験していない場面')).toHaveCount(0)
+ await expect(page.getByTestId('experience-done')).toHaveCount(0)
+ const checklist=page.getByTestId('practice-order');await expect(checklist.getByRole('listitem')).toHaveCount(9)
+ await expect(checklist.getByRole('listitem').first()).toContainText('請求ボードの基本操作')
+ await checklist.getByRole('link',{name:'請求ボードの基本操作',exact:true}).click()
+ const basics=page.locator('[data-scenario="basics"]');await expect(basics).toHaveAttribute('open','')
+ await expect(basics.getByTestId('scenario-steps')).toContainText('主ボタン「実績を締める」を押します')
+ await checklist.getByRole('checkbox',{name:'請求ボードの基本操作 この操作を覚えた',exact:true}).check()
+ await page.reload();await expect(page.getByTestId('practice-order').getByRole('checkbox',{name:'請求ボードの基本操作 この操作を覚えた',exact:true})).toBeChecked()
+ await expect(page.getByTestId('practice-all-checked')).toHaveCount(0)
  expect(await page.locator('main').innerText()).not.toMatch(/%|順位|達成率|ランキング|児童ID|SQLSTATE/)
+ await page.locator('[data-scenario="certificate_renewal"] summary').click()
  mkdirSync('previews',{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/experience-${testInfo.project.name}.png`,fullPage:true})
 });
