@@ -27,7 +27,8 @@ final class BillingExperience
 
     public function forUser(int $userId): array
     {
-        $practiceFacilities = Facility::where('name', BillingPractice::FACILITY)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        // Retired practice facilities keep the practice name as a prefix (BillingPracticeData::reset).
+        $practiceFacilities = Facility::where('name', 'like', BillingPractice::FACILITY.'%')->pluck('id')->map(fn ($id) => (int) $id)->all();
         // scene => ['real' => [subject => true], 'practice' => [subject => true]]
         $found = array_fill_keys(BillingPractice::SCENES, ['real' => [], 'practice' => []]);
         $add = function (string $scene, ?int $facilityId, string $subject) use (&$found, $practiceFacilities) {

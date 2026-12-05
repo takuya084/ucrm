@@ -311,6 +311,53 @@ class BillingPracticeTest extends TestCase
         $this->assertSame(array_values(array_diff($keys, ['late'])), json_decode($clerk->fresh()->billing_practice_checks, true));
     }
 
+    public function test_reset_retires_the_old_practice_without_deleting_it_and_creates_a_fresh_one(): void
+    {
+        try {
+            app(BillingPracticeData::class)->reset('2026-11', str_repeat('r', 24));
+            $this->fail('reset without practice data');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('demo_not_found', $e->getMessage());
+        }
+        $first = $this->practice();
+        $oldUsers = Staff::where('facility_id', $first['facility_id'])->pluck('user_id');
+        $oldAdmin = User::where('email', BillingPracticeData::EMAIL)->firstOrFail();
+        $this->actingAs($oldAdmin)->patch('/billing/my-experience/checks', ['scenario' => 'basics', 'checked' => true])->assertRedirect();
+        $child = Child::where('facility_id', $first['facility_id'])->where('name', 'like', '【練習】返戻%')->firstOrFail();
+        BillingChildCase::create(['facility_id' => $first['facility_id'], 'child_id' => $child->id, 'year_month' => '2026-11'])->update(['receipt_status' => 'rejected']);
+        $counts = fn (int $facility) => [Child::where('facility_id', $facility)->count(), \App\Models\UsageRecord::where('facility_id', $facility)->count(),
+            BillingChildCase::where('facility_id', $facility)->count(), GuardianInvoice::where('facility_id', $facility)->count()];
+        $before = $counts($first['facility_id']);
+
+        $second = app(BillingPracticeData::class)->reset('2026-11', str_repeat('n', 24));
+
+        // The old practice is kept as it was, only retired.
+        $retired = Facility::findOrFail($first['facility_id']);
+        $this->assertSame($first['facility_id'], $second['retired_facility_id']);
+        $this->assertNotSame($first['facility_id'], $second['facility_id']);
+        $this->assertFalse((bool) $retired->is_active);
+        $this->assertStringStartsWith(BillingPractice::FACILITY.'（終了 ', $retired->name);
+        $this->assertSame($before, $counts($first['facility_id']));
+        $this->assertSame(1, Facility::where('name', BillingPractice::FACILITY)->count());
+        // Old accounts can no longer sign in; the login e-mail now belongs to the fresh account.
+        $this->assertTrue(User::whereIn('id', $oldUsers)->get()->every(fn ($u) => str_starts_with($u->email, 'retired-') && !\Illuminate\Support\Facades\Hash::check(str_repeat('p', 24), $u->password)));
+        $fresh = User::where('email', BillingPracticeData::EMAIL)->firstOrFail();
+        $this->assertNotSame($oldAdmin->id, $fresh->id);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check(str_repeat('n', 24), $fresh->password));
+        $this->assertSame($second['facility_id'], $fresh->staff->facility_id);
+        $this->assertSame(Child::where('facility_id', $first['facility_id'])->count(), Child::where('facility_id', $second['facility_id'])->count());
+        // A fresh start: empty checklist, and the retired facility's records still count as practice, never as real work.
+        $this->actingAs($fresh)->get('/billing/my-experience')->assertInertia(fn ($page) => $page->where('experience.practice.0.checked', false));
+        $this->actingAs($oldAdmin->fresh())->get('/billing/my-experience')->assertInertia(fn ($page) => $page->where('experience.experienced', [])
+            ->where('experience.practice', fn ($items) => collect($items)->filter(fn ($i) => $i['practiced'])->pluck('key')->all() === ['rejected']));
+
+        // The command starts over the same way and prints the new one-time password.
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('demo:billing-practice', ['--month' => '2026-11', '--reset' => true]));
+        $out = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true);
+        $this->assertSame([$second['facility_id'], BillingPracticeData::EMAIL], [$out['retired_facility_id'], $out['email']]);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check($out['password'], User::where('email', BillingPracticeData::EMAIL)->sole()->password));
+    }
+
     public function test_guests_are_redirected_from_the_experience_page(): void
     {
         $this->get('/billing/my-experience')->assertRedirect();
