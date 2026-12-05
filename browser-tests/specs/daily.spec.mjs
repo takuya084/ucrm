@@ -1341,8 +1341,15 @@ test('phase 3 missing certificate compares dates and provides exact registration
  await context.getByRole('link',{name:'この受給者証を確認・修正',exact:true}).first().click();await expect(page.getByRole('link',{name:'請求ボードへ戻る',exact:true})).toHaveAttribute('href',/month=2026-11/);
 });
 async function correctionOperation(page,label,{reason,amount}={}){
- const form=page.locator('form').last();if(reason)await form.locator('textarea').fill(reason);if(amount!=null)await form.getByLabel('今回実際に入金・返金した額（円）',{exact:true}).fill(String(amount));await form.getByRole('checkbox',{name:'対象月・児童・金額と、実際に行ったことを確認しました',exact:true}).check();await form.getByRole('button',{name:label,exact:true}).click();
+ const form=page.locator('form').last(),button=form.getByRole('button',{name:label,exact:true});
+ await expect(button).toBeVisible();
+ const history=page.getByTestId('correction-history-entry'),before=await history.count();
+ if(reason)await form.locator('textarea').fill(reason);
+ if(amount!=null)await form.getByLabel('今回実際に入金・返金した額（円）',{exact:true}).fill(String(amount));
+ await form.getByRole('checkbox',{name:'対象月・児童・金額と、実際に行ったことを確認しました',exact:true}).check();
+ await button.click();await expect(history).toHaveCount(before+1);
 }
+
 for(const scenario of [{fixture:'billing-ux-charge-change',action:'追加の入金を記録',amount:100},{fixture:'billing-ux-refund-change',action:'実際の返金を記録',amount:50}])test(`phase 3 ${scenario.fixture} preserves original cash and completes only explicit correction facts`,async({page})=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);fixture(scenario.fixture);await page.reload();await boardAction(page,'請求を計算する');
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'計算条件を確認',exact:true}).click();await expect(child).toContainText('受給者証の登録内容');await child.getByRole('link',{name:'変更が正しい：保護者への訂正を記録',exact:true}).click();

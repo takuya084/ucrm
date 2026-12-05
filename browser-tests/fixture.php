@@ -44,6 +44,15 @@ if ($command === 'reset') {
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail(),$command==='billing-board'?3:2);
     $flowFixture['period']->update(['status'=>'draft']);
     $flowFixture['period']->billingDetails()->update(['status'=>'draft']);
+    // Ordinary workflow cases have valid office settings and staffing. Dedicated commands introduce each fault.
+    $ordinaryFacility=Facility::where('name','架空事業所a')->firstOrFail();
+    $ordinaryFacility->update(['facility_code'=>'1234567890','area_category_code'=>'01']);
+    $ordinaryShift=\App\Models\MonthlyShift::firstOrCreate(['facility_id'=>$ordinaryFacility->id,'year'=>2026,'month'=>7]);
+    foreach(['leader','staff'] as $ordinaryRole){
+        $ordinaryStaff=Staff::where('facility_id',$ordinaryFacility->id)->where('role',$ordinaryRole)->firstOrFail();
+        \App\Models\ShiftEntry::firstOrCreate(['monthly_shift_id'=>$ordinaryShift->id,'staff_id'=>$ordinaryStaff->id,'date'=>'2026-07-01'],['work_type'=>'日勤']);
+    }
+
     if($command==='billing-board'){
         $facility=Facility::where('name','架空事業所a')->firstOrFail();$facility->update(['facility_code'=>'1234567890','area_category_code'=>'01']);
         $flowFixture['period']->update(['year_month'=>'2026-11']);

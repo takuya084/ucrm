@@ -110,6 +110,9 @@ class BillingBoardRemediesTest extends TestCase {
  public function test_existing_financial_update_routes_cannot_overwrite_an_invoice_with_correction_history():void {
   $this->paidChange();$this->correction('opened',['reason'=>'【架空】確認'])->assertRedirect();$invoice=$this->fixture['invoices'][0];$before=$invoice->fresh()->getRawOriginal();
   try{$invoice->update(['paid_amount'=>0]);$this->fail('Original cash was overwritten');}catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('元の請求書',$e->getMessage());}
+  foreach(['notes'=>'【架空】元の記録の上書き','payment_method'=>'bank_transfer','facility_id'=>999] as $field=>$value){
+   try{$invoice->fresh()->update([$field=>$value]);$this->fail('Original invoice field was overwritten: '.$field);}catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('元の請求書',$e->getMessage());}
+  }
   $this->assertSame($before,$invoice->fresh()->getRawOriginal());
  }
  public function test_other_children_can_submit_without_putting_a_paid_correction_on_hold_or_in_their_zip():void {

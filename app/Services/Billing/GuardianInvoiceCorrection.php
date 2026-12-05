@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 /** Guardian-facing correction ledger. Does not recalculate, alter or transmit a government claim. */
 final class GuardianInvoiceCorrection
 {
- public const MONEY_FIELDS=['copayment_amount','other_charges','total_amount','paid_amount','paid_at','payment_status'];
+ public const MONEY_FIELDS=['billing_detail_id','guardian_id','child_id','facility_id','year_month','copayment_amount','other_charges','total_amount','paid_amount','paid_at','payment_status','payment_method','due_date','notes'];
  public function original(GuardianInvoice $invoice):array {return $invoice->only(self::MONEY_FIELDS);}
  private function source(GuardianInvoice $invoice):string {return app(BillingWorkflow::class)->hash($this->original($invoice));}
  public function state(int $facility,GuardianInvoice $invoice,?\Illuminate\Support\Collection $loadedEvents=null):array {
