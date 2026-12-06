@@ -25,6 +25,8 @@ final class BillingBoard
   $returns=ClaimReturn::where('facility_id',$facility)->whereNotIn('status',['resolved'])->with('child:id,name')->get();
   $corrections=ErrorClaim::where('facility_id',$facility)->whereNotIn('status',['rejected'])->with('child:id,name')->get();
   $rows=[];$tomorrow=Carbon::createFromFormat('!Y-m',$month,'Asia/Tokyo')->addMonth();
+  $closeAvailable=now('Asia/Tokyo')->toDateString()>=$tomorrow->toDateString();
+  $closeNotice=BillingGuide::text('close_opens_on',['date'=>$tomorrow->format('Y年n月j日')]);
   foreach($overview['actual_children'] as $actual){
    $id=$actual['child_id'];$case=$cases->get($id);$detail=$details->get($id);$invoice=$invoices->get($id);
    $invoiceCorrection=$invoice&&$correctionEvents->has($invoice->id)?app(GuardianInvoiceCorrection::class)->state($facility,$invoice,$correctionEvents->get($invoice->id)):null;
@@ -117,6 +119,7 @@ final class BillingBoard
    $available=array_values(array_filter($rows,fn($row)=>$row['action']===$action&&($action!=='calculate'||$row['state']!=='calculation_error')&&($action!=='close'||now('Asia/Tokyo')->toDateString()>$month.'-'.Carbon::parse($month.'-01')->endOfMonth()->format('d'))));
    if($available){$primary=['action'=>$action,'label'=>$label,'ids'=>array_column($available,'child_id')];break;}
   }
+  if(!$primary['action']&&!$closeAvailable){$waitingToClose=array_values(array_filter($rows,fn($row)=>$row['action']==='close'));if($waitingToClose)$primary=['action'=>'close','label'=>BillingGuide::text('php_0e066a6038'),'ids'=>array_column($waitingToClose,'child_id'),'disabled'=>true];}
   if($primary['action']==='prepare'&&$officeIssues){$issue=$officeIssues[0];$primary=['action'=>'navigate','label'=>isset($issue['date'])?\App\Services\Billing\BillingGuide::text('php_cd2b9e0d39'):\App\Services\Billing\BillingGuide::text('php_60c58f111d'),'ids'=>[],
    'href'=>isset($issue['date'])?route('shifts.index',['year'=>(int)substr($issue['date'],0,4)]).'#shift-month-'.(int)substr($issue['date'],5,2):route('facility.edit')];}
   if($primary['action']==='prepare'&&$noticeBlocks)$primary=['action'=>'navigate','label'=>BillingGuide::text('notice_open'),'ids'=>[],'href'=>route('billing.workflow.index',['month'=>$month]).'#billing-notices'];
@@ -130,6 +133,7 @@ final class BillingBoard
   return ['input_issue'=>IssueCatalog::describe('validation_input',[],['month'=>$month]),'guide'=>BillingGuide::all(),'filter_counts'=>$filterCounts,'month'=>$month,'month_label'=>BillingMonth::label($month),'required'=>(bool)config('billing_workflow.required',true),'available'=>Schema::hasTable('billing_child_cases'),
    'office_notices'=>$officeNotices,'office_issues'=>$officeIssues,'revision'=>$overview['revision'],'rows'=>$rows,'primary'=>$primary,'exports'=>$exports,'period_id'=>$period?->id,
    'deadline'=>$tomorrow->copy()->day(config('billing_workflow.submission_day'))->toDateString(),'days_left'=>(int)now('Asia/Tokyo')->startOfDay()->diffInDays($tomorrow->copy()->day(config('billing_workflow.submission_day')),false),
+   'close_available'=>$closeAvailable,'close_notice'=>$closeAvailable?null:$closeNotice,'practice_close_hint'=>!$closeAvailable&&str_starts_with((string)Facility::findOrFail($facility)->name,BillingPractice::FACILITY)?BillingGuide::text('close_practice_hint'):null,
    'close_from'=>$tomorrow->toDateString(),'close_target'=>$tomorrow->copy()->day(config('billing_workflow.close_target_day'))->toDateString(),
    'flow'=>$flow,'calendar'=>BillingFlow::calendar($month),'last_action'=>$this->lastAction($primary),'late'=>$late,'returns'=>$returns,'corrections'=>$corrections,'external_facilities'=>$overview['external_facilities'],'legacy'=>$overview];
  }

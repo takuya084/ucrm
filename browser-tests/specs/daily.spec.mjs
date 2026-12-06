@@ -1412,3 +1412,15 @@ test('phase 6 personal experience page lists own scenes and practice scenarios w
  expect(await page.locator('main').innerText()).not.toMatch(/%|順位|達成率|ランキング|児童ID|SQLSTATE/)
  mkdirSync('previews',{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/experience-${testInfo.project.name}.png`,fullPage:true})
 });
+
+test('future-month closing explains its opening date and disables main, row and batch actions',async({page})=>{
+ fixture('billing-board');const future=fixture('billing-close-future');await login(page,'admin');await visit(page,'/billing/workflow?month='+future.month,'請求ボード');
+ const notice=page.getByTestId('close-availability');await expect(notice).toContainText(future.close_label);await expect(notice).toContainText('対象月が終わるまでは');
+ await expect(page.getByRole('button',{name:'実績を締める',exact:true})).toBeDisabled();
+ const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'実績を確認',exact:true}).click();
+ await expect(child.getByRole('button',{name:'実績を締める',exact:true})).toBeDisabled();
+ await child.getByRole('checkbox',{name:'架空配布児童 01を選択',exact:true}).check();
+ const buttons=page.getByRole('button',{name:'実績を締める',exact:true});await expect(buttons).toHaveCount(3);
+ for(const button of await buttons.all())await expect(button).toBeDisabled();
+ await expect(page.getByRole('dialog')).not.toBeVisible();
+});
