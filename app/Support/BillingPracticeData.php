@@ -23,11 +23,7 @@ final class BillingPracticeData
 
     public function create(string $month, string $password): array
     {
-        if (!app()->environment('testing') && !(PHP_SAPI === 'cli' && getenv('MANUAL_DEMO') === '1'
-            && getenv('DEMO_APP') === 'u' && @file_get_contents('/opt/manual-demo-marker') === 'local-manual-demo-v1'
-            && !is_file(base_path('.env')) && !is_file(base_path('bootstrap/cache/config.php')))) {
-            throw new RuntimeException('manual_demo_only');
-        }
+        $this->guard();
         if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $month) || strlen($password) < 20) throw new RuntimeException('invalid_demo_parameters');
         if (User::where('email', self::EMAIL)->exists() || Facility::where('name', BillingPractice::FACILITY)->exists()) throw new RuntimeException('demo_already_exists_no_overwrite');
         if (!ServiceCodeMaster::where('service_type', 'houday')->where('category', 'base')->exists()) throw new RuntimeException('service_code_master_missing');
@@ -122,5 +118,46 @@ final class BillingPracticeData
 
             return ['facility_id' => $facility->id, 'email' => self::EMAIL, 'month' => $month, 'children' => $created];
         });
+    }
+
+    /**
+     * Start the practice over: the current practice facility and its accounts are retired (kept, never deleted),
+     * then a fresh set is created with the same login e-mail and a new password.
+     *
+     * - Nothing is deleted or rewritten except the retired facility's name/active flag and the retired accounts'
+     *   e-mail/password, so the old practice records stay intact and unreachable (they can no longer sign in).
+     * - The retired facility keeps the practice name as a prefix, so its records still count as practice only.
+     */
+    public function reset(string $month, string $password): array
+    {
+        $this->guard();
+        if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $month) || strlen($password) < 20) throw new RuntimeException('invalid_demo_parameters');
+        $current = Facility::where('name', BillingPractice::FACILITY)->first();
+        if (!$current) throw new RuntimeException('demo_not_found');
+
+        return DB::transaction(function () use ($current, $month, $password) {
+            $stamp = now('Asia/Tokyo');
+            $current->update(['name' => BillingPractice::FACILITY.'（終了 '.$stamp->format('Y-m-d H:i:s').'）', 'is_active' => false]);
+            $userIds = Staff::where('facility_id', $current->id)->pluck('user_id');
+            foreach (User::whereIn('id', $userIds)->where('email', 'like', 'billing-practice-%@example.invalid')->get() as $user) {
+                $user->forceFill(['email' => 'retired-'.$stamp->format('YmdHis').'-'.$user->id.'-'.$user->email,
+                    'password' => Hash::make(bin2hex(random_bytes(24))), 'remember_token' => null])->save();
+            }
+
+            // Sign the retired accounts out as well (a changed password does not end an open database session).
+            if (config('session.driver') === 'database') DB::table(config('session.table', 'sessions'))->whereIn('user_id', $userIds)->delete();
+
+            return $this->create($month, $password) + ['retired_facility_id' => $current->id];
+        });
+    }
+
+    /** Same guard as ShiftDemoData: only the offline manual demo (or tests) may create or reset practice data. */
+    private function guard(): void
+    {
+        if (!app()->environment('testing') && !(PHP_SAPI === 'cli' && getenv('MANUAL_DEMO') === '1'
+            && getenv('DEMO_APP') === 'u' && @file_get_contents('/opt/manual-demo-marker') === 'local-manual-demo-v1'
+            && !is_file(base_path('.env')) && !is_file(base_path('bootstrap/cache/config.php')))) {
+            throw new RuntimeException('manual_demo_only');
+        }
     }
 }

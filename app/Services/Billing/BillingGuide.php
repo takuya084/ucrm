@@ -23,7 +23,7 @@ final class BillingGuide
     'ui' => [
         'close_opens_on'=>'{date}から実績を締められます。対象月が終わるまでは、来所・退所などの入力と確認を進めてください。',
         'close_practice_hint'=>'今すぐ締めから先を練習する場合は、終了済みの月の練習データを使ってください。',
-        'practice_link'=>'経験した場面と練習',
+        'practice_link'=>'請求業務のチュートリアル',
         'flow_title' => '今月の請求の流れ',
         'flow_hint' => '段階を押すと、その段階の児童だけを表示し、段階の説明を開けます。',
         'flow_status_complete' => '完了',
