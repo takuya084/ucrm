@@ -8,16 +8,14 @@ use App\Models\CopaymentCapManagement;
 use App\Models\Facility;
 use App\Models\GuardianInvoiceCorrectionEvent;
 use App\Models\RecipientCertificate;
-use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema;
 
 /**
  * Billing scenes the signed-in user has handled, aggregated on request from existing records.
  *
- * Rules (handoff phase 6-2): only the user themselves may call this, no scores/ranks/rates/comparisons
- * and no counts of mistakes or undo operations. Scenes are aggregated from existing records; the only stored
- * value is the user's own tutorial checklist (users.billing_practice_checks), set by the user themselves.
+ * Rules (handoff phase 6-2): only the user themselves may call this, nothing is stored,
+ * no scores/ranks/rates/comparisons and no counts of mistakes or undo operations.
  * Undo records, reversals and cancellations are therefore ignored.
  */
 final class BillingExperience
@@ -27,8 +25,7 @@ final class BillingExperience
 
     public function forUser(int $userId): array
     {
-        // Retired practice facilities keep the practice name as a prefix (BillingPracticeData::reset).
-        $practiceFacilities = Facility::where('name', 'like', BillingPractice::FACILITY.'%')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $practiceFacilities = Facility::where('name', BillingPractice::FACILITY)->pluck('id')->map(fn ($id) => (int) $id)->all();
         // scene => ['real' => [subject => true], 'practice' => [subject => true]]
         $found = array_fill_keys(BillingPractice::SCENES, ['real' => [], 'practice' => []]);
         $add = function (string $scene, ?int $facilityId, string $subject) use (&$found, $practiceFacilities) {
@@ -41,28 +38,24 @@ final class BillingExperience
         $this->certificateScenes($userId, $add);
 
         $titles = BillingPractice::scenes();
+        $scenarios = BillingPractice::scenarios();
+        $byScene = collect($scenarios)->mapWithKeys(fn ($s, $key) => [$s['scene'] => $key]);
         $experienced = [];
+        $notYet = [];
         foreach (BillingPractice::SCENES as $scene) {
             $count = count($found[$scene]['real']);
-            if ($count > 0) $experienced[] = ['scene' => $scene, 'title' => $titles[$scene], 'count' => $count];
+            if ($count > 0) {
+                $experienced[] = ['scene' => $scene, 'title' => $titles[$scene], 'count' => $count];
+            } else {
+                $notYet[] = ['scene' => $scene, 'title' => $titles[$scene], 'scenario' => $byScene[$scene] ?? null];
+            }
         }
-        $checked = $this->checked($userId);
         $practice = [];
-        foreach (BillingPractice::scenarios() as $key => $scenario) {
-            $practice[] = $scenario + ['key' => $key, 'checked' => in_array($key, $checked, true),
-                'practiced' => $scenario['scene'] !== null && count($found[$scenario['scene']]['practice']) > 0];
+        foreach ($scenarios as $key => $scenario) {
+            $practice[] = $scenario + ['key' => $key, 'practiced' => count($found[$scenario['scene']]['practice']) > 0];
         }
 
-        return ['experienced' => $experienced, 'practice' => $practice, 'all_checked' => collect($practice)->every(fn ($item) => $item['checked'])];
-    }
-
-    /** Scenario keys the user marked as learned (their own setting on users.billing_practice_checks). */
-    public function checked(int $userId): array
-    {
-        if (!Schema::hasColumn('users', 'billing_practice_checks')) return [];
-        $stored = json_decode((string) User::whereKey($userId)->value('billing_practice_checks'), true);
-
-        return array_values(array_intersect(array_keys(BillingPractice::scenarios()), is_array($stored) ? $stored : []));
+        return ['experienced' => $experienced, 'not_yet' => $notYet, 'practice' => $practice];
     }
 
     /** Finalised, held and rejected child cases, from the audit log of the user's own updates. */
