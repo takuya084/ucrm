@@ -145,6 +145,23 @@ class BillingBoardTest extends TestCase {
   $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'hold','child_ids'=>[$child->id],'tokens'=>[$child->id=>str_repeat('a',64)],'confirmed'=>true,'data'=>['reason'=>'架空']])->assertStatus(422);
   $this->assertDatabaseCount('billing_child_cases',0);
  }
+ public function test_closing_guidance_blocks_early_buttons_and_preserves_existing_paid_data():void {
+  $this->travelTo(Carbon::parse('2026-07-31 23:59:59','Asia/Tokyo'));
+  $invoice=$this->fixture['invoices'][0];$invoice->update(['paid_amount'=>100,'payment_status'=>'paid','paid_at'=>'2026-07-02']);
+  $before=$invoice->fresh()->getRawOriginal();$audit=DB::table('audit_logs')->count();$state=$this->state();
+  $this->assertFalse($state['close_available']);$this->assertTrue($state['primary']['disabled']);$this->assertSame('close',$state['primary']['action']);
+  $this->assertSame($this->ids(),$state['primary']['ids']);$this->assertStringContainsString('2026年8月1日',$state['close_notice']);$this->assertNull($state['practice_close_hint']);
+  $this->act('close',$this->ids())->assertUnprocessable();$this->assertDatabaseCount('billing_child_cases',0);
+  $this->assertSame($before,$invoice->fresh()->getRawOriginal());$this->assertSame($audit,DB::table('audit_logs')->count());
+ }
+ public function test_practice_hint_and_button_availability_follow_the_existing_month_boundary():void {
+  $this->facility->update(['name'=>\App\Services\Billing\BillingPractice::FACILITY]);
+  $this->travelTo(Carbon::parse('2026-07-31 23:59:59','Asia/Tokyo'));
+  $this->assertStringContainsString('終了済みの月',$this->state()['practice_close_hint']);
+  $this->travelTo(Carbon::parse('2026-08-01 00:00:00','Asia/Tokyo'));$state=$this->state();
+  $this->assertTrue($state['close_available']);$this->assertFalse($state['primary']['disabled']??false);$this->assertNull($state['close_notice']);$this->assertNull($state['practice_close_hint']);
+  $this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->assertSame('calculate',$this->state()['primary']['action']);
+ }
  public function test_close_is_available_next_day_without_a_month_end_overdue_warning():void {
   $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));$this->act('close',$this->ids())->assertStatus(422);
   $this->travelTo(Carbon::parse('2026-08-01 00:01:00','Asia/Tokyo'));$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->assertSame('2026-08-02',$this->state()['close_target']);

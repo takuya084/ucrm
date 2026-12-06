@@ -88,6 +88,15 @@ if ($command === 'reset') {
     $invoice=\App\Models\GuardianInvoice::where('payment_status','partial')->firstOrFail();
     $record=UsageRecord::where('child_id',$invoice->child_id)->firstOrFail()->replicate();$record->date='2026-07-02';$record->save();
     \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
+ } elseif ($command === 'billing-close-future') {
+    $first=now('Asia/Tokyo')->startOfMonth()->addMonth();$month=$first->format('Y-m');$date=$first->toDateString();
+    $facility=Facility::where('name','架空事業所a')->firstOrFail();
+    \App\Models\BillingPeriod::where('facility_id',$facility->id)->where('year_month','2026-11')->sole()->update(['year_month'=>$month]);
+    \App\Models\GuardianInvoice::where('facility_id',$facility->id)->where('year_month','2026-11')->get()->each(fn($i)=>$i->update(['year_month'=>$month]));
+    $ids=Child::where('facility_id',$facility->id)->where('name','like','架空配布児童%')->pluck('id');
+    UsageRecord::where('facility_id',$facility->id)->whereIn('child_id',$ids)->get()->each(fn($r)=>$r->update(['date'=>$date]));
+    \Illuminate\Support\Facades\DB::table('child_school_days')->where('facility_id',$facility->id)->whereIn('child_id',$ids)->update(['date'=>$date]);
+    echo json_encode(['month'=>$month,'close_label'=>$first->copy()->addMonth()->format('Y年n月j日')],JSON_THROW_ON_ERROR);exit(0);
  } elseif ($command === 'billing-ux-staffing') {
     $facility=Facility::where('name','架空事業所a')->firstOrFail();
     \App\Models\ShiftEntry::whereHas('monthlyShift',fn($q)=>$q->where('facility_id',$facility->id))->whereHas('staff',fn($q)=>$q->where('role','staff'))->delete();
