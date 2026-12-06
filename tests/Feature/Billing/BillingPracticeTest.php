@@ -129,6 +129,11 @@ class BillingPracticeTest extends TestCase
         $board = fn (string $month = '2026-11') => app(BillingBoard::class)->state($this->practiceFacility, $month);
         $state = fn (int $id) => [$this->rows()[$id]['state'], $this->rows()[$id]['label'], $this->rows()[$id]['filter_group']];
 
+        // Basics: the tutorial page names the practice month; the board offers closing only for a month that is over.
+        $this->get('/billing/my-experience')->assertInertia(fn ($page) => $page->where('experience.practice_month', '2026-11')->where('experience.practice_month_label', '2026年11月'));
+        $this->travelTo(Carbon::parse('2026-11-20 12:00:00', 'Asia/Tokyo')); // Before the month is over: no main button (tutorial hint).
+        $this->assertSame([null, '要対応の児童を確認してください', '実績の確認'], [$board()['primary']['action'], $board()['primary']['label'], $this->rows()[$this->child('【練習】普段の月')]['label']]);
+        $this->travelTo(Carbon::parse('2026-12-05 12:00:00', 'Asia/Tokyo'));
         // Basics: the main button closes everyone, then calculates everyone.
         $this->assertSame(['close', '実績を締める'], [$board()['primary']['action'], $board()['primary']['label']]);
         $this->boardAction('close', $board()['primary']['ids']);
@@ -282,7 +287,7 @@ class BillingPracticeTest extends TestCase
         }
         $facility = $this->facility();
         $this->actingAs($this->member($facility))->get('/billing/my-experience?user_id=999')->assertOk()->assertInertia(fn ($page) => $page
-            ->where('experience', fn ($value) => array_keys($value->all()) === ['experienced', 'practice', 'all_checked'])
+            ->where('experience', fn ($value) => array_keys($value->all()) === ['experienced', 'practice', 'all_checked', 'practice_month', 'practice_month_label'])
             ->where('experience.practice.0', fn ($item) => !collect($item)->keys()->intersect(['score', 'rank', 'rate', 'percent', 'errors', 'retries', 'progress'])->count()));
         $copy = json_encode([BillingPractice::ui(), BillingPractice::scenes(), BillingPractice::scenarios()], JSON_UNESCAPED_UNICODE);
         foreach (['%', '点数：', '順位：', '達成率', 'ランキング'] as $forbidden) $this->assertStringNotContainsString($forbidden, $copy);
@@ -356,6 +361,28 @@ class BillingPracticeTest extends TestCase
         $out = json_decode(trim(\Illuminate\Support\Facades\Artisan::output()), true);
         $this->assertSame([$second['facility_id'], BillingPracticeData::EMAIL], [$out['retired_facility_id'], $out['email']]);
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check($out['password'], User::where('email', BillingPracticeData::EMAIL)->sole()->password));
+    }
+
+    public function test_practice_month_must_be_over_and_is_shown_only_in_the_practice_facility(): void
+    {
+        $this->syntheticMaster();
+        foreach (['2026-12', '2027-01'] as $month) {
+            try {
+                app(BillingPracticeData::class)->create($month, str_repeat('p', 24));
+                $this->fail('expected refusal');
+            } catch (\RuntimeException $e) {
+                $this->assertSame('practice_month_not_ended', $e->getMessage());
+            }
+        }
+        $this->assertDatabaseMissing('facilities', ['name' => BillingPractice::FACILITY]);
+        app(BillingPracticeData::class)->create('2026-11', str_repeat('p', 24));
+        $this->expectExceptionMessage('practice_month_not_ended');
+        try {
+            app(BillingPracticeData::class)->reset('2026-12', str_repeat('r', 24));
+        } finally {
+            $this->assertSame(1, Facility::where('name', BillingPractice::FACILITY)->where('is_active', true)->count());
+            $this->actingAs($this->member($this->facility()))->get('/billing/my-experience')->assertInertia(fn ($page) => $page->where('experience.practice_month', null));
+        }
     }
 
     public function test_guests_are_redirected_from_the_experience_page(): void

@@ -23,6 +23,7 @@ function check(scenario,checked){
    <section class="rounded-lg border border-slate-200 bg-white p-5">
     <p class="text-sm text-slate-700">{{t('page_lead')}}</p>
     <p class="mt-3 text-sm text-slate-700">{{t('environment_note')}}</p>
+    <div v-if="experience.practice_month" data-testid="practice-month" class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900"><span>{{t('practice_month_now',{month:experience.practice_month_label})}}</span><Link :href="route('billing.workflow.index',{month:experience.practice_month})" class="font-semibold underline">{{t('open_practice_board')}}</Link></div>
     <p data-testid="experience-private-note" class="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-700">{{t('private_note')}}</p>
    </section>
 

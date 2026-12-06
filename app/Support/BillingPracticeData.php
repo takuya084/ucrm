@@ -24,7 +24,7 @@ final class BillingPracticeData
     public function create(string $month, string $password): array
     {
         $this->guard();
-        if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $month) || strlen($password) < 20) throw new RuntimeException('invalid_demo_parameters');
+        $this->assertMonth($month, $password);
         if (User::where('email', self::EMAIL)->exists() || Facility::where('name', BillingPractice::FACILITY)->exists()) throw new RuntimeException('demo_already_exists_no_overwrite');
         if (!ServiceCodeMaster::where('service_type', 'houday')->where('category', 'base')->exists()) throw new RuntimeException('service_code_master_missing');
 
@@ -131,7 +131,7 @@ final class BillingPracticeData
     public function reset(string $month, string $password): array
     {
         $this->guard();
-        if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $month) || strlen($password) < 20) throw new RuntimeException('invalid_demo_parameters');
+        $this->assertMonth($month, $password);
         $current = Facility::where('name', BillingPractice::FACILITY)->first();
         if (!$current) throw new RuntimeException('demo_not_found');
 
@@ -149,6 +149,16 @@ final class BillingPracticeData
 
             return $this->create($month, $password) + ['retired_facility_id' => $current->id];
         });
+    }
+
+    /**
+     * The practice month must already be over: the board offers closing the attendance only after the last day of
+     * the month, so practice data for the current (or a future) month would stop the tutorial at its first step.
+     */
+    private function assertMonth(string $month, string $password): void
+    {
+        if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $month) || strlen($password) < 20) throw new RuntimeException('invalid_demo_parameters');
+        if ($month >= now('Asia/Tokyo')->format('Y-m')) throw new RuntimeException('practice_month_not_ended');
     }
 
     /** Same guard as ShiftDemoData: only the offline manual demo (or tests) may create or reset practice data. */

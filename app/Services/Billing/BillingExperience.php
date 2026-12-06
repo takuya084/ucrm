@@ -3,6 +3,7 @@ namespace App\Services\Billing;
 
 use App\Models\AuditLog;
 use App\Models\BillingChildCase;
+use App\Models\BillingPeriod;
 use App\Models\BillingWorkflowEvent;
 use App\Models\CopaymentCapManagement;
 use App\Models\Facility;
@@ -53,7 +54,20 @@ final class BillingExperience
                 'practiced' => $scenario['scene'] !== null && count($found[$scenario['scene']]['practice']) > 0];
         }
 
-        return ['experienced' => $experienced, 'practice' => $practice, 'all_checked' => collect($practice)->every(fn ($item) => $item['checked'])];
+        return ['experienced' => $experienced, 'practice' => $practice, 'all_checked' => collect($practice)->every(fn ($item) => $item['checked']),
+            'practice_month' => $month = $this->practiceMonth($userId), 'practice_month_label' => $month ? Carbon::createFromFormat('!Y-m', $month, 'Asia/Tokyo')->format('Y年n月') : null];
+    }
+
+    /**
+     * The practice month of the user's own practice facility, or null outside the practice environment.
+     * BillingPracticeData creates the practice month's billing period first (guardian correction scenario).
+     */
+    private function practiceMonth(int $userId): ?string
+    {
+        $facility = User::find($userId)?->staff?->facility;
+        if (!$facility || $facility->name !== BillingPractice::FACILITY) return null;
+
+        return BillingPeriod::where('facility_id', $facility->id)->orderBy('id')->value('year_month');
     }
 
     /** Scenario keys the user marked as learned (their own setting on users.billing_practice_checks). */
