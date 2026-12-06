@@ -234,7 +234,6 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
     // Personal only: always the signed-in user's own records. No user parameter by design (phase 6-2).
     Route::get('/my-experience', [\App\Http\Controllers\Billing\BillingExperienceController::class,'index'])->name('billing.experience');
-    Route::patch('/my-experience/checks', [\App\Http\Controllers\Billing\BillingExperienceController::class, 'check'])->name('billing.experience.check');
     Route::get('/workflow/invoices/{guardianInvoice}/correction', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'show'])->name('billing.board.invoice-correction');
     Route::post('/workflow/invoices/{guardianInvoice}/correction', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'record'])->name('billing.board.invoice-correction.record');
     Route::get('/workflow/invoices/{guardianInvoice}/correction.pdf', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'pdf'])->name('billing.board.invoice-correction.pdf');
