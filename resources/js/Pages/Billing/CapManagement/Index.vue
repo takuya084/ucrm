@@ -10,6 +10,7 @@ const props = defineProps({
   rows:      Array,
   yearMonth: String,
   labels:    Object,
+  csvGuide:  Object,
 })
 
 const selectedMonth = ref(props.yearMonth)
@@ -70,8 +71,9 @@ const changeMonth = () => {
             </select>
           </div>
           <a :href="route('billing.cap-management.export', { year_month: selectedMonth })"
+            aria-describedby="cap-csv-guide"
             class="px-4 py-2 text-sm bg-green-500 text-white rounded-md hover:bg-green-600">
-            CSV出力
+            上限管理結果票CSVを出力
           </a>
           <a :href="route('billing.cap-management.pdf-bundle', { year_month: selectedMonth })"
             class="px-4 py-2 text-sm bg-rose-500 text-white rounded-md hover:bg-rose-600">
@@ -81,6 +83,10 @@ const changeMonth = () => {
             class="px-4 py-2 text-sm bg-sky-500 text-white rounded-md hover:bg-sky-600">
             利用者負担額一覧表PDF
           </a>
+          <p id="cap-csv-guide" class="w-full text-sm text-slate-700">
+            <span class="block">{{ csvGuide.creationType }}</span>
+            <span class="block">{{ csvGuide.resubmissionCheck }}</span>
+          </p>
         </div>
 
         <BillingBoardRedirect :month="yearMonth" task="上限管理の計算と、書類の送付・受領の記録" />

@@ -8,6 +8,7 @@ use App\Models\CopaymentCapDetail;
 use App\Models\CopaymentCapManagement;
 use App\Models\ExternalFacility;
 use App\Services\Billing\BeneficiaryPaymentListPdfService;
+use App\Services\Billing\BillingGuide;
 use App\Services\Billing\CopaymentCapPdfService;
 use App\Services\Billing\CopaymentCapService;
 use App\Services\Billing\NhifCsvExportService;
@@ -70,6 +71,10 @@ class CopaymentCapController extends Controller
         return Inertia::render('Billing/CapManagement/Index', [
             'rows'      => $rows,
             'yearMonth' => $yearMonth,
+            'csvGuide'  => [
+                'creationType' => BillingGuide::text('cap_csv_creation_type'),
+                'resubmissionCheck' => BillingGuide::text('cap_csv_resubmission_check'),
+            ],
             'labels'    => [
                 'status'          => CopaymentCapManagement::STATUS_LABELS,
                 'formType'        => CopaymentCapManagement::FORM_TYPE_LABELS,
