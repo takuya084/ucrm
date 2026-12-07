@@ -119,10 +119,19 @@ class DashboardController extends Controller
                             $query->orWhere(fn ($claims) => $claims->where('status', 'submitted')->whereNull('submission_date'));
                         }
                     })->with('child:id,name')
-                    ->orderBy($task['month'])->orderBy('id')->get()->map(fn ($row) => [
-                        'id' => $row->id, 'child_name' => $row->child->name,
-                        'month' => $row->{$task['month']}, 'status' => $task['key'] === 'claims' ? $row->displayStatus() : $task['labels'][$row->{$task['field']}],
-                    ])->values(),
+                    ->orderBy($task['month'])->orderBy('id')->get()->map(function ($row) use ($task) {
+                        $month = $row->{$task['month']};
+                        $target = ['month' => $month, 'child_id' => $row->child_id];
+                        return [
+                            'id' => $row->id, 'child_name' => $row->child->name, 'month' => $month,
+                            'status' => $task['key'] === 'claims' ? $row->displayStatus() : $task['labels'][$row->{$task['field']}],
+                            'href' => match ($task['key']) {
+                                'invoices' => route('billing.board.payment-review', $row->id),
+                                'returns' => route('billing.returns.index', $target),
+                                'claims' => route('billing.error-claims.index', $target),
+                            },
+                        ];
+                    })->values(),
             ])->values();
 
             // 問い合わせ：未対応

@@ -283,6 +283,7 @@ const transition = (id, action, label) => {
                   <td class="px-3 py-2 text-xs text-gray-500">{{ ret.resolved_at ?? '—' }}</td>
                   <td class="px-3 py-2 text-xs text-gray-500 max-w-[220px]">
                     <div class="truncate" :title="ret.return_reason">{{ ret.return_reason ?? '—' }}</div>
+                    <Link v-if="ret.billing_detail?.id" :href="route('billing.details.show', ret.billing_detail.id)" class="text-blue-800 underline">元の請求明細を確認</Link>
                     <div v-if="ret.remarks" class="truncate text-gray-400" :title="ret.remarks">備考: {{ ret.remarks }}</div>
                   </td>
                   <td class="px-3 py-2 text-right whitespace-nowrap">

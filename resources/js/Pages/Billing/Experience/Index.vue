@@ -4,11 +4,21 @@
 import {billingText} from '@/billing/text'
 import Layout from '@/Layouts/Authenticated.vue'
 import {Head,Link,router} from '@inertiajs/vue3'
-import {ref} from 'vue'
-const props=defineProps({experience:Object,guide:Object})
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
+const props=defineProps({experience:Object,guide:Object,openScenario:String,decisions:Object})
 const t=(key,values={})=>billingText(props.guide,key,values)
 const busy=ref(null)
-const openScenario=key=>{const el=document.getElementById('scenario-'+key);if(el)el.open=true}
+const answers=ref({})
+const nextScenario=computed(()=>props.experience.practice.find(scenario=>!scenario.checked))
+const openScenario=(key, fromLink=false)=>{
+ const el=document.getElementById('scenario-'+key)
+ if(!el)return
+ el.open=true
+ if(fromLink)el.scrollIntoView({block:'start'})
+}
+const revealLinkedScenario=()=>{if(props.openScenario)nextTick(()=>openScenario(props.openScenario,true))}
+onMounted(revealLinkedScenario)
+watch(()=>props.openScenario,revealLinkedScenario)
 function check(scenario,checked){
  busy.value=scenario.key
  router.patch(route('billing.experience.check'),{scenario:scenario.key,checked},{preserveScroll:true,preserveState:true,onFinish:()=>busy.value=null})
@@ -29,6 +39,7 @@ function check(scenario,checked){
    <section data-testid="practice-order" class="rounded-lg border border-blue-200 bg-white p-5">
     <h2 class="font-semibold">{{t('checklist_title')}}</h2>
     <p class="mt-1 text-sm text-slate-700">{{t('checklist_lead')}}</p>
+    <a v-if="nextScenario" :href="'#scenario-'+nextScenario.key" class="mt-3 inline-block rounded bg-blue-700 px-3 py-2 text-sm text-white" @click="openScenario(nextScenario.key)">{{t('resume_scenario')}} ／ {{nextScenario.title}}</a>
     <ol class="mt-4 space-y-2 text-sm">
      <li v-for="(scenario,index) in experience.practice" :key="scenario.key" :data-checklist="scenario.key" class="flex items-start gap-3">
       <input :id="'check-'+scenario.key" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400" :checked="scenario.checked" :disabled="busy===scenario.key" :aria-label="scenario.title+' '+t('check_label')" @change="check(scenario,$event.target.checked)" />
@@ -50,6 +61,21 @@ function check(scenario,checked){
        <div><dt class="font-semibold">{{t('practice_month')}}</dt><dd class="mt-1">{{scenario.month==='previous'?t('month_previous'):t('month_practice')}}</dd></div>
       </div>
       <div><dt class="font-semibold">{{t('situation')}}</dt><dd class="mt-1"><ul class="list-disc space-y-1 pl-5"><li v-for="line in scenario.situation" :key="line">{{line}}</li></ul></dd></div>
+      <details v-if="decisions[scenario.key]" class="rounded-md border border-slate-200 p-3" data-testid="practice-decision">
+       <summary class="cursor-pointer font-medium text-blue-800">{{t('try_judgment')}}</summary>
+       <fieldset class="mt-3 space-y-2">
+        <legend class="mb-2 font-medium">{{decisions[scenario.key].question}}</legend>
+        <div class="flex flex-wrap gap-2">
+         <button v-for="(choice, index) in decisions[scenario.key].choices" :key="choice" type="button"
+          class="rounded-md border px-3 py-2 text-left hover:bg-slate-100 focus-visible:outline focus-visible:outline-2"
+          :aria-pressed="answers[scenario.key] === index" @click="answers[scenario.key] = index">{{choice}}</button>
+        </div>
+        <p class="text-sm text-slate-700" role="status">
+         <template v-if="answers[scenario.key] === decisions[scenario.key].correct">{{decisions[scenario.key].feedback}}</template>
+         <template v-else-if="answers[scenario.key] !== undefined">{{t('try_again')}}</template>
+        </p>
+       </fieldset>
+      </details>
       <div data-testid="scenario-steps" class="rounded-md bg-blue-50 p-4"><dt class="font-semibold text-blue-900">{{t('steps')}}</dt><dd class="mt-2"><ol class="list-decimal space-y-2 pl-5"><li v-for="line in scenario.steps" :key="line">{{line}}</li></ol></dd></div>
       <div><dt class="font-semibold">{{t('done')}}</dt><dd class="mt-1">{{scenario.done}}</dd></div>
       <div><dt class="font-semibold">{{t('hints')}}</dt><dd class="mt-1"><ul class="list-disc space-y-1 pl-5"><li v-for="line in scenario.hints" :key="line">{{line}}</li></ul></dd></div>

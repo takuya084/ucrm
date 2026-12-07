@@ -4,7 +4,7 @@ import { ref, nextTick } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
 
-defineProps({ claims: Object })
+defineProps({ claims: Object, filtered: Boolean })
 const selected = ref(null)
 const dialog = ref(null)
 const form = useForm({ submission_date: '', submission_reference: '' })
@@ -47,6 +47,10 @@ const STATUS_COLOR = {
     <div class="py-8">
       <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
+        <div v-if="filtered" class="flex flex-wrap gap-2 text-sm">
+          <span>対象を絞り込んで表示しています。</span>
+          <Link :href="route('billing.error-claims.index')" class="text-blue-800 underline">すべての過誤申立を表示</Link>
+        </div>
         <p class="text-sm text-gray-700">CSVを出力したあと、実際に提出した申立だけ、控えを見て提出日を記録してください。</p>
 
         <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
@@ -75,7 +79,7 @@ const STATUS_COLOR = {
                     {{ claim.display_status }}
                   </span>
                 </td>
-                <td class="px-4 py-3 text-xs text-gray-600 max-w-xs truncate">{{ claim.reason }}</td>
+                <td class="px-4 py-3 text-xs text-gray-600 max-w-xs truncate">{{ claim.reason }}<Link v-if="claim.billing_detail?.id" :href="route('billing.details.show', claim.billing_detail.id)" class="block text-blue-800 underline">元の請求明細を確認</Link></td>
                 <td class="px-4 py-3 text-xs text-gray-500">{{ claim.created_at?.slice(0, 10) }}</td>
                 <td class="px-4 py-3">
                   <button v-if="claim.can_record_submission" type="button" class="text-blue-800 underline" @click="openSubmission(claim)">控えを見て提出を記録</button>

@@ -3,7 +3,7 @@ import SetupChecklist from '@/Components/SetupChecklist.vue'
 import MenuDestination from '@/Components/MenuDestination.vue'
 
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
-import { Head } from '@inertiajs/vue3'
+import { Head, Link } from '@inertiajs/vue3'
 import { computed } from 'vue'
 import DailyWorkBoard from '@/Components/DailyWorkBoard.vue'
 import DailyTransportBoard from '@/Components/DailyTransportBoard.vue'
@@ -34,6 +34,8 @@ const props = defineProps({
   officeTasks: { type: Array, default: () => [] },
 })
 
+const officePriority = computed(() => props.officeTasks.filter(task => task.key !== 'invoices').reduce((count, task) => count + task.rows.length, 0))
+const orderedOfficeTasks = computed(() => [...props.officeTasks].sort((left, right) => Number(left.key === 'invoices') - Number(right.key === 'invoices')))
 const officeRoutes = { invoices: 'billing.invoices.index', returns: 'billing.returns.index', claims: 'billing.error-claims.index' }
 
 const daysUntil = (dateStr) => {
@@ -260,13 +262,14 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
           <div v-if="billingGuide" class="rounded-lg border border-gray-200 bg-white px-4 py-3">
             <p class="text-sm font-semibold text-gray-700">{{billingMonthLabel}}の請求業務</p>
             <p class="mt-1 text-sm text-gray-700">{{billingGuide.message}}</p>
-            <p v-if="billingGuide.available" class="mt-2 text-xs text-gray-600"><MenuDestination prefix="対応先：メニュー" label="請求ボード" :href="route('billing.workflow.index',{month:billingMonth})" /></p>
+            <Link v-if="billingGuide.available" :href="route('billing.workflow.index',{month:billingMonth})" class="mt-2 inline-block text-sm font-medium text-blue-800 underline">請求ボードで次の作業を確認</Link>
+            <a v-if="officePriority" href="#office-exceptions" class="mt-2 block text-sm font-medium text-amber-900 underline">返戻・過誤申立を確認（{{ officePriority }}件）</a>
           </div>
-          <div v-for="task in officeTasks" :key="task.key" class="rounded-lg border bg-white px-4 py-3">
+          <div v-for="task in orderedOfficeTasks" :key="task.key" class="rounded-lg border bg-white px-4 py-3 scroll-mt-4" :id="task.key === 'returns' ? 'office-exceptions' : undefined">
             <h4 class="workspace-section-title flex items-center gap-3 font-semibold text-gray-800">{{ task.label }}<span class="rounded-full bg-amber-50 px-2 py-1 text-sm text-amber-900">{{ task.rows.length }}件</span></h4>
             <p v-if="!task.rows.length" class="mt-2 text-sm text-gray-600">該当する項目はありません。</p>
             <ul v-else class="mt-2 divide-y">
-              <li v-for="row in task.rows" :key="row.id" class="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{{ row.child_name }} ／ {{ row.month }}</span><span>{{ row.status }}</span></li>
+              <li v-for="row in task.rows" :key="row.id" class="flex flex-wrap justify-between gap-2 py-2 text-sm"><Link :href="row.href" class="text-blue-800 underline">{{ row.child_name }} ／ {{ row.month }}</Link><span>{{ row.status }}</span></li>
             </ul>
             <p class="mt-2 text-xs text-gray-600"><MenuDestination prefix="対応先：メニュー" :label="task.menu" :href="route(officeRoutes[task.key])" /></p>
           </div>

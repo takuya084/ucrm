@@ -15,13 +15,17 @@ use Inertia\Inertia;
  */
 class BillingExperienceController extends Controller
 {
-    public function index(BillingExperience $experience)
+    public function index(Request $request, BillingExperience $experience)
     {
         $this->facilityId(); // Same staff requirement as every billing page.
 
+        $scenario = $request->query('scenario');
+
         return Inertia::render('Billing/Experience/Index', [
             'experience' => $experience->forUser((int) auth()->id()),
+            'openScenario' => is_string($scenario) && array_key_exists($scenario, BillingPractice::scenarios()) ? $scenario : null,
             'guide' => ['ui' => BillingPractice::ui()],
+            'decisions' => BillingPractice::decisions(),
         ]);
     }
 

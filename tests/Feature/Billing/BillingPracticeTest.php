@@ -358,6 +358,18 @@ class BillingPracticeTest extends TestCase
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check($out['password'], User::where('email', BillingPracticeData::EMAIL)->sole()->password));
     }
 
+    public function test_linked_lesson_is_whitelisted_and_does_not_update_checklist(): void
+    {
+        $this->actingAs($this->member($this->facility()));
+        $this->get('/billing/my-experience?scenario=rejected')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('openScenario', 'rejected')
+                ->where('experience.all_checked', false));
+        $this->get('/billing/my-experience?scenario[]=rejected')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('openScenario', null));
+        $this->get('/billing/my-experience?scenario=unknown')->assertOk()
+            ->assertInertia(fn ($page) => $page->where('openScenario', null));
+    }
+
     public function test_guests_are_redirected_from_the_experience_page(): void
     {
         $this->get('/billing/my-experience')->assertRedirect();
