@@ -466,6 +466,7 @@ final class BillingGuide
         'php_85a20b2c0d' => '再請求済・受付結果待ち',
         'php_c4155b5711' => '返戻・再請求の対応',
         'php_9993300396' => '過誤承認済・訂正内容を確認',
+        'error_claim_check_submission' => '過誤申立の提出状況を確認',
         'php_6a3f2e3a75' => '過誤申立・結果待ち',
         'php_28eeb4d3c8' => '過誤申立の準備',
         'php_aef04714d5' => '入金記録を確認',

@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BillingDetail;
 use App\Models\ErrorClaim;
 use App\Services\Billing\ErrorClaimService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ErrorClaimController extends Controller
@@ -26,7 +29,12 @@ class ErrorClaimController extends Controller
         $claims = ErrorClaim::where('facility_id', $facilityId)
             ->with(['child:id,name,name_kana', 'billingDetail'])
             ->orderByDesc('created_at')
-            ->paginate(20);
+            ->paginate(20)
+            ->through(fn (ErrorClaim $claim) => [
+                ...$claim->toArray(),
+                'display_status' => $claim->displayStatus(),
+                'can_record_submission' => $claim->status === 'draft' || $claim->needsSubmissionCheck(),
+            ]);
 
         return Inertia::render('Billing/ErrorClaims/Index', [
             'claims' => $claims,
@@ -92,10 +100,45 @@ class ErrorClaimController extends Controller
 
         $path = $this->errorClaimService->generateErrorClaimCsv($facilityId, $claims);
 
-        // ステータスを更新
-        ErrorClaim::whereIn('id', $claims->pluck('id'))
-            ->update(['status' => 'submitted', 'submitted_at' => now()]);
+        return Storage::disk('local')->download($path, null, [
+            'Content-Type' => 'text/csv; charset=Shift_JIS',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
 
-        return Storage::disk('local')->download($path);
+    public function recordSubmission(Request $request, ErrorClaim $errorClaim)
+    {
+        $facilityId = $this->facilityId();
+        abort_unless((int) $errorClaim->facility_id === (int) $facilityId, 403);
+        $data = $request->validate([
+            'submission_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now('Asia/Tokyo')->toDateString()],
+            'submission_reference' => ['required', 'string', 'max:250'],
+        ]);
+
+        DB::transaction(function () use ($errorClaim, $facilityId, $data, $request) {
+            $claim = ErrorClaim::where('facility_id', $facilityId)->lockForUpdate()->findOrFail($errorClaim->id);
+            if ($claim->status === 'submitted' && $claim->submission_date?->toDateString() === $data['submission_date']
+                && $claim->submission_reference === $data['submission_reference']) {
+                return;
+            }
+            if ($claim->status !== 'draft' && !$claim->needsSubmissionCheck()) {
+                throw ValidationException::withMessages(['submission_date' => '提出状況が変わりました。一覧を再読み込みして確認してください。']);
+            }
+            $previous = $claim->status;
+            // Older submitted_at values were set by CSV export. Preserve that history.
+            if ($previous === 'draft') {
+                $claim->submitted_at = $data['submission_date'];
+            }
+            $claim->status = 'submitted';
+            $claim->submission_date = $data['submission_date'];
+            $claim->submission_reference = $data['submission_reference'];
+            $claim->submission_recorded_by = $request->user()->id;
+            $claim->save();
+            AuditLog::record('error_claim.submission_recorded', $claim, ['status' => $previous], [
+                'status' => $claim->status, 'submission_date' => $data['submission_date'],
+            ]);
+        });
+
+        return back()->with(['message' => '提出を記録しました。次は提出先からの結果を確認してください。', 'status' => 'success']);
     }
 }

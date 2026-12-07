@@ -1,17 +1,34 @@
 <script setup>
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { ref, nextTick } from 'vue'
+import { Head, Link, useForm } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
 
-const props = defineProps({ claims: Object })
-const fmt = (n) => Number(n).toLocaleString()
+defineProps({ claims: Object })
+const selected = ref(null)
+const dialog = ref(null)
+const form = useForm({ submission_date: '', submission_reference: '' })
+
+async function openSubmission(claim) {
+  selected.value = claim
+  form.reset()
+  form.clearErrors()
+  await nextTick()
+  dialog.value.showModal()
+}
+
+function recordSubmission() {
+  form.post(route('billing.error-claims.submission', selected.value.id), {
+    preserveScroll: true,
+    onSuccess: () => dialog.value.close(),
+  })
+}
 
 const TYPE_LABEL = { full_cancel: '全額取消', partial_correction: '一部修正' }
 const STATUS_COLOR = {
   draft: 'bg-gray-100 text-gray-600', submitted: 'bg-blue-100 text-blue-700',
   accepted: 'bg-green-100 text-green-700', rejected: 'bg-red-100 text-red-700',
 }
-const STATUS_LABEL = { draft: '下書き', submitted: '提出済', accepted: '受理', rejected: '却下' }
 </script>
 
 <template>
@@ -22,7 +39,7 @@ const STATUS_LABEL = { draft: '下書き', submitted: '提出済', accepted: '�
         <h2 class="font-semibold text-xl text-gray-800">過誤申立</h2>
         <div class="flex gap-2">
           <Link :href="route('billing.index')" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">請求管理へ</Link>
-          <a :href="route('billing.error-claims.export')" class="px-4 py-1.5 text-xs bg-green-500 text-white rounded-md hover:bg-green-600 transition">CSV出力</a>
+          <a :href="route('billing.error-claims.export')" class="px-4 py-1.5 text-xs bg-green-500 text-white rounded-md hover:bg-green-600 transition">下書き全件をCSV出力</a>
         </div>
       </div>
     </template>
@@ -30,6 +47,7 @@ const STATUS_LABEL = { draft: '下書き', submitted: '提出済', accepted: '�
     <div class="py-8">
       <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
+        <p class="text-sm text-gray-700">CSVを出力したあと、実際に提出した申立だけ、控えを見て提出日を記録してください。</p>
 
         <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
           <div v-if="claims.data.length === 0" class="py-12 text-center text-gray-400 text-sm">
@@ -44,6 +62,7 @@ const STATUS_LABEL = { draft: '下書き', submitted: '提出済', accepted: '�
                 <th class="px-4 py-2 text-left">ステータス</th>
                 <th class="px-4 py-2 text-left">理由</th>
                 <th class="px-4 py-2 text-left">作成日</th>
+                <th class="px-4 py-2 text-left">提出の記録</th>
               </tr>
             </thead>
             <tbody class="divide-y">
@@ -53,11 +72,15 @@ const STATUS_LABEL = { draft: '下書き', submitted: '提出済', accepted: '�
                 <td class="px-4 py-3 text-xs">{{ TYPE_LABEL[claim.claim_type] }}</td>
                 <td class="px-4 py-3">
                   <span :class="['text-xs font-medium px-2 py-0.5 rounded-full', STATUS_COLOR[claim.status]]">
-                    {{ STATUS_LABEL[claim.status] }}
+                    {{ claim.display_status }}
                   </span>
                 </td>
                 <td class="px-4 py-3 text-xs text-gray-600 max-w-xs truncate">{{ claim.reason }}</td>
                 <td class="px-4 py-3 text-xs text-gray-500">{{ claim.created_at?.slice(0, 10) }}</td>
+                <td class="px-4 py-3">
+                  <button v-if="claim.can_record_submission" type="button" class="text-blue-800 underline" @click="openSubmission(claim)">控えを見て提出を記録</button>
+                  <span v-else>{{ claim.submission_date || '—' }}</span>
+                </td>
               </tr>
             </tbody>
           </table></div>
@@ -69,5 +92,25 @@ const STATUS_LABEL = { draft: '下書き', submitted: '提出済', accepted: '�
         </div>
       </div>
     </div>
+    <dialog ref="dialog" aria-labelledby="record-claim-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel="form.processing && $event.preventDefault()">
+      <form v-if="selected" class="space-y-4" @submit.prevent="recordSubmission">
+        <h2 id="record-claim-title" class="font-semibold">過誤申立の提出を記録</h2>
+        <p>{{ selected.child?.name }} ／ {{ selected.original_year_month }} ／ {{ TYPE_LABEL[selected.claim_type] }}</p>
+        <p class="text-sm">{{ selected.reason }}</p>
+        <p v-if="selected.status === 'submitted'" class="text-sm">以前の「提出済」の記録には控えの情報がありません。提出日を控えで確認してください。</p>
+        <label class="block">実際に提出した日
+          <input v-model="form.submission_date" type="date" required class="mt-1 block w-full rounded border-gray-300" />
+        </label>
+        <p v-if="form.errors.submission_date" role="alert" class="text-sm text-red-700">{{ form.errors.submission_date }}</p>
+        <label class="block">控えの番号・保管場所など
+          <input v-model="form.submission_reference" required maxlength="250" class="mt-1 block w-full rounded border-gray-300" />
+        </label>
+        <p v-if="form.errors.submission_reference" role="alert" class="text-sm text-red-700">{{ form.errors.submission_reference }}</p>
+        <div class="flex justify-end gap-4">
+          <button type="button" :disabled="form.processing" @click="dialog.close()">戻る</button>
+          <button type="submit" :disabled="form.processing" class="rounded bg-blue-700 px-4 py-2 text-white">この1件の提出を記録</button>
+        </div>
+      </form>
+    </dialog>
   </BreezeAuthenticatedLayout>
 </template>

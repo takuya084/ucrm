@@ -65,7 +65,16 @@ final class BillingBoard
    $returned=$returns->first(fn($r)=>(int)$r->child_id===$id&&$r->year_month===$month);
    $correction=$corrections->first(fn($r)=>(int)$r->child_id===$id&&$r->original_year_month===$month);
    if($returned&&!$case?->on_hold){$state=$returned->status==='resubmitted'?'resubmission_wait':'resubmission';$label=$returned->status==='resubmitted'?\App\Services\Billing\BillingGuide::text('php_85a20b2c0d'):\App\Services\Billing\BillingGuide::text('php_c4155b5711');$action='correction';$reason=$returned->return_reason;}
-   elseif($correction&&!$case?->on_hold&&($actual['done']||$finalized)){$state=$correction->status==='draft'?'correction':'correction_wait';$label=$correction->status==='accepted'?\App\Services\Billing\BillingGuide::text('php_9993300396'):($correction->status==='submitted'?\App\Services\Billing\BillingGuide::text('php_6a3f2e3a75'):\App\Services\Billing\BillingGuide::text('php_28eeb4d3c8'));$action='correction';$reason=$correction->reason;}
+   elseif($correction&&!$case?->on_hold&&($actual['done']||$finalized)){
+    $state=$correction->status==='draft'||$correction->needsSubmissionCheck()?'correction':'correction_wait';
+    $label=BillingGuide::text(match(true){
+     $correction->needsSubmissionCheck()=>'error_claim_check_submission',
+     $correction->status==='accepted'=>'php_9993300396',
+     $correction->status==='submitted'=>'php_6a3f2e3a75',
+     default=>'php_28eeb4d3c8',
+    });
+    $action='correction';$reason=$correction->reason;
+   }
    if($invoiceCorrection&&$invoiceCorrection['open']&&in_array($state,['invoice','unpaid','grant_wait','proxy','complete'],true)){$state='invoice_correction';$label=BillingGuide::text('correction_in_progress');$action='invoice_correction';}
    $effectivePaid=$invoiceCorrection?$invoiceCorrection['paid']:$invoice?->paid_amount;$effectiveTotal=$invoiceCorrection?$invoiceCorrection['total']:$invoice?->total_amount;
    $overpayment=$invoice&&((int)$effectivePaid>(int)$effectiveTotal)?(int)$effectivePaid-(int)$effectiveTotal:null;

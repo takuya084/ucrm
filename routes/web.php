@@ -292,6 +292,7 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::get('/error-claims/create/{billingDetail}',  [ErrorClaimController::class, 'create']) ->name('billing.error-claims.create');
     Route::post('/error-claims',                        [ErrorClaimController::class, 'store'])  ->name('billing.error-claims.store');
     Route::get('/error-claims/export',                  [ErrorClaimController::class, 'export']) ->name('billing.error-claims.export');
+    Route::post('/error-claims/{errorClaim}/submission', [ErrorClaimController::class, 'recordSubmission'])->name('billing.error-claims.submission');
 
     // 返戻管理
     Route::get('/returns',                    [ClaimReturnController::class, 'index'])    ->name('billing.returns.index');
