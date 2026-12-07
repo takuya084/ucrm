@@ -23,7 +23,23 @@ class ErrorClaim extends Model
 
     protected $casts = [
         'submitted_at' => 'datetime',
+        'submission_date' => 'date:Y-m-d',
+        'submission_reference' => 'encrypted',
     ];
+
+    protected $hidden = ['submission_reference', 'submission_recorded_by'];
+
+    public function needsSubmissionCheck(): bool
+    {
+        return $this->status === 'submitted' && $this->submission_date === null;
+    }
+
+    public function displayStatus(): string
+    {
+        return $this->needsSubmissionCheck()
+            ? '提出状況を確認'
+            : (self::STATUS_LABELS[$this->status] ?? '要確認');
+    }
 
     public const TYPE_LABELS = [
         'full_cancel'        => '全額取消',

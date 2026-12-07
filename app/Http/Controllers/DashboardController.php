@@ -106,17 +106,22 @@ class DashboardController extends Controller
                 ['key' => 'returns', 'label' => '未解決の返戻', 'menu' => '返戻管理',
                     'model' => \App\Models\ClaimReturn::class, 'field' => 'status',
                     'statuses' => ['returned', 'resubmitting', 'resubmitted'], 'labels' => \App\Models\ClaimReturn::STATUS_LABELS, 'month' => 'year_month'],
-                ['key' => 'claims', 'label' => '過誤申立の下書き・却下', 'menu' => '過誤申立',
+                ['key' => 'claims', 'label' => '確認が必要な過誤申立', 'menu' => '過誤申立',
                     'model' => \App\Models\ErrorClaim::class, 'field' => 'status',
                     'statuses' => ['draft', 'rejected'], 'labels' => \App\Models\ErrorClaim::STATUS_LABELS, 'month' => 'original_year_month'],
             ])->map(fn ($task) => [
                 'key' => $task['key'], 'label' => $task['label'], 'menu' => $task['menu'],
                 'rows' => $task['model']::where('facility_id', $facilityId)
                     ->whereHas('child', fn ($q) => $q->where('facility_id', $facilityId))
-                    ->whereIn($task['field'], $task['statuses'])->with('child:id,name')
+                    ->where(function ($query) use ($task) {
+                        $query->whereIn($task['field'], $task['statuses']);
+                        if ($task['key'] === 'claims') {
+                            $query->orWhere(fn ($claims) => $claims->where('status', 'submitted')->whereNull('submission_date'));
+                        }
+                    })->with('child:id,name')
                     ->orderBy($task['month'])->orderBy('id')->get()->map(fn ($row) => [
                         'id' => $row->id, 'child_name' => $row->child->name,
-                        'month' => $row->{$task['month']}, 'status' => $task['labels'][$row->{$task['field']}],
+                        'month' => $row->{$task['month']}, 'status' => $task['key'] === 'claims' ? $row->displayStatus() : $task['labels'][$row->{$task['field']}],
                     ])->values(),
             ])->values();
 

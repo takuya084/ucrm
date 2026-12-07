@@ -195,7 +195,8 @@ class DailyWorkTest extends TestCase
             }
         }
         $this->actingAs($manager)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('officeTasks', 3)->has('officeTasks.0.rows', 3)->has('officeTasks.1.rows', 3)->has('officeTasks.2.rows', 2)
+            ->has('officeTasks', 3)->has('officeTasks.0.rows', 3)->has('officeTasks.1.rows', 3)->has('officeTasks.2.rows', 3)
+            ->where('officeTasks.2.rows.2.status', '提出状況を確認')
             ->where('officeTasks.0.rows.0.child_name', '事業所A児童')->has('openInquiries', 7));
         $this->actingAs($worker)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('officeTasks', 0)->has('openInquiries', 0)->where('billingGuide', null));
