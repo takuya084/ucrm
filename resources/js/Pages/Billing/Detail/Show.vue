@@ -21,6 +21,8 @@ const fmt = (n) => Number(n).toLocaleString()
             class="px-3 py-1.5 text-xs bg-green-600 text-white rounded-md hover:bg-green-700">
             代理受領額通知書PDF
           </a>
+          <Link :href="route('billing.workflow.index', { month: detail.billing_period.year_month, child_id: detail.child_id })"
+            class="px-3 py-1.5 text-xs text-blue-800 underline">この児童の請求ボードに戻る</Link>
           <Link :href="route('billing.show', detail.billing_period_id) + '#billing-details'" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">月次請求の明細一覧へ</Link>
         </div>
       </div>

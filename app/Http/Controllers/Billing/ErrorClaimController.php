@@ -26,10 +26,18 @@ class ErrorClaimController extends Controller
     {
         $facilityId = $this->facilityId();
 
+        $filters = $request->validate([
+            'month' => ['nullable', 'date_format:Y-m'],
+            'child_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
         $claims = ErrorClaim::where('facility_id', $facilityId)
+            ->when($filters['month'] ?? null, fn ($query, $month) => $query->where('original_year_month', $month))
+            ->when($filters['child_id'] ?? null, fn ($query, $child) => $query->where('child_id', $child))
             ->with(['child:id,name,name_kana', 'billingDetail'])
             ->orderByDesc('created_at')
             ->paginate(20)
+            ->withQueryString()
             ->through(fn (ErrorClaim $claim) => [
                 ...$claim->toArray(),
                 'display_status' => $claim->displayStatus(),
@@ -38,6 +46,7 @@ class ErrorClaimController extends Controller
 
         return Inertia::render('Billing/ErrorClaims/Index', [
             'claims' => $claims,
+            'filtered' => !empty($filters['month']) || !empty($filters['child_id']),
         ]);
     }
 

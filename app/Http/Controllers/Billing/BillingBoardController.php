@@ -9,7 +9,10 @@ use Inertia\Inertia;
 final class BillingBoardController extends Controller {
  public function index(Request $request,BillingBoard $board){
   $month=BillingMonth::resolve($request,true);
-  return Inertia::render('Billing/Board/Index',['board'=>$board->state($this->facilityId(),$month),'guideDetail'=>self::guideDetail($request)]);
+  $focus = filter_var($request->query('child_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+  return Inertia::render('Billing/Board/Index',[
+   'board'=>$board->state($this->facilityId(),$month),'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
+  ]);
  }
  /** 説明の量は本人の設定だけを読み書きする。ほかの利用者の設定は扱わない。 */
  private static function guideDetail(Request $request):bool {

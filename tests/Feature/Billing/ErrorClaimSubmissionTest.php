@@ -50,6 +50,27 @@ class ErrorClaimSubmissionTest extends TestCase
         }
     }
 
+    public function test_review_link_filters_the_list_without_changing_the_export_scope(): void
+    {
+        $earlier = $this->claim->replicate();
+        $earlier->original_year_month = '2026-06';
+        $earlier->reason = '【架空】前月の申立';
+        $earlier->save();
+
+        $this->get(route('billing.error-claims.index', [
+            'month' => '2026-07', 'child_id' => $this->claim->child_id,
+        ]))->assertInertia(fn (Assert $page) => $page
+            ->where('filtered', true)
+            ->has('claims.data', 1)
+            ->where('claims.data.0.id', $this->claim->id));
+
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $download = $this->get(route('billing.error-claims.export', ['month' => '2026-07']))
+            ->assertOk()->assertDownload();
+        $contents = mb_convert_encoding($download->streamedContent(), 'UTF-8', 'SJIS-win');
+        $this->assertStringContainsString('【架空】前月の申立', $contents);
+    }
+
     public function test_only_explicit_record_creates_one_encrypted_confirmation(): void
     {
         $other = $this->claim->replicate();

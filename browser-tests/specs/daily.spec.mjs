@@ -1326,6 +1326,34 @@ test('phase 5 legacy billing pages are read-only and lead to the board for every
  await expect(page.getByRole('heading',{name:'請求ボード',exact:true})).toBeVisible();await expect(page).toHaveURL(/month=2026-11/);
 });
 
+test('a linked child opens its row and a linked lesson opens the related steps', async ({page}) => {
+ fixture('billing-board');
+ await login(page,'admin');
+ await visit(page,'/billing/workflow?month=2026-11','請求ボード');
+ const target = page.getByLabel('架空配布児童 03を選択',{exact:true});
+ const child = await target.getAttribute('value');
+ expect(child).toMatch(/^\d+$/);
+ await visit(page,`/billing/workflow?month=2026-11&child_id=${child}`,'請求ボード');
+ await expect(page.getByText('架空配布児童 03の請求を表示しています。',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('架空配布児童 01を選択',{exact:true})).toHaveCount(0);
+ await page.getByRole('link',{name:'児童の絞り込みを解除',exact:true}).click();
+ await expect(page.getByLabel('架空配布児童 01を選択',{exact:true})).toBeVisible();
+
+ await visit(page,'/billing/my-experience?scenario=rejected','請求業務のチュートリアル');
+ const lesson = page.locator('[data-scenario="rejected"]');
+ await expect(lesson.getByTestId('scenario-steps')).toBeVisible();
+ const decision = lesson.getByTestId('practice-decision');
+ await decision.locator('summary').click();
+ await decision.getByRole('button',{name:'現在開いている月の請求だけ',exact:true}).click();
+ await expect(decision.getByRole('status')).toHaveText('選び直す');
+ await decision.getByRole('button',{name:'通知の児童・利用月・返戻理由と元の請求',exact:true}).click();
+ await expect(decision.getByRole('status')).toContainText('通知から元の請求を特定します');
+
+ const resume = page.getByRole('link',{name:/次の練習を開く/});
+ await resume.click();
+ await expect(page.locator('[data-scenario="basics"]').getByTestId('scenario-steps')).toBeVisible();
+});
+
 test('phase 4 flow map, calendar, glossary and before/after explanations guide a novice through closing',async({page},testInfo)=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');
  const map=page.getByTestId('billing-flow-map');await expect(map).toBeVisible();
