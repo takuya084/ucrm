@@ -64,11 +64,12 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
 - 流れの地図・カレンダーの判定は `BillingFlow`（行の state → 段階の対応は `ROW_STAGE`）。画面は `flow_stage`・`child_ids` で絞り込むだけにする。カレンダーの日付は `config/billing_workflow.php` の値だけを使い、設定のない日付（国保連の入金日など）は作らない。
 - 用語集は `BillingGuide.glossary`、操作後の案内（L2）は `actions.*.done` と `BillingGuide::afterAction()`。説明の量（詳しく／簡潔）は `users.billing_guide_detail` に本人の設定として保存する。
 
-## 練習と経験した場面（フェーズ6）
+## 請求業務のチュートリアル（フェーズ6）
 
-- 練習シナリオの文言は `BillingPractice`（`docs/billing-training.md` と一致をテストで確認）。シナリオを変えたら両方を更新する。
-- 練習データは `php artisan demo:billing-practice` で**オフラインのデモ環境だけ**に作る（`BillingPracticeData`。ShiftDemoData と同じガード）。本番では動かさない。サービスコードは作らず、マスタ未読込なら停止する。
-- 「経験した場面と練習」（`/billing/my-experience`・`BillingExperience`）は本人専用。利用者IDを受け取るルート・管理者向けの一覧・出力を作らない。新しいテーブルに保存せず、既存の監査ログ・操作記録からその場で集計する。点数・順位・達成率・比較・誤りややり直しの回数を表示しない。
+- チュートリアルの文言・手順は `BillingPractice`（`docs/billing-training.md` と一致をテストで確認）。シナリオを変えたら両方を更新する。
+- 手順（`steps`）に書く画面の表示・ボタン名・絞り込みは、実際の請求ボードと一致させる。`BillingPracticeTest` の通しテストが手順の順番どおりに状態名・絞り込みを確認しているので、画面の文言や状態を変えたら手順とテストも直す。
+- 練習データは `php artisan demo:billing-practice` で**オフラインのデモ環境だけ**に作る（`BillingPracticeData`。ShiftDemoData と同じガード）。本番では動かさない。サービスコードは作らず、マスタ未読込なら停止する。やり直しは `--reset`（古い練習用の事業所とアカウントは削除せず終了扱いにして、新しく作る）。
+- 「請求業務のチュートリアル」（`/billing/my-experience`・`BillingExperience`）は本人専用。利用者IDを受け取るルート・管理者向けの一覧・出力を作らない。保存してよいのは本人が入れる「この操作を覚えた」のチェック（`users.billing_practice_checks`）だけで、本番で対応した場面は既存の監査ログ・操作記録からその場で集計する。点数・順位・達成率・比較・誤りややり直しの回数を表示しない。
 
 ## 保護者への訂正と配置の判断
 
