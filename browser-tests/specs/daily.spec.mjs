@@ -1269,7 +1269,14 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  await boardCloseAndCalculate(page);await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
  await expect(page.getByRole('button',{name:'確定して提出データを作る',exact:true})).toBeVisible();
  mkdirSync('previews',{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/board-ready-${testInfo.project.name}.png`,fullPage:true});
- await boardAction(page,'確定して提出データを作る');
+ await page.getByRole('button',{name:'確定して提出データを作る',exact:true}).first().click();
+ modal=page.getByRole('dialog');
+ const csvGuide=modal.getByTestId('cap-csv-guide');
+ await expect(csvGuide).toBeVisible();
+ await expect(csvGuide).toContainText('「新規」の区分で出力されます');
+ await expect(csvGuide).toContainText('対象の児童と利用月の審査結果を確認');
+ await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();
+ await expect(modal).not.toBeVisible();
  await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(2);await expect(page.getByRole('button',{name:/^保留/})).toContainText('1');
  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/board-prepared-${testInfo.project.name}.png`,fullPage:true});
  const downloadPromise=page.waitForEvent('download');await page.getByRole('link',{name:'2名の提出用ZIPをダウンロード',exact:true}).click();const download=await downloadPromise;const path=await download.path();expect(statSync(path).size).toBeLessThan(2*1024*1024);expect(readFileSync(path).subarray(0,2).toString()).toBe('PK');
@@ -1322,6 +1329,9 @@ test('phase 5 legacy billing pages are read-only and lead to the board for every
   await visit(page,path,heading);await expect(page.getByTestId('billing-board-redirect')).toBeVisible();
   for(const label of ['計算実行','請求書一括生成','上限管理を計算','入金記録','送信済マーク'])await expect(page.getByRole('button',{name:label,exact:true})).toHaveCount(0);
  }
+ const csv = page.getByRole('link',{name:'上限管理結果票CSVを出力',exact:true});
+ await expect(csv).toBeVisible();
+ await expect(csv).toHaveAccessibleDescription(/「新規」の区分.*審査結果を確認/);
  await page.getByTestId('billing-board-redirect').getByRole('link',{name:'請求ボードを開く',exact:true}).click();
  await expect(page.getByRole('heading',{name:'請求ボード',exact:true})).toBeVisible();await expect(page).toHaveURL(/month=2026-11/);
 });
