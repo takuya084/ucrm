@@ -1,9 +1,9 @@
 <script setup>
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { Head, Link, useForm } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
-import { ref, reactive } from 'vue'
+import { ref, reactive, nextTick } from 'vue'
 import { router } from '@inertiajs/vue3'
 
 const props = defineProps({
@@ -95,10 +95,30 @@ const submitImport = () => {
   })
 }
 
-// --- 状態遷移 ---
-const transition = (id, action, label) => {
+// Record the actual date from the external receipt.
+const transitionDialog = ref(null)
+const transitionTarget = ref(null)
+const transitionForm = useForm({ action: '', date: '', expected_status: '' })
+
+const transition = async (record, action, label) => {
+  if (action === 'mark_resubmitted' || action === 'mark_resolved') {
+    transitionTarget.value = record
+    transitionForm.reset()
+    transitionForm.clearErrors()
+    transitionForm.action = action
+    await nextTick()
+    transitionDialog.value.showModal()
+    return
+  }
   if (!confirm(`「${label}」に遷移しますか？`)) return
-  router.post(route('billing.returns.transition', id), { action })
+  router.post(route('billing.returns.transition', record.id), { action, expected_status: action === 'revert' ? record.status : undefined })
+}
+
+const recordTransition = () => {
+  transitionForm.transform(({ action, date }) => ({ action, date })).post(route('billing.returns.transition', transitionTarget.value.id), {
+    preserveScroll: true,
+    onSuccess: () => transitionDialog.value.close(),
+  })
 }
 </script>
 
@@ -277,6 +297,8 @@ const transition = (id, action, label) => {
                     <span :class="['text-xs font-medium px-2 py-0.5 rounded-full', STATUS_COLOR[ret.status]]">
                       {{ statusLabels[ret.status] }}
                     </span>
+                    <div v-if="ret.resubmission_date" class="mt-1 text-xs">再請求日 {{ret.resubmission_date}}</div>
+                    <div v-if="ret.resolution_date" class="mt-1 text-xs">結果確認日 {{ret.resolution_date}}</div>
                   </td>
                   <td class="px-3 py-2 text-xs text-gray-500">{{ ret.received_at ?? '—' }}</td>
                   <td class="px-3 py-2 text-xs text-gray-500">{{ ret.resubmitted_at ?? '—' }}</td>
@@ -288,14 +310,14 @@ const transition = (id, action, label) => {
                   </td>
                   <td class="px-3 py-2 text-right whitespace-nowrap">
                     <button @click="startEdit(ret)" class="text-xs px-2 py-0.5 border border-gray-300 rounded-md hover:bg-gray-50 text-gray-600 mr-1">編集</button>
-                    <button v-if="ret.status === 'returned'" @click="transition(ret.id, 'start_resubmit', '再請求準備中')"
+                    <button v-if="ret.status === 'returned'" @click="transition(ret, 'start_resubmit', '再請求準備中')"
                       class="text-xs px-2 py-0.5 bg-amber-500 text-white rounded-md hover:bg-amber-600">準備</button>
-                    <button v-else-if="ret.status === 'resubmitting'" @click="transition(ret.id, 'mark_resubmitted', '再請求済')"
-                      class="text-xs px-2 py-0.5 bg-blue-500 text-white rounded-md hover:bg-blue-600">再請求済</button>
-                    <button v-else-if="ret.status === 'resubmitted'" @click="transition(ret.id, 'mark_resolved', '解決済')"
-                      class="text-xs px-2 py-0.5 bg-green-500 text-white rounded-md hover:bg-green-600">解決</button>
+                    <button v-else-if="ret.status === 'resubmitting'" @click="transition(ret, 'mark_resubmitted', '再請求済')"
+                      class="text-xs px-2 py-0.5 bg-blue-500 text-white rounded-md hover:bg-blue-600">再請求した日を記録</button>
+                    <button v-else-if="ret.status === 'resubmitted'" @click="transition(ret, 'mark_resolved', '解決済')"
+                      class="text-xs px-2 py-0.5 bg-green-500 text-white rounded-md hover:bg-green-600">結果を確認した日を記録</button>
                     <button v-if="['resubmitting','resubmitted','resolved'].includes(ret.status)"
-                      @click="transition(ret.id, 'revert', '前の状態')"
+                      @click="transition(ret, 'revert', '前の状態')"
                       class="text-xs px-2 py-0.5 border border-gray-300 rounded-md hover:bg-gray-50 text-gray-500 ml-1">↶</button>
                   </td>
                 </tr>
@@ -339,5 +361,20 @@ const transition = (id, action, label) => {
         </div>
       </div>
     </div>
+    <dialog ref="transitionDialog" aria-labelledby="return-record-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel="transitionForm.processing && $event.preventDefault()">
+      <form v-if="transitionTarget" class="space-y-4" @submit.prevent="recordTransition">
+        <h2 id="return-record-title" class="font-semibold">{{ transitionForm.action === 'mark_resubmitted' ? '再請求を記録' : '解決を記録' }}</h2>
+        <p>{{transitionTarget.child?.name}} ／ {{transitionTarget.year_month}}</p>
+        <p class="text-sm">{{transitionForm.action === 'mark_resubmitted' ? '送信控えで、実際に再請求した日を確認してください。' : '審査結果を確認し、この返戻への対応が済んだ日を記録してください。'}}</p>
+        <label class="block">{{transitionForm.action === 'mark_resubmitted' ? '実際の再請求日' : '結果を確認した日'}}
+          <input v-model="transitionForm.date" type="date" required class="mt-1 block w-full rounded border-gray-300" />
+        </label>
+        <p v-if="transitionForm.errors.date || transitionForm.errors.action" role="alert" class="text-sm text-red-700">{{transitionForm.errors.date || transitionForm.errors.action}}</p>
+        <div class="flex justify-end gap-4">
+          <button type="button" :disabled="transitionForm.processing" @click="transitionDialog.close()">戻る</button>
+          <button type="submit" :disabled="transitionForm.processing" class="rounded bg-blue-700 px-4 py-2 text-white">この1件を記録</button>
+        </div>
+      </form>
+    </dialog>
   </BreezeAuthenticatedLayout>
 </template>
