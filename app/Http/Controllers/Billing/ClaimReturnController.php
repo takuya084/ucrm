@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Child;
 use App\Models\ClaimReturn;
 use App\Services\Billing\ErrorClaimService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ClaimReturnController extends Controller
@@ -38,7 +41,12 @@ class ClaimReturnController extends Controller
             $query->where('return_code', $code);
         }
 
-        $returns = $query->orderByDesc('received_at')->paginate(20)->withQueryString();
+        $returns = $query->orderByDesc('received_at')->paginate(20)->withQueryString()
+            ->through(fn (ClaimReturn $record) => [
+                ...$record->toArray(),
+                'resubmission_date' => $record->resubmitted_at?->toDateString(),
+                'resolution_date' => $record->resolved_at?->toDateString(),
+            ]);
 
         // サマリー
         $summary = ClaimReturn::where('facility_id', $facilityId)
@@ -135,21 +143,48 @@ class ClaimReturnController extends Controller
 
         $data = $request->validate([
             'action' => ['required', 'in:start_resubmit,mark_resubmitted,mark_resolved,revert'],
+            'date' => ['required_if:action,mark_resubmitted,mark_resolved', 'nullable', 'date_format:Y-m-d', 'before_or_equal:'.today('Asia/Tokyo')->toDateString()],
+            'expected_status' => ['required_if:action,revert', 'in:resubmitting,resubmitted,resolved'],
         ]);
 
-        $today = now()->toDateString();
-        $updates = match ($data['action']) {
-            'start_resubmit'   => ['status' => 'resubmitting'],
-            'mark_resubmitted' => ['status' => 'resubmitted', 'resubmitted_at' => $today],
-            'mark_resolved'    => ['status' => 'resolved',    'resolved_at' => $today],
-            'revert'           => $this->revertStatus($claimReturn),
-        };
+        DB::transaction(function () use ($claimReturn, $data) {
+            $record = ClaimReturn::where('facility_id', $this->facilityId())
+                ->lockForUpdate()->findOrFail($claimReturn->id);
+            $date = $data['date'] ?? null;
+            $action = $data['action'];
+            $expected = match ($action) {
+                'start_resubmit' => 'returned',
+                'mark_resubmitted' => 'resubmitting',
+                'mark_resolved' => 'resubmitted',
+                'revert' => $data['expected_status'],
+            };
+            $updates = match ($action) {
+                'start_resubmit' => ['status' => 'resubmitting'],
+                'mark_resubmitted' => ['status' => 'resubmitted', 'resubmitted_at' => $date],
+                'mark_resolved' => ['status' => 'resolved', 'resolved_at' => $date],
+                'revert' => $this->revertStatus($record),
+            };
 
-        if (!empty($updates)) {
-            $claimReturn->update($updates);
-        }
+            if (($action === 'mark_resubmitted' && $record->status === 'resubmitted' && $record->resubmitted_at?->toDateString() === $date)
+                || ($action === 'mark_resolved' && $record->status === 'resolved' && $record->resolved_at?->toDateString() === $date)) {
+                return;
+            }
+            if ($record->status !== $expected) {
+                throw ValidationException::withMessages(['action' => 'この返戻の状態が変わりました。一覧を確認してください。']);
+            }
+            $earliest = $action === 'mark_resolved'
+                ? ($record->resubmitted_at ?? $record->received_at)
+                : $record->received_at;
+            if ($date && $earliest && $date < $earliest->toDateString()) {
+                throw ValidationException::withMessages(['date' => '返戻の受領日・再請求日以降の日付を入力してください。']);
+            }
 
-        return back()->with(['message' => '状態を更新しました。', 'status' => 'success']);
+            $before = $record->only(array_keys($updates));
+            $record->update($updates);
+            AuditLog::record('claim_return.status_changed', $record, $before, $updates);
+        });
+
+        return back()->with(['message' => '返戻の対応記録を更新しました。', 'status' => 'success']);
     }
 
     private function revertStatus(ClaimReturn $r): array

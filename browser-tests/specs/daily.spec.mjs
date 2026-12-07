@@ -1430,3 +1430,27 @@ test('future-month closing explains its opening date and disables main, row and 
  for(const button of await buttons.all())await expect(button).toBeDisabled();
  await expect(page.getByRole('dialog')).not.toBeVisible();
 });
+
+test('records the actual dates for resubmission and the confirmed outcome of a returned claim', async ({page}) => {
+ await login(page,'admin');
+ const response = await csrfRequest(page,'POST','/billing/returns',{
+  year_month:'2026-07',child_id:ownChild().id,return_reason:'架空の返戻',original_amount:100,received_at:'2026-08-01'
+ });
+ expect(response.status()).toBe(302);
+ await visit(page,'/billing/returns','返戻管理');
+ const row = page.getByRole('row').filter({hasText:'架空の返戻'});
+ page.once('dialog', dialog => dialog.accept());
+ await row.getByRole('button',{name:'準備',exact:true}).click();
+ await row.getByRole('button',{name:'再請求した日を記録',exact:true}).click();
+ const modal = page.getByRole('dialog');
+ await expect(modal).toContainText('送信控え');
+ await modal.getByLabel('実際の再請求日').fill('2026-08-02');
+ await modal.getByRole('button',{name:'この1件を記録',exact:true}).click();
+ await expect(row).toContainText('再請求日 2026-08-02');
+ await row.getByRole('button',{name:'結果を確認した日を記録',exact:true}).click();
+ await expect(modal).toContainText('審査結果');
+ await modal.getByLabel('結果を確認した日').fill('2026-08-04');
+ await modal.getByRole('button',{name:'この1件を記録',exact:true}).click();
+ await expect(row).toContainText('結果確認日 2026-08-04');
+ await expect(row).toContainText('解決済');
+});
