@@ -296,6 +296,9 @@ class BillingCalculationService
         // 加算コードの適用（月回数上限付きの加算は上限到達で算定しない。例: 欠席時対応加算(Ⅰ) 月4回）
         try {$additions = $this->codeResolver->limitedAdditions($record, $facility, $yearMonth,$additionMonthlyCounts);}
         catch(\App\Exceptions\BaseCodeResolutionException $e){IssueCatalog::raise($e->issueCode??$e->reason,$e->issueValues+['date'=>$record->date->format('Y-m-d')]);}
+        if ($additions->contains(fn ($code) => ServiceCodeResolver::isExtensionCode($code))) {
+            app(ExtensionStaffingReview::class)->assertRecord($record, $serviceType);
+        }
         if ($professional) {
             $additions->push($professional);
         }

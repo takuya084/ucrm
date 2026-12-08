@@ -59,6 +59,7 @@ final class IssueCatalog
   if($kind==='guardian_confirmation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'guardian'=>'pending']).'#guardian-confirmations'];
   if($kind==='billing_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null])];
   if($kind==='professional_support')return $fix+['href'=>route('billing.professional-support.index',['month'=>$month,'child_id'=>$child])];
+  if($kind==='extension_support')return $fix+['href'=>route('billing.extension-support.index',['month'=>$month,'child_id'=>$child])];
   if($kind==='transport_reconciliation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'transport'=>'alerts']).'#transport-reconciliation'];
   if($child)return $fix+['action'=>'detail'];
   return $fix+['href'=>route('billing.workflow.index',array_filter(['month'=>$month]))];

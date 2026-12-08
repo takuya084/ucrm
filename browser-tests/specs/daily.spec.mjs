@@ -229,6 +229,33 @@ test('reservation review shows separate start and end offsets and records their 
   await expect(row.getByText('予約 15:00〜16:55、実績 15:05〜17:05')).toBeVisible()
 })
 
+test('extension review checks actual staff coverage and keeps corrective evidence', async ({page}) => {
+  fixture('billing-extension-review')
+  await login(page)
+  await visit(page, '/billing/workflow?month=2026-07', '請求ボード')
+  await page.getByTestId('extension-support-board').getByRole('link').click()
+  await page.getByRole('link', {name: '実配置を確認'}).click()
+  const form = page.locator('#extension-staffing')
+  await form.getByLabel('確認した資料と根拠').fill('架空の出勤簿・延長支援記録を照合')
+  await form.getByLabel('延長支援の開始').fill('17:00')
+  await form.getByLabel('延長支援の終了').fill('18:00')
+  await form.getByLabel('従事した職員').selectOption({label:'架空職員a-leader'})
+  await expect(form.getByText('勤務シフト 日勤 14:00　／　保育士')).toBeVisible()
+  await form.getByLabel('従事開始').fill('17:00')
+  await form.getByLabel('従事終了').fill('18:00')
+  await form.getByLabel('基準職員として配置').check()
+  await form.getByRole('button', {name:'従事した職員を追加'}).click()
+  await form.getByLabel('従事した職員').nth(1).selectOption({label:'架空職員a-staff'})
+  await form.getByLabel('従事開始').nth(1).fill('17:15')
+  await form.getByLabel('従事終了').nth(1).fill('18:00')
+  await form.getByRole('button', {name:'実配置を保存'}).click()
+  await expect(form.getByText(/17:00〜17:15.*従事 1人/)).toBeVisible()
+  await form.getByLabel('従事開始').nth(1).fill('17:00')
+  await form.getByRole('button', {name:'実配置を保存'}).click()
+  await expect(form.getByText('延長時間帯の実配置を確認済み')).toBeVisible()
+  await expect(form.getByText('確認履歴（2件）')).toBeVisible()
+})
+
 test('login rejects wrong password, permits real login and logout', async ({page,isMobile}) => {
   await visit(page,'/login');
   await page.locator('#email').fill('admin-a@example.test');
