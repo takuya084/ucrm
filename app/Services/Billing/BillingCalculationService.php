@@ -216,9 +216,10 @@ class BillingCalculationService
         // 日別サービス実績を生成（加算の月回数上限をカウントしながら適用）
         $totalDays = 0;
         $additionMonthlyCounts = [];
+        $reductions = app(BillingReductionReview::class)->forMonth($facility->id, $yearMonth, $serviceType)['affected'][$child->id] ?? [];
         $professional = app(ProfessionalSupportBilling::class)->assessMonth($facility->id, $yearMonth, $child->id)['charges'];
         foreach ($usageRecords as $record) {
-            $this->processUsageRecord($record, $detail, $facility, $serviceType, $yearMonth, $additionMonthlyCounts, $professional[$record->id] ?? null);
+            $this->processUsageRecord($record, $detail, $facility, $serviceType, $yearMonth, $additionMonthlyCounts, $professional[$record->id] ?? null, $reductions[$record->date->toDateString()] ?? null);
             if ($record->status === 'attended') {
                 $totalDays++;
             }
@@ -267,7 +268,8 @@ class BillingCalculationService
         string $serviceType,
         string $yearMonth,
         array &$additionMonthlyCounts,
-        ?\App\Models\ServiceCodeMaster $professional
+        ?\App\Models\ServiceCodeMaster $professional,
+        ?array $reduction
     ): void {
         // 基本サービスコードの特定（基本報酬は出席日のみ算定。欠席日への算定は過請求となる）
         $baseCode = $record->status === 'attended'
@@ -276,6 +278,7 @@ class BillingCalculationService
 
         $snapshot=$record->status==='attended'?app(BillingTimeAssessment::class)->assess($record,$serviceType):null;
         if ($baseCode) {
+            $baseCode = app(BillingReductionClaimCode::class)->replacement($baseCode, $record->date->toDateString(), $reduction) ?? $baseCode;
             DailyServiceRecord::create([
                 'calculation_snapshot'  => $snapshot,
                 'usage_record_id'       => $record->id,

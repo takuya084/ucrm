@@ -50,13 +50,28 @@ class BillingCompletenessGuard
         }
     }
 
-    public function assertPeriod(BillingPeriod $period, bool $requireGuardianReview = true): void
+    public function assertPeriod(BillingPeriod $period, bool $requireGuardianReview = true, bool $requireReductionReview = true): void
     {
         if ($requireGuardianReview) {
             app(PerformanceGuardianConfirmation::class)->assertClaimsReady($period);
         }
         app(BillingWorkflow::class)->assertUpstream($period->facility_id,$period->year_month,null,$period->claimChildIds);
         $this->assertCalculatedRecords($period);
+        if ($requireReductionReview) {
+            $review = app(BillingReductionReview::class);
+            $assessments = [];
+            foreach ($period->billingDetails()->get() as $detail) {
+                if (in_array($detail->status, ['confirmed', 'submitted', 'corrected'], true)) {
+                    continue;
+                }
+                $type = $detail->service_type;
+                $assessments[$type] ??= $review->forMonth($period->facility_id, $period->year_month, $type);
+                $decision = $review->decision($detail, $assessments[$type]);
+                if ($decision['blocking']) {
+                    IssueCatalog::raise($decision['blocking'], ['date' => array_key_first($decision['missing']) ?? $period->year_month]);
+                }
+            }
+        }
     }
 
     /** Draft calculation precedes the list/result exchange; confirmation and output still require it. */
@@ -91,10 +106,13 @@ class BillingCompletenessGuard
     {
         $period = $detail->billingPeriod;
         $records = $this->attendances($period)->where('child_id', $detail->child_id)->get();
-        $dailyBase = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($q) => $q->where('category', 'base'))->get();
+        $dailyBase = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($q) => $q->where('category', 'base'))->with('serviceCodeMaster')->get();
         foreach ($records as $record) {
             $master = $this->resolve($record, $period->facility, $detail->service_type, $period->year_month);
             $daily = $dailyBase->where('usage_record_id', $record->id);
+            // A mapped variant is still linked to the same ordinary time/capacity
+            // code. The current reduction decision is checked only for new claims.
+            $master = app(BillingReductionClaimCode::class)->archived($master, $daily->first());
             if ($daily->count() !== 1 || (int) $daily->first()->service_code_master_id !== $master->id
                 || (int) $daily->first()->units !== (int) $master->unit_count) {
                 $this->fail($record, 'base_record_incomplete');

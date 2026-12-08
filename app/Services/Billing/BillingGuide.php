@@ -21,6 +21,12 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'reduction_review_link' => '減算の判定と確認履歴を開く',
+        'reduction_review_label' => '減算の確認が必要',
+        'reduction_recalculate' => '減算を反映して再計算',
+        'reduction_status_automatic' => '減算の自動判定済み',
+        'reduction_status_manual' => '減算の担当者確認済み',
+        'reduction_status_unknown' => '減算の判定不能',
         'professional_support_link' => '専門的支援実施加算を確認する',
         'professional_support_alerts' => '専門的支援実施加算に確認が必要な日が{count}件あります。',
         'transport_alerts_link' => '送迎実績と加算の照合を開く',

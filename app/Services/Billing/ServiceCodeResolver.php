@@ -38,7 +38,7 @@ class ServiceCodeResolver
         // 学校日/休業日の条件で絞り込み
         $dayType = $isSchoolDay ? 'school_day' : 'holiday';
 
-        $codes = $query->get();
+        $codes = $query->get()->reject(BillingReductionClaimCode::variant(...));
         if ($codes->isEmpty()) {
             $exists = ServiceCodeMaster::forServiceType($serviceType)->ofCategory('base')->exists();
             throw new \App\Exceptions\BaseCodeResolutionException(

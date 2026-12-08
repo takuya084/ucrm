@@ -156,6 +156,23 @@ class FacilityServiceSettingController extends Controller
                 'valid_to'      => $validTo ?: null,
             ];
 
+            if (!empty($c[9])) {
+                $reduction = \App\Services\Billing\BillingReductionClaimCode::fromImport($c[9]);
+                $prefix = $type === 'jidou' ? '61' : '63';
+                if (!$reduction || $cat !== 'base' || !str_starts_with($reduction['ordinary_code'], $prefix)
+                    || !preg_match('/^'.$prefix.'[A-Z0-9]{4}$/D', $code) || $code === $reduction['ordinary_code']) {
+                    $errors[] = "行{$lineNo}: 減算の基本コード・理由・公的資料を確認してください";
+                    $skipped++;
+                    continue;
+                }
+                if ($request->user()->staff?->role !== 'admin') {
+                    $errors[] = "行{$lineNo}: 減算コードの対応づけには管理者権限が必要です";
+                    $skipped++;
+                    continue;
+                }
+                $values['conditions'] = ['billing_reduction' => $reduction];
+            }
+
             $existing = ServiceCodeMaster::where($attrs)->first();
             if ($existing) {
                 $existing->update($values);

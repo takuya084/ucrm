@@ -5,6 +5,20 @@ namespace App\Services\Billing;
 final class IssueDefinitions
 {
  public static function all():array {return [
+    'reduction_claim_unmatched' => [
+        'text' => '{date}の確認済み減算が正式な請求コードで明細に反映されていません。',
+        'category' => 'workflow', 'title' => '減算の反映を確認', 'why' => '減算の反映漏れを防ぐためです。',
+        'fix_label' => '減算の判定と明細を確認', 'fix' => 'billing_reduction',
+        'after' => '適用される正式なサービスコードを確認し、対象の明細を再計算してください。',
+        'prevent' => '減算の根拠・期間・算定コードを請求前に照合してください。', 'blocks' => 'submission',
+    ],
+    'reduction_review_required' => [
+        'text' => '{date}の減算判定に不足情報があります。判定に使った資料と確認結果を記録してください。',
+        'category' => 'workflow', 'title' => '減算の判定に確認が必要', 'why' => '根拠の不足や変更に気付かずに確定することを防ぐためです。',
+        'fix_label' => '不足情報と確認履歴を開く', 'fix' => 'billing_reduction',
+        'after' => '不足情報を入力するか、外部資料で確認した結果・根拠・参照資料を登録してください。',
+        'prevent' => '指定内容・開所日・勤務実績と運営記録を月ごとに確認してください。', 'blocks' => 'submission',
+    ],
     'professional_support_claim_mismatch' => [
         'text' => '{date}の専門的支援実施加算と算定根拠が一致しません。',
         'category' => 'workflow', 'title' => '専門的支援実施加算を照合',

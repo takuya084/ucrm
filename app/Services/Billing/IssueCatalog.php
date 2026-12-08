@@ -57,6 +57,7 @@ final class IssueCatalog
   if($kind==='certificate'&&$child)return $fix+['href'=>route('children.show',$child)];
   if($kind==='actual'&&!empty($context['date']))return $fix+['href'=>route('usage-records.index',['date'=>$context['date'],'billing_month'=>$month])];
   if($kind==='guardian_confirmation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'guardian'=>'pending']).'#guardian-confirmations'];
+  if($kind==='billing_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null])];
   if($kind==='professional_support')return $fix+['href'=>route('billing.professional-support.index',['month'=>$month,'child_id'=>$child])];
   if($kind==='transport_reconciliation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'transport'=>'alerts']).'#transport-reconciliation'];
   if($child)return $fix+['action'=>'detail'];
@@ -101,7 +102,7 @@ final class IssueCatalog
   return ['code'=>$code,'values'=>$values,'level'=>$level,'message'=>self::message($code,$values),'issue'=>self::describe($code,$values,$context,$level)]+array_intersect_key($context,array_flip(['child_id','date']));
  }
  public static function forRow(array $row,string $month):?array {
-  $context=['child_id'=>$row['child_id'],'invoice_id'=>$row['invoice_id'],'month'=>$month,'date'=>$row['actual']['issues'][0]['date']??$row['guardian_dispute_date']??null,'can_hold'=>$row['can_hold']];
+  $context=['service_type'=>$row['service_type']??null,'child_id'=>$row['child_id'],'invoice_id'=>$row['invoice_id'],'month'=>$month,'date'=>$row['actual']['issues'][0]['date']??$row['guardian_dispute_date']??null,'can_hold'=>$row['can_hold']];
   if(isset($row['issue']))return self::describe($row['issue']['code'],$row['issue']['values'],$context);
   if($row['state']==='calculation_error')return self::unpack($row['reason'],$context);
   if($row['state']==='actual_error'&&!empty($row['actual']['issues'][0]['code'])){$actual=$row['actual']['issues'][0];return self::describe($actual['code'],$actual['values'],$context);}

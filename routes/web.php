@@ -322,6 +322,12 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::get('/exports/{billingExport}/download',   [BillingPeriodController::class, 'downloadExport'])->name('billing.exports.download');
     Route::post('/exports/{billingExport}/mark-submitted', [BillingPeriodController::class, 'markSubmitted'])->name('billing.exports.mark-submitted');
 
+    Route::get('/reductions', [\App\Http\Controllers\Billing\BillingReductionController::class, 'index'])->name('billing.reductions.index');
+    Route::post('/reductions/scope', [\App\Http\Controllers\Billing\BillingReductionController::class, 'scope'])->name('billing.reductions.scope');
+    Route::post('/reductions/finding', [\App\Http\Controllers\Billing\BillingReductionController::class, 'finding'])->name('billing.reductions.finding');
+
+    Route::post('/reductions/confirmations', [\App\Http\Controllers\Billing\BillingReductionController::class, 'confirm'])->name('billing.reductions.confirm');
+
     // 月次請求 詳細（ワイルドカードなので最後に配置）
     Route::get('/{billingPeriod}',           [BillingPeriodController::class, 'show'])              ->name('billing.show');
     Route::patch('/{billingPeriod}/confirm', [BillingPeriodController::class, 'confirm'])           ->name('billing.confirm');

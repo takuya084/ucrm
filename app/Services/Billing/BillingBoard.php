@@ -26,6 +26,7 @@ final class BillingBoard
   $events=Schema::hasTable('billing_workflow_events')?BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->orderBy('id')->get()->keyBy('event_key'):collect();
   $returns=ClaimReturn::where('facility_id',$facility)->whereNotIn('status',['resolved'])->with('child:id,name')->get();
   $corrections=ErrorClaim::where('facility_id',$facility)->whereNotIn('status',['rejected'])->with('child:id,name')->get();
+  $reduction = app(BillingReductionReview::class);$reductionReviews=[];
   $rows=[];$tomorrow=Carbon::createFromFormat('!Y-m',$month,'Asia/Tokyo')->addMonth();
   $closeAvailable=now('Asia/Tokyo')->toDateString()>=$tomorrow->toDateString();
   $closeNotice=BillingGuide::text('close_opens_on',['date'=>$tomorrow->format('Y年n月j日')]);
@@ -94,6 +95,12 @@ final class BillingBoard
    if($overpayment&&$state==='complete')$label=\App\Services\Billing\BillingGuide::text('php_aef04714d5');
    $token=$this->workflow->hash([$id,$month,$actual['hash'],$case?->getRawOriginal(),$detail?->only(['id','total_amount','copayment_amount','copayment_cap_applied','insurance_amount','cap_result_amount','cap_management_result_code']),$invoice?->only(['id','total_amount','paid_amount','payment_status']),array_map(fn($t)=>[$t['key'],$t['token'],$t['done'],$t['event_revision']??0],$childTasks),$deliveries->get($id)['done']??false,$proxies->get($id)['done']??false]);
    $holdReason=BillingBoardPresentation::holdReason((bool)$case?->on_hold,(bool)$finalized,$invoice);
+   $reductionDecision = null;
+   if (!$finalized && $detail && !BillingBoardPresentation::hasPayment($invoice)) {
+    $type = $detail->service_type;
+    $reductionReviews[$type] ??= $reduction->forMonth($facility, $month, $type);
+    $reductionDecision = $reduction->decision($detail, $reductionReviews[$type]);
+   }
    $allocationReview=$state==='cap_wait'&&($pending['allocation_issue']??null)==='cap_priority_tie';
    $checks=$guardianRows->get($id,collect());
    $guardianDispute=$finalized?null:$checks->firstWhere('blocks',true);
@@ -102,8 +109,22 @@ final class BillingBoard
     $state='guardian_review';$label='保護者の再確認が必要';$action='detail';
     $reason=IssueCatalog::message('guardian_performance_disputed',['date'=>$guardianDispute['date']]);
    }
+   $reductionIssue = null;
+   if ($action === 'prepare' && ($reductionDecision['blocking'] ?? null)) {
+    $code = $reductionDecision['blocking'];
+    $date = array_key_first($reductionDecision['missing']) ?? $month;
+    $needsCalculation = $code === 'reduction_claim_unmatched' && collect($reductionDecision['missing'])->every(fn($day) => $day['state'] === 'recalculate');
+    $state = $needsCalculation ? 'uncalculated' : 'output_error';
+    $action = $needsCalculation ? 'calculate' : 'detail';
+    $label = BillingGuide::text($needsCalculation ? 'reduction_recalculate' : 'reduction_review_label');
+    $reason = IssueCatalog::message($code, ['date' => $date]);
+    $reductionIssue = ['code' => $code, 'values' => ['date' => $date]];
+   }
    $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$overpayment,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$allocationReview?'要確認':$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
     'cap_allocation_review'=>$allocationReview,
+    'reduction_status'=>$reductionDecision['status']??null,
+    'reduction_unready'=>(bool)($reductionDecision['blocking']??false),
+    ...($reductionIssue ? ['issue'=>$reductionIssue] : []),
     'guardian_dispute_date'=>$guardianDispute['date']??null,'guardian_unconfirmed'=>$guardianUnconfirmed,
     'transport_alerts'=>$finalized?0:$transportAlerts->get($id,0),
     'professional_alerts'=>count($professionIssues),
@@ -307,7 +328,7 @@ final class BillingBoard
     if($other['calculated'])$case->calculated_hash=$other['calculation_hash'];
     $case->save();
    }
-   if(!in_array($other['child_id'],$selectedIds,true)&&!$other['on_hold']&&!$other['cap_allocation_review']&&!$other['guardian_dispute_date']&&$other['action']!=='prepare'){
+   if(!in_array($other['child_id'],$selectedIds,true)&&!$other['on_hold']&&!$other['cap_allocation_review']&&!$other['guardian_dispute_date']&&!$other['reduction_unready']&&$other['action']!=='prepare'){
     if(trim($data['reason']??'')===''||!isset($data['defer_tokens'][$other['child_id']])||!hash_equals($other['token'],$data['defer_tokens'][$other['child_id']]))$this->fail('omitted_child_reason', ['value1'=>$other['name']]);
     if(!$other['can_hold']){
      if(!($other['invoice_correction']['open']??false)&&!($other['invoice_correction']['closed']??false))$this->fail('hold_paid');

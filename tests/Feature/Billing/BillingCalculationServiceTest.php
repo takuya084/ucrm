@@ -176,6 +176,101 @@ class BillingCalculationServiceTest extends TestCase
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
     }
 
+    public function test_reduction_thresholds_periods_and_official_overlap(): void
+    {
+        $rules = \App\Services\Billing\BillingReductionRules::class;
+        $this->assertSame([15, 75, 76, 87], array_map($rules::dailyLimit(...), [10, 50, 51, 60]));
+        $this->assertSame(140, $rules::rollingLimit(11, 10));
+        $this->assertSame(150, $rules::rollingLimit(12, 10));
+        $staff = ['first_month' => '2026-10', 'staff_kind' => 'count', 'required_fte' => 200, 'actual_fte' => 179];
+        $this->assertSame(70, $rules::period('staff', $staff, '2026-11')['rate']);
+        $this->assertSame(50, $rules::period('staff', $staff, '2027-01')['rate']);
+        $small = ['actual_fte' => 180] + $staff;
+        $this->assertTrue($rules::period('staff', $small, '2026-12')['unknown']);
+        $this->assertSame('2027-01', $rules::period('staff', $small + ['staff_exception' => 'granted'], '2027-01')['start']);
+        $this->assertSame(50, $rules::period('manager', ['first_month' => '2026-06'], '2026-12')['rate']);
+        $dates = ['first_month' => '2026-10', 'resolved_month' => '2026-12'];
+        $this->assertNull($rules::period('plan', $dates, '2026-12')['rate']);
+        $this->assertSame(99, $rules::period('restraint', $dates, '2026-12')['rate']);
+        $this->assertSame(85, $rules::period('programme', $dates, '2026-10')['rate']);
+        $this->assertSame(['manager' => 50, 'evaluation' => 85], $rules::combine(['capacity' => 70, 'manager' => 50, 'plan' => 70, 'evaluation' => 85])['rates']);
+        $this->assertNotEmpty($rules::combine(['capacity' => 70, 'staff' => 70])['alternatives']);
+        $this->assertSame(289, $rules::estimate(417, ['capacity' => 70, 'bcp' => 99]));
+    }
+
+    public function test_reduction_requires_audited_review_invalidates_changed_basis_and_blocks_unmatched_rates(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-15 12:00', 'Asia/Tokyo'));
+        config(['billing_workflow.required' => false]);
+        $user = \App\Models\User::factory()->create();
+        \App\Models\Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空担当者', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $month = '2026-12';
+        $date = '2026-12-04';
+        $usage = $this->createUsageRecord($date);
+        $context = ['month' => $month, 'service_type' => 'houday', 'child_id' => $this->child->id];
+        $scope = ['month' => $month, 'service_type' => 'houday', 'designation' => 'standard', 'units' => 1,
+            'capacity' => 10, 'open_days' => 1, 'complete' => true, 'reference' => '架空の指定通知・開所日台帳'];
+        $guard = app(\App\Services\Billing\BillingCompletenessGuard::class);
+        $reviewer = app(\App\Services\Billing\BillingReductionReview::class);
+        $assessment = fn () => $reviewer->forMonth($this->facility->id, $month, 'houday');
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, $month);
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame('reduction_review_required', $reviewer->decision($detail, $assessment())['blocking']);
+
+        $confirm = fn () => $context + [
+            'basis' => $reviewer->basis($this->facility->id, $month, $this->child->id, 'houday', $assessment()),
+            'result' => 'no_additional_reduction', 'reason' => '架空の開所日台帳と指定権者の回答を照合しました。',
+            'reference' => '架空照会記録2026-12',
+        ];
+        $old = $confirm();
+        $this->postJson('/billing/reductions/confirmations', ['reason' => '確認済み'] + $old)->assertUnprocessable();
+        $this->postJson('/billing/reductions/confirmations', $old)->assertRedirect();
+        $this->assertSame('manual', $reviewer->decision($detail, $assessment())['status']);
+        $guard->assertPeriod($period);
+        $this->postJson('/billing/reductions/scope', $scope)->assertRedirect();
+        $this->assertSame('unknown', $reviewer->decision($detail, $assessment())['status']);
+        $this->postJson('/billing/reductions/confirmations', $old)->assertUnprocessable()->assertJsonValidationErrors('basis');
+
+        foreach (range(1, 15) as $n) {
+            $child = Child::create(['facility_id' => $this->facility->id, 'name' => '架空定員照合児'.$n, 'contract_status' => 'active']);
+            UsageRecord::create(['facility_id' => $this->facility->id, 'child_id' => $child->id, 'date' => $date,
+                'status' => 'attended', 'billing_target' => false, 'service_type' => 'houday']);
+            if ($n === 10 || $n === 14) {
+                $this->assertTrue($assessment()['dayRows'][0]['above_capacity']);
+                $this->assertFalse($assessment()['dayRows'][0]['applied']);
+            }
+        }
+        $this->assertSame(16, $assessment()['dayRows'][0]['attendance']);
+        $this->assertTrue($assessment()['dayRows'][0]['applied']);
+        $this->postJson('/billing/reductions/confirmations', $confirm())->assertRedirect();
+        $this->assertSame('reduction_claim_unmatched', $reviewer->decision($detail, $assessment())['blocking']);
+        $this->assertDatabaseCount('billing_reduction_confirmations', 2);
+        $this->get('/billing/reductions?month='.$month.'&service_type=houday&child_id='.$usage->child_id)
+            ->assertInertia(fn ($page) => $page->component('Billing/ReductionReview')->has('status.history', 2)->where('status.decision.blocking', 'reduction_claim_unmatched'));
+        try {
+            $guard->assertPeriod($period);
+            $this->fail('Unmatched reduction should stop submission even after manual review.');
+        } catch (\App\Exceptions\BillingIssueException $issue) {
+            $this->assertSame('reduction_claim_unmatched', $issue->issueCode);
+        }
+
+        $variant = $this->createCode('63X001', 423, 'base', ['billing_reduction' => [
+            'ordinary_code' => '631000', 'rates' => ['capacity' => 70], 'reference' => '架空公式コード確認資料',
+        ]]);
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, $month);
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame($variant->id, $detail->dailyServiceRecords()->sole()->service_code_master_id);
+        $this->assertSame(423, (int) $detail->total_units);
+        $this->assertSame('reduction_review_required', $reviewer->decision($detail, $assessment())['blocking']);
+        $this->postJson('/billing/reductions/confirmations', $confirm())->assertRedirect();
+        $guard->assertPeriod($period);
+        $period->update(['status' => 'confirmed']);
+        $detail->update(['status' => 'confirmed']);
+        $this->postJson('/billing/reductions/confirmations', $confirm())->assertStatus(423);
+        $guard->assertPeriod($period);
+    }
+
     public function test_professional_support_counts_only_verified_dates_and_requires_manual_selection_over_the_limit(): void
     {
         $code = $this->createCode('639901', 150, 'addition', [], enable: true);

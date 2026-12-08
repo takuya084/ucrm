@@ -55,7 +55,7 @@ class PerformanceRecordPdfService
     {
 
         // Staff must be able to show the corrected record to the guardian before reconfirming.
-        app(BillingCompletenessGuard::class)->assertPeriod($period, requireGuardianReview: false);
+        app(BillingCompletenessGuard::class)->assertPeriod($period, requireGuardianReview: false, requireReductionReview: false);
         $period->load('billingDetails.child');
 
         $tmpDir = storage_path('app/performance-records/tmp_' . $period->id . '_' . time());
