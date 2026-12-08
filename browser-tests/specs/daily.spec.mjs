@@ -183,6 +183,33 @@ test('billing board guides closing then calculation before cap paperwork',async(
  await expect(page.locator('[role=alert]')).toHaveCount(0);
 });
 
+test('interoffice review records zero separately from missing actuals and retains prior evidence', async ({page}) => {
+  fixture('billing-paperwork')
+  await login(page)
+  await visit(page, '/billing/workflow?month=2026-07', '請求ボード')
+  await page.getByTestId('interoffice-board').getByRole('link').click()
+  await page.getByRole('link', {name: /架空配布児童 01/}).click()
+  const usage = page.getByRole('region', {name: '他事業所の利用実績'})
+  await expect(usage.getByText('未確認', {exact: true})).toBeVisible()
+  await usage.getByRole('button', {name: '実績を記録'}).click()
+  await usage.getByLabel('確認資料・照会先と確認内容').fill('架空の受領資料')
+  await usage.getByRole('button', {name: '利用日を追加'}).click()
+  await usage.getByLabel('利用日', {exact: true}).fill('2026-07-01')
+  await usage.getByLabel('サービス種別').selectOption('houday')
+  await usage.getByRole('button', {name: '実績を保存'}).click()
+  await expect(page.getByText(/支給決定市町村に算定の取扱いを確認/)).toBeVisible()
+  await usage.getByRole('button', {name: '実績を記録'}).click()
+  await usage.getByRole('button', {name: '利用実績 1 を削除'}).click()
+  await usage.getByLabel('確認範囲').selectOption('complete')
+  await usage.getByLabel('資料で対象月の利用が0日と確認した').check()
+  await usage.getByLabel('確認資料・照会先と確認内容').fill('架空の訂正資料で利用0日を確認')
+  await usage.getByRole('button', {name: '実績を保存'}).click()
+  await expect(usage.getByText('全実績を確認済み（利用0日）')).toBeVisible()
+  await usage.getByText('確認履歴（2件）').click()
+  await expect(usage.getByText('架空の受領資料', {exact: true})).toBeVisible()
+  await expect(page.getByRole('region', {name: '上限管理書類の送付・受領'})).toContainText('利用者負担額一覧表の受領')
+})
+
 test('login rejects wrong password, permits real login and logout', async ({page,isMobile}) => {
   await visit(page,'/login');
   await page.locator('#email').fill('admin-a@example.test');
