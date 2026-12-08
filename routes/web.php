@@ -232,6 +232,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // ── 請求管理（leader以上） ──────────────────
 Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing')->group(function () {
     Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
+    Route::get('/reservation-review', [\App\Http\Controllers\Billing\ReservationAttendanceController::class, 'index'])->name('billing.reservation-review.index');
+    Route::post('/reservation-review/refresh', [\App\Http\Controllers\Billing\ReservationAttendanceController::class, 'refresh'])->name('billing.reservation-review.refresh');
+    Route::post('/reservation-review/reason', [\App\Http\Controllers\Billing\ReservationAttendanceController::class, 'reason'])->name('billing.reservation-review.reason');
     Route::get('/interoffice-review', [\App\Http\Controllers\Billing\InterofficeBillingController::class, 'index'])->name('billing.interoffice-review.index');
     Route::post('/interoffice-review/usage', [\App\Http\Controllers\Billing\InterofficeBillingController::class, 'usage'])->name('billing.interoffice-review.usage');
     Route::post('/interoffice-review/contact', [\App\Http\Controllers\Billing\InterofficeBillingController::class, 'contact'])->name('billing.interoffice-review.contact');

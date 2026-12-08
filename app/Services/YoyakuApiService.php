@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Facility;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -56,6 +58,30 @@ class YoyakuApiService
                 'business_id' => $businessId,
             ])
         );
+    }
+
+    /** Read the reservation dates and account coverage with the facility's credentials. */
+    public function getBillingReservationEvidence(array $dates, int $businessId, int $facilityId, string $expectedTokenHash): array
+    {
+        $options = $this->client($facilityId, $expectedTokenHash)?->withoutRedirecting()->timeout(min($this->timeout, 4))->getOptions();
+        if (!$options) {
+            return ['accounts' => null, 'days' => array_fill_keys($dates, null)];
+        }
+        $responses = Http::pool(function (Pool $pool) use ($dates, $options, $businessId) {
+            $pool->as('accounts')->withOptions($options)->get($this->baseUrl.'/api/users', ['business_id' => $businessId]);
+            foreach ($dates as $date) {
+                $pool->as($date)->withOptions($options)->get($this->baseUrl.'/api/schedule/daily', [
+                    'date' => $date, 'business_id' => $businessId, 'include_service_times' => 1,
+                ]);
+            }
+        }, concurrency: 6);
+        $list = function (string $key) use ($responses): ?array {
+            $response = $responses[$key] ?? null;
+            $body = $response instanceof Response && $response->successful() ? $response->json() : null;
+            return is_array($body) && array_is_list($body) ? $body : null;
+        };
+
+        return ['accounts' => $list('accounts'), 'days' => array_combine($dates, array_map($list, $dates))];
     }
 
     public function transportGrid(string $method, array $payload, int $facilityId): array

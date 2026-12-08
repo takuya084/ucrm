@@ -21,6 +21,13 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'reservation_review_link' => '予約日時と利用実績を照合する',
+        'reservation_review_alerts' => 'P-YOYAKUの予約と利用実績に確認事項が{count}件あります。',
+        'reservation_review_unchecked' => '予約を取得できていない実績が{count}件あります。',
+        'reservation_review_checked_at' => '予約の最終取得 {time}',
+        'reservation_review_child' => '予約と実績の照合を開く',
+        'reservation_prepare_notice' => '対象児童の予約と実績に、請求に影響する可能性のある確認事項が{count}件あります。実績・支援計画・請求明細を確認してください。',
+        'reservation_prepare_unchecked' => '対象児童のうち、予約を取得できていない実績が{count}件あります。',
         'interoffice_review_link' => '他事業所との請求整合性を確認する',
         'interoffice_review_alerts' => '同日利用・支給量・書類・訂正連絡に関する確認事項が{count}件あります。',
         'interoffice_review_child' => '他事業所との確認事項（{count}件）',
