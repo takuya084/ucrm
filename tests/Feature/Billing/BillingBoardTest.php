@@ -3,6 +3,7 @@ namespace Tests\Feature\Billing;
 use App\Models\{BillingChildCase,BillingDetail,BillingExport,Child,Facility,GuardianInvoice,Staff,UsageRecord,User};
 use App\Models\{CopaymentCapManagement,ExternalFacility};
 use App\Services\Billing\{BillingBoard,BillingCalculationService,BillingClaimScope,BillingWorkflow};
+use App\Services\Billing\PerformanceGuardianConfirmation;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{DB,Storage};
@@ -29,6 +30,99 @@ class BillingBoardTest extends TestCase {
   $rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
  }
  private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->act('calculate',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
+
+ private function guardianRow(int $child): array
+ {
+  return app(PerformanceGuardianConfirmation::class)->forMonth($this->facility->id,'2026-07',$child,true)->first();
+ }
+
+ private function recordGuardian(int $child, string $status, array $overrides = [])
+ {
+  $row=$this->guardianRow($child);
+  return $this->postJson('/billing/daily-records/guardian-confirmation', $overrides + [
+   'child_id'=>$child,'date'=>$row['date'],'token'=>$row['token'],'status'=>$status,
+   'at'=>'2026-08-02T09:00','method'=>'架空の確認方法','guardian'=>'架空保護者','note'=>'架空の照合メモ',
+  ]);
+ }
+
+ public function test_guardian_confirmation_list_and_nonblocking_warning_use_the_selected_child_and_visit(): void
+ {
+  [$first,$second,$third]=$this->ids();
+  $this->closeAll();
+  $this->recordGuardian($first,'confirmed')->assertRedirect()->assertSessionHasNoErrors();
+  $this->get('/billing/daily-records?month=2026-07&guardian=pending')->assertInertia(fn($page)=>$page
+   ->has('guardianConfirmations',2)
+   ->where('guardianConfirmations.0.child_id',$second)
+   ->where('guardianConfirmations.0.date','2026-07-01')
+   ->where('guardianConfirmations.0.label','未確認')
+   ->where('guardianConfirmations.1.child_id',$third));
+  $this->get('/billing/daily-records?month=2026-07&child_id='.$first)->assertInertia(fn($page)=>$page
+   ->has('guardianConfirmations',1)
+   ->where('guardianConfirmations.0.label','確認済み')
+   ->where('guardianConfirmations.0.history.0.method','架空の確認方法')
+   ->where('guardianConfirmations.0.history.0.guardian','架空保護者')
+   ->where('guardianConfirmations.0.history.0.recorded_by',auth()->user()->name));
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$second);
+  $this->assertSame(1,$row['guardian_unconfirmed']);
+  $this->assertSame('prepare',$row['action']);
+  $this->act('prepare',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame($this->ids(),BillingExport::sole()->child_ids);
+  $stored=DB::connection()->getPdo()->query("SELECT payload FROM billing_workflow_events WHERE event_key LIKE 'guardian-actual:%'")->fetchColumn();
+  $this->assertStringStartsWith('pii:v1:',$stored);
+  $this->assertStringNotContainsString('架空保護者',$stored);
+  $this->recordGuardian($first,'disputed')->assertUnprocessable();
+ }
+
+ public function test_disagreement_excludes_only_that_child_until_actuals_are_corrected_and_reconfirmed(): void
+ {
+  [$first,$second,$third]=$this->ids();
+  $this->closeAll();
+  $this->recordGuardian($first,'disputed')->assertRedirect()->assertSessionHasNoErrors();
+  $this->recordGuardian($first,'confirmed')->assertUnprocessable();
+  $this->recordGuardian($first,'recheck_pending')->assertUnprocessable();
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$first);
+  $this->assertSame('guardian_review',$row['state']);
+  $this->assertSame('2026-07-01',$row['guardian_dispute_date']);
+  $this->act('prepare',[$first])->assertUnprocessable();
+  $this->patchJson('/billing/'.$this->fixture['period']->id.'/confirm')->assertUnprocessable();
+  $this->get(route('billing.performance-pdf-bundle',$this->fixture['period']->id))->assertDownload();
+  $this->act('prepare',[$second,$third])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame([$second,$third],BillingExport::sole()->child_ids);
+
+  $this->assertSame('内容相違あり',$this->guardianRow($first)['label']);
+  $record=UsageRecord::where('child_id',$first)->sole();
+  $previousToken=$this->guardianRow($first)['token'];
+  $record->update(['check_out_time'=>'17:20']);
+  $this->recordGuardian($first,'recheck_pending',['token'=>$previousToken])->assertUnprocessable();
+  $this->recordGuardian($first,'recheck_pending')->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame('再確認待ち',$this->guardianRow($first)['label']);
+  $this->act('close',[$first])->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('calculate',[$first])->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('prepare',[$first])->assertUnprocessable();
+
+  $this->recordGuardian($first,'confirmed',['at'=>'2026-08-02T10:00'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame(['確認済み','再確認待ち','内容相違あり'],array_column($this->guardianRow($first)['history'],'status'));
+  $this->act('prepare',[$first])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame([$first],BillingExport::latest('id')->firstOrFail()->child_ids);
+ }
+
+ public function test_edit_after_confirmation_requires_recheck_and_foreign_or_paid_records_cannot_be_changed(): void
+ {
+  [$first,$second]=$this->ids();
+  $this->recordGuardian($first,'confirmed')->assertRedirect()->assertSessionHasNoErrors();
+  $token=$this->guardianRow($first)['token'];
+  $record=UsageRecord::where('child_id',$first)->sole();
+  $record->update(['pickup_done'=>!$record->pickup_done]);
+  $this->assertSame('再確認待ち',$this->guardianRow($first)['label']);
+  $this->recordGuardian($first,'confirmed',['token'=>$token])->assertUnprocessable();
+  $other=Facility::create(['name'=>'別施設']);
+  $foreign=Child::create(['facility_id'=>$other->id,'name'=>'別施設児童','contract_status'=>'active']);
+  $this->recordGuardian($first,'disputed',['child_id'=>$foreign->id])->assertNotFound();
+  $this->fixture['invoices'][1]->update(['paid_amount'=>10,'payment_status'=>'partial']);
+  $this->recordGuardian($second,'confirmed')->assertUnprocessable();
+  $this->assertSame('未確認',$this->guardianRow($second)['label']);
+  $this->assertSame(['確認済み'],array_column($this->guardianRow($first)['history'],'status'));
+ }
  public function test_board_get_is_read_only_and_has_one_server_selected_next_action():void {
   $before=DB::table('audit_logs')->count();$this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(fn($p)=>$p->component('Billing/Board/Index')->where('board.primary.action','close')->has('board.rows',3)->where('board.month_label','2026年7月利用分（8月10日提出）'));
   $this->assertDatabaseCount('billing_child_cases',0);$this->assertDatabaseCount('billing_workflow_events',0);$this->assertSame($before,DB::table('audit_logs')->count());

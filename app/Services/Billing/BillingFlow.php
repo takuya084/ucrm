@@ -27,6 +27,7 @@ final class BillingFlow
         'cap_wait' => 'cap',
         'certificate' => 'cap',
         'ready' => 'submission',
+        'guardian_review' => 'submission',
         'output_error' => 'submission',
         'prepared' => 'submission',
         'rejected' => 'acceptance',
@@ -44,7 +45,7 @@ final class BillingFlow
     ];
 
     /** 直す作業が必要な state（地図では「問題あり」）。 */
-    private const PROBLEM_STATES = ['actual_error', 'calculation_error', 'output_error', 'rejected', 'resubmission'];
+    private const PROBLEM_STATES = ['actual_error', 'calculation_error', 'guardian_review', 'output_error', 'rejected', 'resubmission'];
 
     /** 行が今いる段階。保留・請求なしの行は流れの外に置く。 */
     public static function rowStage(array $row): ?string

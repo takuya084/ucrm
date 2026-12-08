@@ -54,7 +54,8 @@ class PerformanceRecordPdfService
     public function generateBundle(BillingPeriod $period): string
     {
 
-        app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
+        // Staff must be able to show the corrected record to the guardian before reconfirming.
+        app(BillingCompletenessGuard::class)->assertPeriod($period, requireGuardianReview: false);
         $period->load('billingDetails.child');
 
         $tmpDir = storage_path('app/performance-records/tmp_' . $period->id . '_' . time());

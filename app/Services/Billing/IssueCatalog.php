@@ -15,6 +15,7 @@ final class IssueCatalog
   'grant_wait'=>'state_grant_wait','proxy'=>'state_proxy','resubmission'=>'state_resubmission',
   'resubmission_wait'=>'state_resubmission_wait','correction'=>'state_correction',
   'correction_wait'=>'state_correction_wait','output_error'=>'calculation_unknown',
+  'guardian_review'=>'guardian_performance_disputed',
  ];
  public static function codes():array {return array_keys(IssueDefinitions::all());}
  public static function has(string $code):bool {return isset(IssueDefinitions::all()[$code]);}
@@ -55,6 +56,7 @@ final class IssueCatalog
   }
   if($kind==='certificate'&&$child)return $fix+['href'=>route('children.show',$child)];
   if($kind==='actual'&&!empty($context['date']))return $fix+['href'=>route('usage-records.index',['date'=>$context['date'],'billing_month'=>$month])];
+  if($kind==='guardian_confirmation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'guardian'=>'pending']).'#guardian-confirmations'];
   if($child)return $fix+['action'=>'detail'];
   return $fix+['href'=>route('billing.workflow.index',array_filter(['month'=>$month]))];
  }
@@ -97,7 +99,7 @@ final class IssueCatalog
   return ['code'=>$code,'values'=>$values,'level'=>$level,'message'=>self::message($code,$values),'issue'=>self::describe($code,$values,$context,$level)]+array_intersect_key($context,array_flip(['child_id','date']));
  }
  public static function forRow(array $row,string $month):?array {
-  $context=['child_id'=>$row['child_id'],'invoice_id'=>$row['invoice_id'],'month'=>$month,'date'=>$row['actual']['issues'][0]['date']??null,'can_hold'=>$row['can_hold']];
+  $context=['child_id'=>$row['child_id'],'invoice_id'=>$row['invoice_id'],'month'=>$month,'date'=>$row['actual']['issues'][0]['date']??$row['guardian_dispute_date']??null,'can_hold'=>$row['can_hold']];
   if(isset($row['issue']))return self::describe($row['issue']['code'],$row['issue']['values'],$context);
   if($row['state']==='calculation_error')return self::unpack($row['reason'],$context);
   if($row['state']==='actual_error'&&!empty($row['actual']['issues'][0]['code'])){$actual=$row['actual']['issues'][0];return self::describe($actual['code'],$actual['values'],$context);}

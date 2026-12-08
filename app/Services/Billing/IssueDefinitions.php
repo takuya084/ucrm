@@ -5,6 +5,15 @@ namespace App\Services\Billing;
 final class IssueDefinitions
 {
  public static function all():array {return [
+    'guardian_performance_disputed' => [
+        'text' => '{date}の実績記録票に相違または変更があります。実績を修正し、保護者の再確認を記録してください。',
+        'category' => 'workflow', 'title' => '実績記録票の再確認が必要',
+        'why' => '確認済みの内容と現在の実績が一致することを確かめてから、この児童の請求を確定します。',
+        'fix_label' => '保護者確認の記録を開く', 'fix' => 'guardian_confirmation',
+        'after' => '訂正した記録票を保護者に提示し、再確認した日時・方法・確認者を記録してください。',
+        'prevent' => '確認は利用日ごとに記録し、方法は指定権者が認める取扱いを確かめてください。',
+        'blocks' => 'submission',
+    ],
     'correction_original_changed'=>['text'=>'元の請求書・入金が変更されています。訂正履歴と元の記録を照合してください。','category'=>'payment','title'=>'訂正の記録を確認','why'=>'元の請求書・入金と、実際の訂正の記録を保持して照合するためです。','fix_label'=>'請求書と入金の履歴を確認','fix'=>'payment','after'=>'実際の内容と履歴を確認し、対応が必要な操作を記録してください。','prevent'=>'訂正額と実際の追加の入金・返金を区別して確認しましょう。','blocks'=>'submission'],
     'correction_original_protected'=>['text'=>'訂正履歴があるため、元の請求書・入金記録は変更できません。訂正の記録を確認してください。','category'=>'payment','title'=>'訂正の記録を確認','why'=>'元の請求書・入金と、実際の訂正の記録を保持して照合するためです。','fix_label'=>'請求書と入金の履歴を確認','fix'=>'payment','after'=>'実際の内容と履歴を確認し、対応が必要な操作を記録してください。','prevent'=>'訂正額と実際の追加の入金・返金を区別して確認しましょう。','blocks'=>'submission'],
     'correction_already_open'=>['text'=>'進行中の訂正があります。先にこの訂正の対応を確認してください。','category'=>'payment','title'=>'訂正の記録を確認','why'=>'元の請求書・入金と、実際の訂正の記録を保持して照合するためです。','fix_label'=>'請求書と入金の履歴を確認','fix'=>'payment','after'=>'実際の内容と履歴を確認し、対応が必要な操作を記録してください。','prevent'=>'訂正額と実際の追加の入金・返金を区別して確認しましょう。','blocks'=>'submission'],
