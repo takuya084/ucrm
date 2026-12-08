@@ -21,6 +21,10 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'interoffice_review_link' => '他事業所との請求整合性を確認する',
+        'interoffice_review_alerts' => '同日利用・支給量・書類・訂正連絡に関する確認事項が{count}件あります。',
+        'interoffice_review_child' => '他事業所との確認事項（{count}件）',
+        'interoffice_prepare_notice' => '対象児童の他事業所との照合に確認事項が{count}件あります。',
         'reduction_review_link' => '減算の判定と確認履歴を開く',
         'reduction_review_label' => '減算の確認が必要',
         'reduction_recalculate' => '減算を反映して再計算',

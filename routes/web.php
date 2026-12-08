@@ -232,6 +232,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // ── 請求管理（leader以上） ──────────────────
 Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing')->group(function () {
     Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
+    Route::get('/interoffice-review', [\App\Http\Controllers\Billing\InterofficeBillingController::class, 'index'])->name('billing.interoffice-review.index');
+    Route::post('/interoffice-review/usage', [\App\Http\Controllers\Billing\InterofficeBillingController::class, 'usage'])->name('billing.interoffice-review.usage');
+    Route::post('/interoffice-review/contact', [\App\Http\Controllers\Billing\InterofficeBillingController::class, 'contact'])->name('billing.interoffice-review.contact');
     // Personal only: always the signed-in user's own records. No user parameter by design (phase 6-2).
     Route::get('/my-experience', [\App\Http\Controllers\Billing\BillingExperienceController::class,'index'])->name('billing.experience');
     Route::patch('/my-experience/checks', [\App\Http\Controllers\Billing\BillingExperienceController::class, 'check'])->name('billing.experience.check');
