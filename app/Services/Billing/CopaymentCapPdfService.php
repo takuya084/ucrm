@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
  */
 class CopaymentCapPdfService
 {
+    public function __construct(private CopaymentCapService $capService) {}
+
     /**
      * 単一児童分のPDFを生成
      */
@@ -23,6 +25,9 @@ class CopaymentCapPdfService
             'managingFacility',
             'details.billableFacility',
         ]);
+        if ($this->capService->hasUnresolvedPriorityTie($management)) {
+            IssueCatalog::raise('cap_priority_tie');
+        }
 
         $detail=\App\Models\BillingDetail::where('child_id',$management->child_id)->whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$management->managing_facility_id)->where('year_month',$management->year_month))->first();
         $certificate=\App\Services\RecipientCertificateSelection::forMonth($management->child->recipientCertificates,$management->year_month,$detail?->recipient_certificate_id);
@@ -52,8 +57,10 @@ class CopaymentCapPdfService
      */
     public function generateBundle(int $facilityId, string $yearMonth): string
     {
+        $childIds = $this->capService->resultOutputChildIds($facilityId, $yearMonth);
         $managements = CopaymentCapManagement::where('managing_facility_id', $facilityId)
             ->where('year_month', $yearMonth)
+            ->when($childIds !== null, fn ($query) => $query->whereIn('child_id', $childIds))
             ->with('child')
             ->get();
 

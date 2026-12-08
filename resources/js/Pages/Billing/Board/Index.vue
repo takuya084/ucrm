@@ -34,7 +34,7 @@ function selectStage(key){stageFilter.value=key}
 function setDetail(detail){router.patch(route('billing.board.guide-mode'),{detail},{preserveScroll:true,preserveState:true})}
 const rows=computed(()=>props.board.rows.filter(r=>focusedRow.value?r.child_id===focusId.value:(stageIds.value?stageIds.value.includes(r.child_id):(filter.value==='all'||r.filter_group===filter.value))&&(!search.value||r.name.includes(search.value))))
 const selectedRows=computed(()=>props.board.rows.filter(r=>selected.value.includes(r.child_id)))
-const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
+const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
 const omittedBlocked=computed(()=>omitted.value.some(row=>!row.can_hold&&!row.invoice_correction?.open&&!row.invoice_correction?.closed))
 const pendingExports=computed(()=>props.board.exports.filter(e=>!e.is_submitted))
 const primary=computed(()=>{

@@ -11,6 +11,7 @@ use App\Models\Facility;
 use App\Models\RecipientCertificate;
 use App\Services\Billing\CopaymentCapService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class CopaymentCapServiceTest extends TestCase
@@ -98,7 +99,7 @@ class CopaymentCapServiceTest extends TestCase
         $management = $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
         $management->details()
             ->where('billable_facility_type', ExternalFacility::class)
-            ->update(['copayment_amount' => 2000, 'total_amount' => 20000]);
+            ->update(['copayment_amount' => 2000, 'total_amount' => 20000, 'amounts_recorded' => true]);
 
         // 再計算: 合計6000円 > 上限4600円
         $management = $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
@@ -153,7 +154,7 @@ class CopaymentCapServiceTest extends TestCase
         $external = ExternalFacility::create(['facility_id' => $this->facility->id, 'service_type' => 'houday', 'facility_number' => '1310000002', 'name' => '架空協力先']);
         $this->certificate->externalFacilities()->attach($external->id);
         $management = $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
-        $management->details()->where('billable_facility_type', ExternalFacility::class)->update(['copayment_amount' => 2000]);
+        $management->details()->where('billable_facility_type', ExternalFacility::class)->update(['copayment_amount' => 2000, 'amounts_recorded' => true]);
         $this->service()->recomputeAllocation($management->fresh('details'));
         $management->refresh()->load('details');
         $this->assertSame('1', $management->management_result);
@@ -173,6 +174,50 @@ class CopaymentCapServiceTest extends TestCase
             $this->assertSame(4000, (int) $this->billingDetail->fresh()->copayment_cap_applied);
             $this->assertDatabaseCount('copayment_cap_managements', 0);
         }
+    }
+
+    public static function partnerRegistrationOrders(): array
+    {
+        return [
+            'smaller total first' => [[2, 3, 4], 10000, 1000],
+            'larger total first' => [[4, 3, 2], 10000, 1000],
+            'equal total with recorded zero first' => [[2, 3, 4], 30000, 0],
+            'equal total with recorded zero last' => [[4, 3, 2], 30000, 0],
+        ];
+    }
+
+    #[DataProvider('partnerRegistrationOrders')]
+    public function test_priority_is_independent_of_registration_order_with_four_facilities(array $order, int $firstCost, int $firstCopayment): void
+    {
+        $costs = [2 => $firstCost, 3 => 30000, 4 => 0];
+        $copayments = [2 => $firstCopayment, 3 => 3000, 4 => 0];
+        $partners = [];
+        foreach ($order as $number) {
+            $partner = ExternalFacility::create([
+                'facility_id' => $this->facility->id,
+                'service_type' => 'after_school',
+                'facility_number' => '131000000'.$number,
+                'name' => '架空事業所'.$number,
+            ]);
+            $partners[$number] = $partner->id;
+            $this->certificate->externalFacilities()->attach($partner->id);
+        }
+
+        $management = $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
+        foreach ($partners as $number => $id) {
+            $management->details()->get()->first(fn (CopaymentCapDetail $detail) => $detail->isExternal() && $detail->billable_facility_id === $id)
+                ->update(['total_amount' => $costs[$number], 'copayment_amount' => $copayments[$number], 'amounts_recorded' => true]);
+        }
+        $management = $this->service()->calculateCap($this->child, self::YEAR_MONTH, $this->facility->id);
+
+        $this->assertSame('3', $management->management_result);
+        $this->assertSame(4600, (int) $management->details->sum('adjusted_amount'));
+        $this->assertSame(4000, (int) $management->details->firstWhere('is_managing_facility', true)->adjusted_amount);
+        $adjusted = $management->details->filter(fn (CopaymentCapDetail $detail) => $detail->isExternal())->keyBy('billable_facility_id');
+        $this->assertSame(0, (int) $adjusted[$partners[2]]->adjusted_amount);
+        $this->assertSame(600, (int) $adjusted[$partners[3]]->adjusted_amount);
+        $this->assertTrue($adjusted[$partners[4]]->hasRecordedAmounts());
+        $this->assertSame(0, (int) $adjusted[$partners[4]]->adjusted_amount);
     }
 
 }

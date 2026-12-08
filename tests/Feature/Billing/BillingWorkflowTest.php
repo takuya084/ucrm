@@ -122,6 +122,65 @@ class BillingWorkflowTest extends TestCase
   app(GuardianInvoicePdfService::class)->createInvoicesFromBillingPeriod($this->fixture['period']->fresh());
   $this->mark('invoice:'.$child->id);$this->assertTrue($this->task('invoice:'.$child->id)['done']);$this->assertFalse($this->task('acceptance')['done']);
  }
+ public function test_unentered_external_amounts_cannot_be_confirmed_but_recorded_zero_can():void {
+  $cert=$this->capChild();
+  $cert->update(['cap_managing_facility_id'=>$this->facility->id]);
+  $external=$this->external();
+  $cert->externalFacilities()->attach($external->id);
+  $child=$this->fixture['children'][0];
+  $this->mark('actual');
+  $management=app(\App\Services\Billing\CopaymentCapService::class)->calculateCap($child,'2026-07',$this->facility->id);
+  $transition='/billing/cap-management/'.$management->id.'/transition';
+  $detailsUrl='/billing/cap-management/'.$management->id;
+  $line=$management->details->first(fn($detail)=>$detail->isExternal());
+  $this->assertFalse($line->hasRecordedAmounts());
+
+  $this->postJson($transition,['action'=>'confirm'])->assertUnprocessable();
+  $this->postJson($transition,['action'=>'send'])->assertUnprocessable();
+  $this->assertSame('draft',$management->fresh()->status);
+  $this->get($detailsUrl)->assertInertia(fn($page)=>$page->where('unrecordedDetailIds',[$line->id]));
+  $this->assertFalse($this->task('result:'.$child->id)['can_record']);
+
+  $listKey='list:'.$child->id.':'.$external->id;
+  $this->postJson('/billing/workflow/record',[
+   'month'=>'2026-07','key'=>$listKey,'token'=>$this->task($listKey)['token'],
+   'revision'=>$this->state()['revision'],'confirmed'=>true,'data'=>['total_amount'=>0],
+  ])->assertUnprocessable();
+  $this->assertFalse($line->fresh()->hasRecordedAmounts());
+
+  $this->mark($listKey,['total_amount'=>0,'copayment_amount'=>0]);
+  $this->mark('result:'.$child->id);
+  $this->assertSame('confirmed',$management->fresh()->status);
+  $line=$management->details()->where('billable_facility_id',$external->id)->get()->first(fn($detail)=>$detail->isExternal());
+  $this->assertTrue($line->hasRecordedAmounts());
+  $this->assertSame(0,(int)$line->copayment_amount);
+  $this->get($detailsUrl)->assertInertia(fn($page)=>$page->where('unrecordedDetailIds',[]));
+ }
+
+ public function test_equal_costs_at_the_cap_keep_received_lists_without_guessing_the_allocation():void {
+  $cert=$this->capChild();
+  $cert->update(['cap_managing_facility_id'=>$this->facility->id]);
+  $first=$this->external();
+  $second=ExternalFacility::create([
+   'facility_id'=>$this->facility->id,'name'=>'架空併用先B','facility_number'=>'9876543211','service_type'=>'after_school',
+  ]);
+  $cert->externalFacilities()->attach([$first->id,$second->id]);
+  $child=$this->fixture['children'][0];
+  $this->mark('actual');
+  foreach ([$first,$second] as $partner) {
+   $this->mark('list:'.$child->id.':'.$partner->id,['total_amount'=>40000,'copayment_amount'=>4000]);
+  }
+
+  $management=\App\Models\CopaymentCapManagement::where('child_id',$child->id)->sole();
+  $bill=$this->fixture['period']->billingDetails()->where('child_id',$child->id)->sole();
+  $result=$this->task('result:'.$child->id);
+  $this->assertFalse($result['can_record']);
+  $this->assertSame('cap_priority_tie',$result['allocation_issue']);
+  $this->assertSame('draft',$management->status);
+  $this->assertNull($bill->cap_management_result_code);
+  $this->assertTrue($management->details->filter(fn($line)=>$line->isExternal())->every(fn($line)=>$line->hasRecordedAmounts()));
+  $this->postJson('/billing/cap-management/'.$management->id.'/transition',['action'=>'confirm'])->assertUnprocessable();
+ }
  public function test_external_result_cannot_exceed_own_original_copayment_or_change_paid_amounts():void {
   $this->capChild();$external=$this->external();$this->role('other',$external->id);$this->mark('actual');$child=$this->fixture['children'][0];$this->mark('list:'.$child->id.':'.$external->id);
   $task=$this->task('result:'.$child->id);$s=$this->state();$base=['month'=>'2026-07','key'=>$task['key'],'token'=>$task['token'],'revision'=>$s['revision'],'confirmed'=>true];
@@ -158,6 +217,12 @@ class BillingWorkflowTest extends TestCase
   $this->mark('actual');$this->mark('list:'.$child->id.':'.$external->id,['waived'=>true,'reason'=>'架空：自事業所のみで上限に達したため不要通知済み']);
   $this->assertTrue($this->task('list:'.$child->id.':'.$external->id)['done']);
   $this->assertSame('一覧表の提出不要を通知済み',$this->task('list:'.$child->id.':'.$external->id)['label']);
+  $this->mark('result:'.$child->id);
+  $management=\App\Models\CopaymentCapManagement::where('child_id',$child->id)->sole();
+  $this->assertSame('confirmed',$management->status);
+  $externalLine=$management->details->first(fn($detail)=>$detail->isExternal());
+  $this->assertFalse($externalLine->hasRecordedAmounts());
+  $this->assertSame(0,(int)$externalLine->adjusted_amount);
  }
  public function test_zero_cap_and_free_of_charge_children_do_not_get_impossible_management_tasks():void {
   $cert=$this->capChild();$cert->update(['cap_managing_facility_id'=>$this->facility->id,'copayment_cap_monthly'=>0]);

@@ -9,12 +9,14 @@ import { reactive } from 'vue'
 const props = defineProps({
   management: Object,
   labels:     Object,
+  unrecordedDetailIds: Array,
 })
 const fmt = (n) => Number(n ?? 0).toLocaleString()
 const fmtDate = (d) => d ? new Date(d).toLocaleString('ja-JP') : '—'
 
 const EXTERNAL_TYPE = 'App\\Models\\ExternalFacility'
 const isExternal = (d) => d.billable_facility_type === EXTERNAL_TYPE
+const isUnrecorded = (d) => props.unrecordedDetailIds.includes(d.id)
 
 const attrs = reactive({
   form_type:       props.management.form_type ?? 'paper',
@@ -50,12 +52,12 @@ const saveAttrs = () => {
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
             <div><span class="text-xs text-gray-500 block">対象年月</span>{{ management.year_month }}</div>
             <div><span class="text-xs text-gray-500 block">上限月額</span>{{ fmt(management.cap_amount) }}円</div>
-            <div><span class="text-xs text-gray-500 block">全事業所合計</span>{{ fmt(management.total_copayment) }}円</div>
+            <div><span class="text-xs text-gray-500 block">全事業所合計</span>{{ unrecordedDetailIds.length ? '未確認' : fmt(management.total_copayment) + '円' }}</div>
             <div>
               <span class="text-xs text-gray-500 block">状態</span>
               <span class="inline-block text-xs bg-gray-100 px-2 py-0.5 rounded-md">{{ labels.status[management.status] }}</span>
             </div>
-            <div><span class="text-xs text-gray-500 block">管理結果</span>{{ labels.result[management.management_result] }}</div>
+            <div><span class="text-xs text-gray-500 block">管理結果</span>{{ management.status === 'draft' ? '未確定' : labels.result[management.management_result] }}</div>
             <div><span class="text-xs text-gray-500 block">実績確定</span>{{ fmtDate(management.actual_confirmed_at) }}</div>
             <div><span class="text-xs text-gray-500 block">送付</span>{{ fmtDate(management.sent_at) }}</div>
             <div><span class="text-xs text-gray-500 block">受領</span>{{ fmtDate(management.received_at) }}</div>
@@ -115,9 +117,9 @@ const saveAttrs = () => {
                   <span v-if="isExternal(d)" class="ml-1 text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-md">外</span>
                 </td>
 
-                <td class="px-4 py-3 text-right">{{ fmt(d.total_amount) }}円</td>
-                <td class="px-4 py-3 text-right">{{ fmt(d.copayment_amount) }}円</td>
-                <td class="px-4 py-3 text-right font-semibold">{{ fmt(d.adjusted_amount) }}円</td>
+                <td class="px-4 py-3 text-right">{{ isUnrecorded(d) ? '未確認' : fmt(d.total_amount) + '円' }}</td>
+                <td class="px-4 py-3 text-right">{{ isUnrecorded(d) ? '未確認' : fmt(d.copayment_amount) + '円' }}</td>
+                <td class="px-4 py-3 text-right font-semibold">{{ management.status === 'draft' || (management.status !== 'confirmed' && unrecordedDetailIds.length) ? '—' : fmt(d.adjusted_amount) + '円' }}</td>
                 <td class="px-4 py-3 text-center">{{ d.is_managing_facility ? '○' : '' }}</td>
                 <td class="px-4 py-3 text-right text-xs text-gray-500"><span v-if="isExternal(d)">請求ボードで記録</span></td>
               </tr>
