@@ -6,10 +6,11 @@ final class BillingGuide
 {
  public static function text(string $key,array $values=[]):string {
   $copy=self::copy();
-  if(!isset($copy['ui'][$key]))throw new \LogicException('Missing billing copy: '.$key);
+  $text=\Illuminate\Support\Arr::get($copy['ui'],$key);
+  if(!is_string($text))throw new \LogicException('Missing billing copy: '.$key);
   $replacements=[];
   foreach($values as $name=>$value)$replacements['{'.$name.'}']=(string)$value;
-  return strtr($copy['ui'][$key],$replacements);
+  return strtr($text,$replacements);
  }
  public static function all():array {return self::copy();}
  /** 操作が済んだ後の案内（L2）：済んだこと・流れの中の位置・次にすること。 */
@@ -21,6 +22,106 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'preflight' => [
+            'title' => '請求前の総合チェック',
+            'intro' => '8分野の確認結果を児童・利用日ごとに表示します。「問題なし」は、この総合チェックで確認事項が見つからなかったことを示します。',
+            'month' => '利用月',
+            'children' => '児童を選ぶ',
+            'monthly' => '利用月全体の確認事項',
+            'daily' => '利用日ごとの確認結果',
+            'areas_heading' => '分野ごとの確認結果',
+            'child_empty' => 'この利用月に確認する児童はいません。',
+            'daily_empty' => '確認対象の利用日はありません。',
+            'history' => '確認履歴（直近20件）',
+            'historical' => '確定時の確認結果',
+            'historical_missing' => 'この請求には確定時の総合チェック記録がありません。',
+            'open_source' => '確認・修正画面を開く',
+            'record' => 'この確認結果を記録',
+            'saved' => '総合チェックの確認結果を記録しました。',
+            'stale' => '表示後に確認内容が変わりました。最新の結果を確認してから記録してください。',
+            'record_hint' => 'この記録は確認履歴に残ります。請求の確定時には最新のデータで再判定します。',
+            'count' => '確認事項 {count}件',
+            'checked_days' => '確認した利用日 {count}日',
+            'history_empty' => 'この利用月の確認履歴はありません。',
+            'actor_missing' => '確認者情報なし',
+            'findings_empty' => '確認事項なし',
+            'fallback' => '確認対象の記録を開いて判定の理由を確認してください。',
+            'statuses' => ['clear' => '問題なし', 'review' => '要確認', 'unknown' => '判定不能', 'blocked' => '請求確定不可'],
+            'history_kinds' => ['review' => '担当者が確認', 'finalize' => '確定時に再判定'],
+            'areas' => [
+                'cap' => '上限額管理', 'guardian' => '保護者による実績確認', 'transport' => '送迎実績と送迎加算',
+                'professional' => '専門的支援実施加算', 'reduction' => '減算', 'interoffice' => '他事業所との請求整合性',
+                'reservation' => '予約日時と利用実績', 'extension' => '延長支援加算',
+            ],
+            'directions' => ['pickup' => '迎え', 'dropoff' => '送り'],
+            'findings' => [
+                'cap' => ['cap_task' => '上限額管理で「{task}」の確認が残っています。'],
+                'guardian' => ['guardian_pending' => '保護者による利用実績の確認を記録していません。'],
+                'transport' => [
+                    'unconfirmed' => '{direction}の運行実績が未確認です。',
+                    'absent_conflict' => '出席実績がない日に{direction}の記録があります。',
+                    'guardian_conflict' => '保護者送迎の予定と{direction}の運行記録が一致しません。',
+                    'operation_conflict' => '{direction}の運行記録と「送迎なし」の入力が一致しません。',
+                    'unplanned' => '{direction}の実施記録があり、送迎予定を確認できません。',
+                    'unsupported_claim' => '{direction}の請求に対応する運行実績を確認できません。',
+                    'missing_claim' => '{direction}の実施記録に対応する加算が明細にありません。',
+                    'multiple_claims' => '{direction}の片道に複数の加算が入っています。',
+                ],
+                'professional' => [
+                    'record' => '出席・利用日・日別の支援記録を照合してください。',
+                    'plan' => '利用日の有効な専門的支援実施計画と説明・同意を確認してください。',
+                    'qualification' => '計画作成者・実施担当者の資格と実務経験の根拠を確認してください。',
+                    'duration' => '専門的支援の実施時刻と内容を確認してください。',
+                    'group' => '小集団の実施内容と必要な職員配置を確認してください。',
+                    'rules' => 'この利用月に適用する算定ルールの確認が必要です。',
+                    'service' => '受給者証とサービス種別を確認してください。',
+                    'planned_days' => '当月の計画に位置付けた日数が未入力です。',
+                    'different_limits' => '計画日数と出席実績で上限区分が異なります。指定権者に確認してください。',
+                    'code' => '対象日に有効な加算コードと算定設定を確認してください。',
+                    'over_limit' => '選んだ請求日が月の上限を超えています。',
+                    'selection' => '実施日が上限を超えています。請求する日を選んでください。',
+                    'unmatched_claim' => '明細の加算と確認済みの実施内容・上限が一致しません。',
+                    'missing_claim' => '算定対象日の加算が明細にありません。',
+                ],
+                'reduction' => ['reduction_service_unknown' => '対象日の受給者証から請求サービス種別を確認できません。'],
+                'interoffice' => [
+                    'provider_incomplete' => '{partner}の利用実績を確認できていません。',
+                    'same_day' => '他事業所と同じ日に利用実績があります。',
+                    'time_overlap' => '他事業所と同じ日の利用時間に重なりがあります。',
+                    'time_unknown' => '他事業所と同じ日の利用時刻を確認できません。',
+                    'type_unknown' => '他事業所を含む利用実績のサービス種別を確認できません。',
+                    'certificate_unknown' => '対象月の支給量を受給者証から確認できません。',
+                    'usage_unknown' => '他事業所を含む利用日数は未確定です。',
+                    'exceeded' => '把握している利用{days}日が支給量{limit}日を超えています。',
+                    'document_pending' => '{partner}との「{document}」の送付・受領を確認してください（期限 {due}）。',
+                    'correction_contact' => '請求訂正について{partner}への連絡状況を確認してください。',
+                ],
+                'reservation' => [
+                    'not_checked' => '対象日の予約を取得していません。',
+                    'unavailable' => '連携設定または取得結果から予約を確認できません。',
+                    'unlinked' => '児童とP-YOYAKUのアカウントの紐付けがありません。',
+                    'account_unconfirmed' => 'P-YOYAKUで児童の予約の有無を確認できません。',
+                    'ambiguous_booking' => '対象の予約または児童の紐付けを特定できません。',
+                    'ambiguous_actual' => '同じ日に複数の利用実績があります。',
+                    'booked_absent' => '予約がある日に欠席等の記録があります。',
+                    'missing_actual' => '予約があります。利用実績または欠席記録を確認してください。',
+                    'actual_time_unconfirmed' => '利用実績の開始・終了時刻を確認できません。',
+                    'missing_booking' => '利用実績があります。予約の追加・変更の経緯を確認してください。',
+                    'booking_time_unconfirmed' => '予約の利用開始・終了時刻を確認できません。',
+                    'time_difference' => '利用実績と予約の時刻に差があります。',
+                ],
+            ],
+            'fixes' => [
+                'cap' => '上限額管理の担当と必要書類の記録を確認してください。',
+                'guardian' => '保護者に日別の実績を確認し、結果を記録してください。',
+                'transport' => '迎え・送りを片道ずつ、運行記録・送迎予定・請求明細と照合してください。',
+                'professional' => '支援計画・実施記録・月の上限を照合し、修正した場合は再計算してください。',
+                'reduction' => '判定に必要な情報または担当者が確認した根拠を登録してください。',
+                'interoffice' => '他事業所に照会し、利用実績や書類・連絡の状況を記録してください。',
+                'reservation' => '予約日時と日別実績を照合し、時刻差や変更の理由を確認してください。',
+                'extension' => '計画・保護者同意・延長の実施記録と実配置を照合してください。',
+            ],
+        ],
         'extension_support_link' => '延長支援加算を確認する',
         'extension_support_alerts' => '延長支援で確認が必要な記録が{count}件あります。実施状況・配置・請求明細を確認してください。',
         'reservation_review_link' => '予約日時と利用実績を照合する',

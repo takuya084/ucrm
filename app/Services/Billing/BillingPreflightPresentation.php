@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Services\Billing;
+
+final class BillingPreflightPresentation
+{
+    public static function child(array $row, string $month, array $history): array
+    {
+        $final = collect($history)->firstWhere('kind', 'finalize');
+        $result = $row['past'] ? ($final['result'] ?? null) : ['checks' => $row['checks'], 'days' => $row['days']];
+        $checks = $result['checks'] ?? [];
+        $status = fn (array $findings) => BillingPreflight::level($findings);
+        $format = fn ($check) => self::finding($check, $row['id'], $month, $row['service_type']);
+
+        return [
+            'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'has_result' => $result !== null, 'basis' => $row['basis'],
+            'can_record' => !$row['past'] && ($row['days'] || $checks),
+            'areas' => collect(BillingGuide::all()['ui']['preflight']['areas'])->map(fn ($label, $area) => [
+                'key' => $area, 'label' => $label, 'level' => $status(array_filter($checks, fn ($check) => $check['area'] === $area)),
+                'href' => self::href($area, $row['id'], $month, $row['service_type']),
+            ])->values()->all(),
+            'days' => array_map(function ($date) use ($checks, $format, $status) {
+                $findings = array_values(array_filter($checks, fn ($check) => $check['date'] === $date));
+                return ['date' => $date, 'level' => $status($findings), 'findings' => array_map($format, $findings)];
+            }, $result['days'] ?? []),
+            'monthly' => collect($checks)->whereNull('date')->map($format)->values()->all(),
+            'history' => array_map(fn ($entry) => [
+                'id' => $entry['id'], 'kind' => $entry['kind'], 'actor' => $entry['actor'], 'at' => $entry['at'],
+                'level' => $entry['result']['level'], 'days' => count($entry['result']['days']),
+                'findings' => array_map($format, $entry['result']['checks']),
+            ], $history),
+        ];
+    }
+
+    private static function finding(array $check, int $child, string $month, ?string $type): array
+    {
+        ['area' => $area, 'level' => $level, 'code' => $code, 'date' => $date, 'values' => $values, 'reason' => $reason] = $check;
+        $issue = IssueCatalog::has($code) ? IssueCatalog::describe($code, $values + ['date' => $date ?? $month]) : null;
+        return [
+            'area' => BillingGuide::text('preflight.areas.'.$area), 'level' => $level, 'date' => $date,
+            'message' => $issue['what'] ?? self::message($area, $code, $values),
+            'reason' => $reason, 'fix' => $issue['after'] ?? BillingGuide::text('preflight.fixes.'.$area),
+            'href' => self::href($area, $child, $month, $type),
+        ];
+    }
+
+    private static function message(string $area, string $code, array $values): string
+    {
+        return isset(BillingGuide::all()['ui']['preflight']['findings'][$area][$code])
+            ? BillingGuide::text('preflight.findings.'.$area.'.'.$code, $values)
+            : BillingGuide::text('preflight.fallback');
+    }
+
+    private static function href(string $area, int $child, string $month, ?string $type): string
+    {
+        $params = ['month' => $month, 'child_id' => $child];
+        return match ($area) {
+            'cap' => route('billing.cap-management.index', $params),
+            'guardian' => route('billing.daily-records.index', $params + ['guardian' => 'pending']).'#guardian-confirmations',
+            'transport' => route('billing.daily-records.index', $params + ['transport' => 'alerts']).'#transport-reconciliation',
+            'professional' => route('billing.professional-support.index', $params),
+            'reduction' => route('billing.reductions.index', $params + ['service_type' => $type]),
+            'interoffice' => route('billing.interoffice-review.index', $params),
+            'reservation' => route('billing.reservation-review.index', $params),
+            'extension' => route('billing.extension-support.index', $params),
+        };
+    }
+}

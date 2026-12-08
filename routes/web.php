@@ -232,6 +232,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // ── 請求管理（leader以上） ──────────────────
 Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing')->group(function () {
     Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
+    Route::get('/workflow/preflight', [\App\Http\Controllers\Billing\BillingPreflightController::class, 'index'])->name('billing.board.preflight');
+    Route::post('/workflow/preflight/{child}', [\App\Http\Controllers\Billing\BillingPreflightController::class, 'record'])->name('billing.board.preflight.record');
     Route::get('/reservation-review', [\App\Http\Controllers\Billing\ReservationAttendanceController::class, 'index'])->name('billing.reservation-review.index');
     Route::post('/reservation-review/refresh', [\App\Http\Controllers\Billing\ReservationAttendanceController::class, 'refresh'])->name('billing.reservation-review.refresh');
     Route::post('/reservation-review/reason', [\App\Http\Controllers\Billing\ReservationAttendanceController::class, 'reason'])->name('billing.reservation-review.reason');

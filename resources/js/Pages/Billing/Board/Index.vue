@@ -125,6 +125,7 @@ const batchOptions=computed(()=>{
    <div v-if="!board.close_available&&board.rows.some(row=>row.action==='close')" id="close-availability" data-testid="close-availability" role="status" class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950"><p>{{board.close_notice}}</p><p v-if="board.practice_close_hint" class="mt-2">{{board.practice_close_hint}}</p></div>
    <FlowMap v-if="board.flow" :flow="board.flow" :guide="board.guide" :selected="stageFilter" :highlight="board.last_action?.stage" :detail="guideDetail" @select="selectStage" />
    <BillingCalendar v-if="board.calendar" :calendar="board.calendar" :guide="board.guide" :detail="guideDetail" />
+   <Link :href="route('billing.board.preflight',{month:board.month,child_id:focusChildId||undefined})" class="block rounded-lg border border-blue-200 bg-white p-4 font-medium text-blue-800 underline">{{ board.guide.ui.preflight.title }}</Link>
    <div v-if="guardianUnconfirmed||guardianDisputes" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
     <Link :href="guardianHref(focusChildId)" class="font-medium underline">{{t('guardian_confirmation_link')}}</Link>
     <p v-if="guardianUnconfirmed" class="mt-1">{{t('guardian_unconfirmed_count',{count:guardianUnconfirmed})}}</p>

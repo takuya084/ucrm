@@ -229,6 +229,23 @@ test('reservation review shows separate start and end offsets and records their 
   await expect(row.getByText('予約 15:00〜16:55、実績 15:05〜17:05')).toBeVisible()
 })
 
+test('preflight from the billing board shows dated reasons and records who reviewed', async ({page}) => {
+  fixture('billing-workflow')
+  await login(page)
+  await visit(page, '/billing/workflow?month=2026-07', '請求ボード')
+  await page.getByRole('link', {name: '請求前の総合チェック', exact: true}).click()
+  await page.getByRole('link', {name: /架空配布児童 02/}).click()
+  await expect(page.getByRole('heading', {name: '分野ごとの確認結果'})).toBeVisible()
+  await expect(page.locator('#preflight-areas + ul').getByRole('listitem')).toHaveCount(8)
+  await page.getByText('2026-07-01', {exact: true}).click()
+  await expect(page.getByText('保護者による利用実績の確認を記録していません。')).toBeVisible()
+  await expect(page.getByRole('link', {name: '確認・修正画面を開く'}).filter({visible:true}).first()).toBeVisible()
+  await page.getByRole('button', {name: 'この確認結果を記録'}).click()
+  await expect(page.getByText('総合チェックの確認結果を記録しました。')).toBeVisible()
+  await expect(page.getByText(/架空職員a-admin.*担当者が確認/)).toBeVisible()
+  await expect(page.getByRole('link', {name: '請求ボードへ戻る', exact:true})).toHaveCount(1)
+})
+
 test('extension review checks actual staff coverage and keeps corrective evidence', async ({page}) => {
   fixture('billing-extension-review')
   await login(page)

@@ -31,6 +31,58 @@ class BillingBoardTest extends TestCase {
  }
  private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->act('calculate',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
 
+ public function test_preflight_explains_daily_and_monthly_findings_and_keeps_warnings_advisory(): void
+ {
+  [$first,$second,$third]=$this->ids();
+  $this->closeAll();
+  $this->recordGuardian($first,'disputed')->assertRedirect()->assertSessionHasNoErrors();
+  $childPage=fn($id)=>'/billing/workflow/preflight?month=2026-07&child_id='.$id;
+  $this->get($childPage($first))->assertInertia(fn($p)=>$p->component('Billing/Board/Preflight')
+   ->has('selected.areas',8)
+   ->where('selected.days.0.date','2026-07-01')
+   ->where('selected.days.0.level','blocked')
+   ->where('selected.days.0.findings.0.href',fn($href)=>str_contains($href,'#guardian-confirmations'))
+   ->where('selected.monthly',fn($rows)=>collect($rows)->contains(fn($row)=>$row['area']==='減算'&&$row['level']==='unknown')));
+  $this->get($childPage($second))->assertInertia(fn($p)=>$p->where('selected.days.0.level','review'));
+  $this->act('prepare',[$first])->assertUnprocessable();
+  $this->assertDatabaseCount('billing_preflight_records',0);
+  $this->act('prepare',[$second,$third])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertDatabaseCount('billing_preflight_records',2);
+  $this->assertDatabaseMissing('billing_preflight_records',['child_id'=>$first]);
+  $record=\App\Models\BillingPreflightRecord::where('child_id',$second)->sole();
+  $this->assertSame('finalize',$record->kind);
+  $this->assertStringNotContainsString('guardian_pending',$record->getRawOriginal('result'));
+  $this->assertDatabaseHas('audit_logs',['action'=>'billing.preflight_finalize','auditable_id'=>$record->id,'facility_id'=>$this->facility->id]);
+  $this->get($childPage($second))->assertInertia(fn($p)=>$p->where('selected.past',true)
+   ->where('selected.can_record',false)->where('selected.history.0.kind','finalize')
+   ->where('selected.history.0.actor',auth()->user()->name)->where('selected.days.0.level','review'));
+ }
+
+ public function test_preflight_manual_history_checks_freshness_and_cannot_override_new_findings_or_read_another_facility(): void
+ {
+  [$first]=$this->ids();
+  UsageRecord::where('child_id',$first)->sole()->update(['pickup_done'=>false,'dropoff_done'=>false]);
+  $this->closeAll();
+  $preflight=app(\App\Services\Billing\BillingPreflight::class);
+  $basis=fn()=>$preflight->assess($this->facility,'2026-07',[$first])->get($first)['basis'];
+  $post=fn($token)=>$this->postJson('/billing/workflow/preflight/'.$first,['month'=>'2026-07','basis'=>$token]);
+  $old=$basis();
+  $this->recordGuardian($first,'confirmed')->assertRedirect()->assertSessionHasNoErrors();
+  $post($old)->assertUnprocessable()->assertJsonValidationErrors('preflight');
+  $post($basis())->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertDatabaseHas('billing_preflight_records',['child_id'=>$first,'kind'=>'review']);
+  $this->get('/billing/workflow/preflight?month=2026-07&child_id='.$first)->assertInertia(fn($p)=>$p
+   ->where('selected.days.0.level','clear')->where('selected.history.0.kind','review'));
+  $this->recordGuardian($first,'disputed')->assertRedirect()->assertSessionHasNoErrors();
+  $this->act('prepare',[$first])->assertUnprocessable();
+  $this->assertDatabaseCount('billing_preflight_records',1);
+
+  $tenant=Facility::create(['name'=>'別施設']);
+  $foreign=Child::create(['facility_id'=>$tenant->id,'name'=>'他施設の児童']);
+  $this->get('/billing/workflow/preflight?month=2026-07&child_id='.$foreign->id)->assertNotFound();
+  $this->postJson('/billing/workflow/preflight/'.$foreign->id,['month'=>'2026-07','basis'=>$basis()])->assertNotFound();
+ }
+
  public function test_reservation_duration_difference_warns_without_blocking_prepare():void {
   config(['services.houkago_plus.base_url'=>'https://reservations.example.test']);
   $this->facility->update(['yoyaku_business_id'=>801,'yoyaku_api_token'=>'synthetic-token']);

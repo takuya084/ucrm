@@ -263,6 +263,8 @@ class BillingPeriodController extends Controller
                 return back();
             }
 
+            app(\App\Services\Billing\BillingPreflight::class)->recordFinalization($billingPeriod, (int) auth()->id());
+
             $billingPeriod->update([
                 'status'       => 'confirmed',
                 'confirmed_by' => auth()->user()->staff?->id,
