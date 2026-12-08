@@ -11,11 +11,13 @@ final class BillingWorkflow
 {
  public function hash(mixed $data):string {return hash_hmac('sha256',json_encode($data,JSON_THROW_ON_ERROR|JSON_PRESERVE_ZERO_FRACTION),config('app.key'));}
  public function adopted(int $facility,string $month):bool {
-  return Schema::hasTable('billing_workflow_events') && BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->exists();
+  return Schema::hasTable('billing_workflow_events') && BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)
+   ->where('event_key','not like',PerformanceGuardianConfirmation::EVENT_PREFIX.'%')->exists();
  }
  private function latest(int $facility,string $month) {
   if(!Schema::hasTable('billing_workflow_events'))return collect();
-  return BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->orderBy('id')->get()->keyBy('event_key');
+  return BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)
+   ->where('event_key','not like',PerformanceGuardianConfirmation::EVENT_PREFIX.'%')->orderBy('id')->get()->keyBy('event_key');
  }
  private function task($events,string $key,string $label,mixed $source,array $extra=[],mixed $legacySource=null):array {
   $hash=$this->hash($source);$event=$events->get($key);$marked=(bool)($event?->payload['done']??false);

@@ -1336,6 +1336,30 @@ test('phase 5 legacy billing pages are read-only and lead to the board for every
  await expect(page.getByRole('heading',{name:'請求ボード',exact:true})).toBeVisible();await expect(page).toHaveURL(/month=2026-11/);
 });
 
+test('a guardian acknowledgement records the actual method and clears only its visit from the monthly review', async ({page}) => {
+ fixture('billing-board');
+ await login(page,'admin');
+ await visit(page,'/billing/workflow?month=2026-11','請求ボード');
+ await page.getByRole('link',{name:'実績記録票の保護者確認を確認する',exact:true}).click();
+ const review=page.getByRole('region',{name:'実績記録票の保護者確認',exact:true});
+ await expect(review).toBeVisible();
+ await review.getByRole('link',{name:'確認済みも表示',exact:true}).click();
+ await expect(review.getByRole('link',{name:'未確認・再確認が必要な日だけ表示',exact:true})).toBeVisible();
+ const first=review.getByRole('listitem').filter({hasText:'架空配布児童 01'}).first();
+ await first.getByRole('button',{name:'確認を記録',exact:true}).click();
+ await first.getByRole('combobox',{name:'記録する状態',exact:true}).selectOption('confirmed');
+ await first.getByLabel('確認・連絡の日時（日本時間）',{exact:true}).fill('2026-11-30T18:30');
+ await first.getByLabel('実際の確認・連絡方法',{exact:true}).fill('架空の確認済み控え');
+ await first.getByLabel('確認・連絡した保護者（氏名・続柄など）',{exact:true}).fill('架空保護者');
+ await first.getByRole('button',{name:'記録を保存',exact:true}).click();
+ await expect(first.getByText('確認済み',{exact:true}).first()).toBeVisible();
+ await first.getByText('確認履歴（1件）',{exact:true}).click();
+ await expect(first.getByText('架空の確認済み控え ／ 確認者 架空保護者',{exact:true})).toBeVisible();
+ await review.getByRole('link',{name:'未確認・再確認が必要な日だけ表示',exact:true}).click();
+ await expect(review.getByText('架空配布児童 01',{exact:true})).toHaveCount(0);
+ await expect(review.getByText('架空配布児童 02',{exact:true})).toBeVisible();
+});
+
 test('a linked child opens its row and a linked lesson opens the related steps', async ({page}) => {
  fixture('billing-board');
  await login(page,'admin');

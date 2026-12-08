@@ -21,6 +21,12 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'guardian_confirmation_link' => '実績記録票の保護者確認を確認する',
+        'guardian_unconfirmed_count' => '未確認 {count}件。対象の利用日と確認方法を確認してください。',
+        'guardian_dispute_count' => '内容の相違・再確認待ち {count}名。該当児童の確定は再確認後に行えます。',
+        'guardian_reconfirm_link' => '保護者への再確認を記録',
+        'guardian_unconfirmed_link' => '未確認の実績を確認（{count}件）',
+        'guardian_prepare_notice' => '対象児童に実績記録票の保護者未確認が{count}件あります。請求前に該当日と確認状況を確認してください。',
         'cap_csv_creation_type' => '上限管理結果票は「新規」の区分で出力されます。',
         'cap_csv_resubmission_check' => '提出し直す場合は、対象の児童と利用月の審査結果を確認し、自治体・国保連の案内に沿って手続きしてください。',
         'close_opens_on'=>'{date}から実績を締められます。対象月が終わるまでは、来所・退所などの入力と確認を進めてください。',

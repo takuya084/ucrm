@@ -49,8 +49,11 @@ class BillingCompletenessGuard
         }
     }
 
-    public function assertPeriod(BillingPeriod $period): void
+    public function assertPeriod(BillingPeriod $period, bool $requireGuardianReview = true): void
     {
+        if ($requireGuardianReview) {
+            app(PerformanceGuardianConfirmation::class)->assertClaimsReady($period);
+        }
         app(BillingWorkflow::class)->assertUpstream($period->facility_id,$period->year_month,null,$period->claimChildIds);
         $this->assertCalculatedRecords($period);
     }

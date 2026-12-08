@@ -3,8 +3,13 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
+use App\Models\BillingPeriod;
 use App\Models\Child;
+use App\Models\GuardianInvoice;
+use App\Services\Billing\BillingBoardPresentation;
+use App\Services\Billing\BillingClaimScope;
 use App\Services\Billing\BillingWorkflow;
+use App\Services\Billing\PerformanceGuardianConfirmation;
 use App\Services\SchoolDayCalendar;
 use Illuminate\Validation\Rule;
 use App\Models\UsageRecord;
@@ -16,12 +21,13 @@ class DailyServiceRecordController extends Controller
     /**
      * 月別の利用実績・請求確認（入力・修正は日別画面）
      */
-    public function index(Request $request)
+    public function index(Request $request, PerformanceGuardianConfirmation $confirmation)
     {
         $facilityId = $this->facilityId();
         $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request, true);
         $validated = $request->validate([
             'child_id' => ['nullable', 'integer', Rule::exists('children', 'id')->where('facility_id', $facilityId)],
+            'guardian' => ['nullable', 'in:pending'],
         ]);
         $childId = isset($validated['child_id']) ? (int) $validated['child_id'] : null;
 
@@ -84,6 +90,19 @@ class DailyServiceRecordController extends Controller
             $issues = array_values(array_filter($issues, fn ($issue) => $issue['child_id'] === $childId));
         }
 
+        $confirmations = $confirmation->forMonth($facilityId, $yearMonth, $childId, history: true);
+        $paidChildren = GuardianInvoice::where('facility_id', $facilityId)->where('year_month', $yearMonth)
+            ->get()->filter(fn (GuardianInvoice $invoice) => BillingBoardPresentation::hasPayment($invoice))->pluck('child_id');
+        $periodLocked = BillingPeriod::where('facility_id', $facilityId)->where('year_month', $yearMonth)->first()?->isLocked();
+        $editingLocked = $confirmations->pluck('child_id')->unique()->mapWithKeys(fn (int $id) => [
+            $id => $paidChildren->contains($id) || ($periodLocked && BillingClaimScope::locked($facilityId, $yearMonth, $id)),
+        ]);
+        $confirmations = $confirmations
+            ->when(($validated['guardian'] ?? null) === 'pending', fn ($rows) => $rows->where('status', '!=', 'confirmed'))
+            ->map(fn ($row) => collect($row)->except(['source_hash', 'reported_at'])->all() + [
+                'editable' => !$editingLocked[$row['child_id']],
+            ])->values();
+
         return Inertia::render('Billing/DailyRecords/Index', [
             'grouped'   => $grouped,
             'yearMonth' => $yearMonth,
@@ -91,7 +110,26 @@ class DailyServiceRecordController extends Controller
             'children'  => $children,
             'locked'    => $locked,
             'actualIssues' => $issues,
+            'guardianConfirmations' => $confirmations,
+            'guardianFilter' => $validated['guardian'] ?? null,
         ]);
+    }
+
+    public function recordGuardianConfirmation(Request $request, PerformanceGuardianConfirmation $confirmation)
+    {
+        $input = $request->validate([
+            'child_id' => ['required', 'integer', 'min:1'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'token' => ['required', 'string', 'size:64'],
+            'status' => ['required', 'in:confirmed,disputed,recheck_pending'],
+            'at' => ['required_if:status,confirmed,disputed', 'nullable', 'date_format:Y-m-d\TH:i'],
+            'method' => ['required_if:status,confirmed,disputed', 'nullable', 'string', 'max:120'],
+            'guardian' => ['required_if:status,confirmed,disputed', 'nullable', 'string', 'max:120'],
+            'note' => ['required_if:status,disputed,recheck_pending', 'nullable', 'string', 'max:1000'],
+        ]);
+        $confirmation->record($this->facilityId(), (int) $input['child_id'], $input['date'], $input, (int) $request->user()->id);
+
+        return back()->with(['message' => '保護者確認の記録を保存しました。', 'status' => 'success']);
     }
 
     /**

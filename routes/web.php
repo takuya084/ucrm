@@ -260,6 +260,7 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
 
     // 実績記録票
     Route::get('/daily-records',             [DailyServiceRecordController::class, 'index'])     ->name('billing.daily-records.index');
+    Route::post('/daily-records/guardian-confirmation', [DailyServiceRecordController::class, 'recordGuardianConfirmation'])->name('billing.daily-records.guardian-confirmation');
     Route::post('/daily-records/bulk-update', [DailyServiceRecordController::class, 'bulkUpdate'])->name('billing.daily-records.bulk-update');
 
     // 上限管理
