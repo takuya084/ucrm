@@ -30,6 +30,8 @@ class BulkStoreUsageRecordRequest extends FormRequest
             'records.*.absent_reason' => ['nullable', 'string', 'max:200'],
             'records.*.pickup_done'   => ['boolean'],
             'records.*.dropoff_done'  => ['boolean'],
+            'records.*.transport_review' => ['array:pickup,dropoff'],
+            'records.*.transport_review.*' => ['in:auto,performed,none'],
             'records.*.billing_target'=> ['boolean'],
             'records.*.memo'          => ['nullable', 'string', 'max:200'],
             'records.*.billing_context' => ['nullable','array:shortening_reason,actual_support_minutes,extension_requested,before_minutes,after_minutes,before_children,after_children,before_staff,after_staff,before_qualified,after_qualified,before_nurses,after_nurses,extension_shortening_reason,opening_minutes,transport_excluded,requirements_confirmed,extension_confirmed'],

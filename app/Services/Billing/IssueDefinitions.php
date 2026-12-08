@@ -5,6 +5,15 @@ namespace App\Services\Billing;
 final class IssueDefinitions
 {
  public static function all():array {return [
+    'transport_claim_without_actual' => [
+        'text' => '{date}の{direction}に、確認できる事業所送迎がないまま送迎加算が残っています。',
+        'category' => 'workflow', 'title' => '送迎実績と請求の回数が一致しません',
+        'why' => '実際に事業所が送迎した片道のみを請求します。',
+        'fix_label' => '送迎の照合を開く', 'fix' => 'transport_reconciliation',
+        'after' => '運行記録と日別実績を照合し、実績を修正してから請求を再計算してください。',
+        'prevent' => '利用日ごとに迎えと送りを確認し、保護者送迎や未入力を事業所送迎として集計しないようにします。',
+        'blocks' => 'submission',
+    ],
     'guardian_performance_disputed' => [
         'text' => '{date}の実績記録票に相違または変更があります。実績を修正し、保護者の再確認を記録してください。',
         'category' => 'workflow', 'title' => '実績記録票の再確認が必要',

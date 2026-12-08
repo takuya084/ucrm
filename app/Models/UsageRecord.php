@@ -27,6 +27,7 @@ class UsageRecord extends Model
         'absent_reason',
         'pickup_done',
         'dropoff_done',
+        'transport_evidence',
         'billing_target',
         'memo',
     ];
@@ -36,6 +37,7 @@ class UsageRecord extends Model
         'date'           => 'date',
         'pickup_done'    => 'boolean',
         'dropoff_done'   => 'boolean',
+        'transport_evidence' => 'encrypted:array',
         'billing_target' => 'boolean',
         'is_school_day'  => 'boolean',
     ];

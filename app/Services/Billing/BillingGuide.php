@@ -21,6 +21,9 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'transport_alerts_link' => '送迎実績と加算の照合を開く',
+        'transport_alerts_count' => '送迎の確認が必要な片道が{count}件あります。予約・運行記録・加算を照合してください。',
+        'transport_prepare_notice' => '対象児童に送迎の確認が必要な片道が{count}件あります。',
         'guardian_confirmation_link' => '実績記録票の保護者確認を確認する',
         'guardian_unconfirmed_count' => '未確認 {count}件。対象の利用日と確認方法を確認してください。',
         'guardian_dispute_count' => '内容の相違・再確認待ち {count}名。該当児童の確定は再確認後に行えます。',

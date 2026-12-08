@@ -2,13 +2,14 @@
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import GuardianConfirmations from './GuardianConfirmations.vue'
+import TransportReconciliation from './TransportReconciliation.vue'
 import {Head, Link, router} from '@inertiajs/vue3'
 import {ref, computed} from 'vue'
 
-const props=defineProps({grouped:Array,yearMonth:String,childId:[Number,String],children:Array,locked:Boolean,actualIssues:Array,guardianConfirmations:Array,guardianFilter:String})
+const props=defineProps({grouped:Array,yearMonth:String,childId:[Number,String],children:Array,locked:Boolean,actualIssues:Array,guardianConfirmations:Array,guardianFilter:String,transportRows:Array,transportFilter:String})
 const selectedMonth=ref(props.yearMonth)
 const selectedChild=ref(props.childId??'')
-const applyFilter=()=>router.get(route('billing.daily-records.index'),{month:selectedMonth.value,child_id:selectedChild.value||undefined,guardian:props.guardianFilter||undefined},{preserveState:false,replace:true})
+const applyFilter=()=>router.get(route('billing.daily-records.index'),{month:selectedMonth.value,child_id:selectedChild.value||undefined,guardian:props.guardianFilter||undefined,transport:props.transportFilter||undefined},{preserveState:false,replace:true})
 const records=computed(()=>props.grouped.flatMap(group=>group.records))
 const issueGroups=computed(()=>{
  const groups=new Map()
@@ -30,6 +31,7 @@ const issueGroups=computed(()=>{
    <div class="flex flex-wrap items-end gap-3 rounded-lg border bg-white p-4"><label class="text-sm">利用月<input v-model="selectedMonth" type="month" class="mt-1 block rounded border-gray-300" @change="applyFilter" /></label><label class="text-sm">児童<select v-model="selectedChild" class="mt-1 block max-w-full rounded border-gray-300" @change="applyFilter"><option value="">すべて</option><option v-for="child in children" :key="child.id" :value="child.id">{{child.name}}</option></select></label><span v-if="locked" class="rounded-full bg-blue-100 px-2 py-1 text-xs text-blue-700">請求確定済み</span></div>
    <div class="flex flex-wrap items-center justify-between gap-3 text-sm"><p class="text-gray-600">実績 {{records.length}}件 ／ 請求対象 {{records.filter(record=>record.billing_target).length}}件</p><p>日付から入力・修正できます。確認後は「請求業務へ戻る」から実績を締めます。</p></div>
    <GuardianConfirmations :rows="guardianConfirmations" :children="children" :year-month="yearMonth" :child-id="childId" :pending-only="guardianFilter==='pending'" />
+   <TransportReconciliation v-if="transportRows.length || transportFilter" :rows="transportRows" :year-month="yearMonth" :child-id="childId" :alerts-only="transportFilter==='alerts'" />
    <details v-if="actualIssues.length" open class="rounded-lg border border-amber-200 bg-amber-50 p-4"><summary class="cursor-pointer text-sm font-semibold">確認事項 {{actualIssues.length}}件（対象 {{new Set(actualIssues.map(issue=>issue.child_id)).size}}名）</summary><ul class="mt-3 max-h-64 space-y-3 overflow-y-auto text-sm"><li v-for="issue in issueGroups" :key="issue.date+issue.message"><Link :href="route('usage-records.index',{date:issue.date})" class="text-primary-700 underline">{{issue.date}}</Link><span class="ml-2">{{issue.message}}</span><p class="mt-1 text-gray-600">{{issue.names.join('、')}}</p></li></ul></details>
    <section v-for="group in grouped" :key="group.child.id" class="overflow-hidden rounded-lg border bg-white" :aria-label="group.child.name+'の月別実績'">
     <h3 class="border-b bg-gray-50 px-4 py-3 text-sm font-semibold">{{group.child.name}}<span v-if="group.child.name_kana" class="ml-2 font-normal text-gray-600">{{group.child.name_kana}}</span></h3>
