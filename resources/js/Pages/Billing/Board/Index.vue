@@ -34,7 +34,7 @@ function selectStage(key){stageFilter.value=key}
 function setDetail(detail){router.patch(route('billing.board.guide-mode'),{detail},{preserveScroll:true,preserveState:true})}
 const rows=computed(()=>props.board.rows.filter(r=>focusedRow.value?r.child_id===focusId.value:(stageIds.value?stageIds.value.includes(r.child_id):(filter.value==='all'||r.filter_group===filter.value))&&(!search.value||r.name.includes(search.value))))
 const selectedRows=computed(()=>props.board.rows.filter(r=>selected.value.includes(r.child_id)))
-const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&!r.guardian_dispute_date&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
+const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&!r.guardian_dispute_date&&!r.reduction_unready&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
 const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
 const guardianDisputes=computed(()=>props.board.rows.filter(row=>row.guardian_dispute_date).length)
 const targetGuardianUnconfirmed=computed(()=>targets.value.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
@@ -130,6 +130,9 @@ const batchOptions=computed(()=>{
     <Link :href="route('billing.professional-support.index',{month:board.month,child_id:focusChildId})" class="font-medium text-blue-800 underline">{{t('professional_support_link')}}</Link>
     <p v-if="professionalAlerts" class="mt-1 text-amber-900">{{t('professional_support_alerts',{count:professionalAlerts})}}</p>
    </div>
+   <div class="rounded-lg border bg-white p-4 text-sm">
+    <Link :href="route('billing.reductions.index',{month:board.month})" class="font-medium text-blue-800 underline">{{t('reduction_review_link')}}</Link>
+   </div>
    <h2 v-if="board.office_issues.length" class="text-base font-bold text-red-900">{{t('notice_blockers')}}</h2>
    <div v-if="board.office_issues.length" role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><IssuePanel v-for="issue in board.office_issues" :key="issue.code+issue.date" :issue="issue.issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
    <details v-if="board.office_notices?.length" id="billing-notices" class="rounded-lg border border-amber-300 bg-amber-50 p-4"><summary class="cursor-pointer font-semibold text-amber-900">{{t('notice_title')}}（{{board.office_notices.length}}）</summary><div class="mt-4 space-y-4"><NoticePanel v-for="notice in board.office_notices" :key="notice.key+notice.event_revision" :notice="notice" :month="board.month" :guide="board.guide" /></div></details>
@@ -153,6 +156,7 @@ const batchOptions=computed(()=>{
       </Link>
       <Link v-if="row.transport_alerts" :href="transportHref(row.child_id)" class="inline-block text-sm text-blue-800 underline">{{t('transport_alerts_link')}}</Link>
       <Link v-if="row.professional_alerts" :href="route('billing.professional-support.index',{month:board.month,child_id:row.child_id})" class="inline-block text-sm text-blue-800 underline">{{t('professional_support_link')}}</Link>
+      <Link v-if="row.reduction_status" :href="route('billing.reductions.index',{month:board.month,service_type:row.service_type,child_id:row.child_id})" class="inline-block text-sm text-blue-800 underline">{{t('reduction_status_'+row.reduction_status)}}</Link>
       <ActionGuide :action="row.action" :guide="board.guide" :open="guideDetail" />
       <Link v-if="practiceScenario[row.state]" :href="route('billing.experience',{scenario:practiceScenario[row.state]})" class="inline-block text-sm text-blue-800 underline">{{t('practice_related')}}</Link>
       <p v-if="!row.can_hold&&row.hold_reason&&!row.on_hold" class="text-xs text-slate-600">{{row.hold_reason}}</p>

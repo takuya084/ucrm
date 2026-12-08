@@ -1339,6 +1339,25 @@ test('phase 5 legacy billing pages are read-only and lead to the board for every
  await expect(page.getByRole('heading',{name:'請求ボード',exact:true})).toBeVisible();await expect(page).toHaveURL(/month=2026-11/);
 });
 
+test('reduction review records the reviewer, source and reason for unresolved conditions', async ({page}) => {
+ fixture('billing-board');
+ await login(page,'admin');
+ await visit(page,'/billing/workflow?month=2026-11','請求ボード');
+ await page.getByRole('link',{name:'減算の判定と確認履歴を開く',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'減算の確認',exact:true})).toBeVisible();
+ await page.getByRole('combobox',{name:'児童',exact:true}).selectOption({label:'架空配布児童 01'});
+ await page.getByRole('button',{name:'表示する',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'架空配布児童 01の請求前確認',exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'指定類型・提供単位数・指定定員・開所日数の登録がありません。',exact:true})).toHaveAttribute('href','#reduction-scope');
+ await page.getByRole('combobox',{name:'確認結果',exact:true}).selectOption('no_additional_reduction');
+ await page.getByRole('textbox',{name:'判断根拠',exact:true}).fill('架空の届出書と指定権者の照会回答を確認しました。');
+ await page.getByRole('textbox',{name:'参照資料（資料名・年月・照会記録など）',exact:true}).fill('架空の照会記録2026年11月');
+ await page.getByRole('button',{name:'確認根拠を記録',exact:true}).click();
+ await expect(page.getByText('担当者確認済み',{exact:true})).toBeVisible();
+ await page.getByText('確認履歴（1件）',{exact:true}).click();
+ await expect(page.getByText('参照資料　架空の照会記録2026年11月',{exact:true})).toBeVisible();
+});
+
 test('professional support opens from the board and saves the selected child’s planned days', async ({page}) => {
  fixture('billing-board');
  await login(page,'admin');
