@@ -128,6 +128,10 @@ class ServiceCodeResolver
 
         $assessment=null;
         foreach ($enabledCodes as $code) {
+            if (ProfessionalSupportBilling::currentCode($code)
+                || ($yearMonth >= '2026-04' && ProfessionalSupportBilling::legacyCode($code))) {
+                continue;
+            }
             $mapping=$code->calculation_rule??[];
             $extension=isset($mapping['extension_tier'])||isset($code->conditions['extension_tier'])||isset($code->conditions['extension_after'])||str_contains($code->service_name,'延長支援');
             if($extension){

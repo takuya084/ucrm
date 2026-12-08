@@ -13,6 +13,7 @@ class StaffQualification extends Model
         'pt'             => ['name' => 'PT',           'color' => 'purple'],
         'ot'             => ['name' => 'OT',           'color' => 'purple'],
         'st'             => ['name' => 'ST',           'color' => 'purple'],
+        'visual_support' => ['name' => '視覚障害児支援担当職員', 'color' => 'purple'],
         'shinrishi'      => ['name' => '心理士',       'color' => 'purple'],
         'kyoudo'         => ['name' => '強度行動障害', 'color' => 'orange'],
         'sougeikanou'    => ['name' => '送迎可能',     'color' => 'gray'],

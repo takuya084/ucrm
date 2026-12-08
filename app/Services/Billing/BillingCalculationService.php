@@ -216,8 +216,9 @@ class BillingCalculationService
         // 日別サービス実績を生成（加算の月回数上限をカウントしながら適用）
         $totalDays = 0;
         $additionMonthlyCounts = [];
+        $professional = app(ProfessionalSupportBilling::class)->assessMonth($facility->id, $yearMonth, $child->id)['charges'];
         foreach ($usageRecords as $record) {
-            $this->processUsageRecord($record, $detail, $facility, $serviceType, $yearMonth, $additionMonthlyCounts);
+            $this->processUsageRecord($record, $detail, $facility, $serviceType, $yearMonth, $additionMonthlyCounts, $professional[$record->id] ?? null);
             if ($record->status === 'attended') {
                 $totalDays++;
             }
@@ -265,7 +266,8 @@ class BillingCalculationService
         Facility $facility,
         string $serviceType,
         string $yearMonth,
-        array &$additionMonthlyCounts = []
+        array &$additionMonthlyCounts,
+        ?\App\Models\ServiceCodeMaster $professional
     ): void {
         // 基本サービスコードの特定（基本報酬は出席日のみ算定。欠席日への算定は過請求となる）
         $baseCode = $record->status === 'attended'
@@ -291,6 +293,9 @@ class BillingCalculationService
         // 加算コードの適用（月回数上限付きの加算は上限到達で算定しない。例: 欠席時対応加算(Ⅰ) 月4回）
         try {$additions = $this->codeResolver->limitedAdditions($record, $facility, $yearMonth,$additionMonthlyCounts);}
         catch(\App\Exceptions\BaseCodeResolutionException $e){IssueCatalog::raise($e->issueCode??$e->reason,$e->issueValues+['date'=>$record->date->format('Y-m-d')]);}
+        if ($professional) {
+            $additions->push($professional);
+        }
         foreach ($additions as $addition) {
             DailyServiceRecord::create([
                 'calculation_snapshot'  => $snapshot,
@@ -359,7 +364,8 @@ class BillingCalculationService
 
         foreach ($settings as $setting) {
             $master = $setting->serviceCodeMaster;
-            if (!$master || $master->service_type !== $detail->service_type) {
+            if (!$master || $master->service_type !== $detail->service_type || ProfessionalSupportBilling::currentCode($master)
+                || ($yearMonth >= '2026-04' && ProfessionalSupportBilling::legacyCode($master))) {
                 continue;
             }
 

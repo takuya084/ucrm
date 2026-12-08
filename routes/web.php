@@ -258,6 +258,11 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::get('/details/{billingDetail}/performance-pdf', [BillingPeriodController::class, 'performancePdf'])->name('billing.details.performance-pdf');
     Route::get('/details/{billingDetail}/proxy-receipt-pdf', [BillingPeriodController::class, 'proxyReceiptPdf'])->name('billing.details.proxy-receipt-pdf');
 
+    Route::get('/professional-support', [\App\Http\Controllers\Billing\ProfessionalSupportController::class, 'index'])->name('billing.professional-support.index');
+    Route::post('/professional-support/plans', [\App\Http\Controllers\Billing\ProfessionalSupportController::class, 'plan'])->name('billing.professional-support.plan');
+    Route::post('/professional-support/sessions', [\App\Http\Controllers\Billing\ProfessionalSupportController::class, 'session'])->name('billing.professional-support.session');
+    Route::post('/professional-support/month', [\App\Http\Controllers\Billing\ProfessionalSupportController::class, 'month'])->name('billing.professional-support.month');
+
     // 実績記録票
     Route::get('/daily-records',             [DailyServiceRecordController::class, 'index'])     ->name('billing.daily-records.index');
     Route::post('/daily-records/guardian-confirmation', [DailyServiceRecordController::class, 'recordGuardianConfirmation'])->name('billing.daily-records.guardian-confirmation');

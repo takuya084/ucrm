@@ -38,6 +38,17 @@ final class BillingBoard
    if($finalized&&$case===null)$actual['done']=true; // Existing confirmed documents are already approved, not a new manual acknowledgement.
    $calculationHash=$this->calculationHash($facility,$month,$id,$actual['hash']);
    $calculated=$detail!==null&&($finalized||($case===null?true:($case->calculated_hash!==null&&hash_equals($case->calculated_hash,$calculationHash))));
+   $professional = app(ProfessionalSupportBilling::class);
+   $professionIssues = [];
+   if (!$finalized && !BillingBoardPresentation::hasPayment($invoice)) {
+    $professionalReview = $professional->assessMonth($facility,$month,$id);
+    $professionIssues = $professionalReview['issues'];
+    if ($detail) {
+     $differences = $professional->differences($detail,$professionalReview['charges']);
+     $professionIssues += $differences;
+     if ($differences) $calculated = false;
+    }
+   }
    $error=$case?->error_hash===$calculationHash?$case?->last_error:null;
    $state='ready';$label=\App\Services\Billing\BillingGuide::text('php_0b3c06f14a');$action='prepare';$reason=null;$pending=null;
    if($case?->on_hold){$state='held';$label=\App\Services\Billing\BillingGuide::text('php_55662aa6df');$action='release';$reason=$case->hold_reason;}
@@ -95,6 +106,7 @@ final class BillingBoard
     'cap_allocation_review'=>$allocationReview,
     'guardian_dispute_date'=>$guardianDispute['date']??null,'guardian_unconfirmed'=>$guardianUnconfirmed,
     'transport_alerts'=>$finalized?0:$transportAlerts->get($id,0),
+    'professional_alerts'=>count($professionIssues),
     'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$effectivePaid,'guardian_total'=>$effectiveTotal,

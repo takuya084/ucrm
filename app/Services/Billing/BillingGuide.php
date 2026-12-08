@@ -21,6 +21,8 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'professional_support_link' => '専門的支援実施加算を確認する',
+        'professional_support_alerts' => '専門的支援実施加算に確認が必要な日が{count}件あります。',
         'transport_alerts_link' => '送迎実績と加算の照合を開く',
         'transport_alerts_count' => '送迎の確認が必要な片道が{count}件あります。予約・運行記録・加算を照合してください。',
         'transport_prepare_notice' => '対象児童に送迎の確認が必要な片道が{count}件あります。',

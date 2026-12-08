@@ -1339,6 +1339,23 @@ test('phase 5 legacy billing pages are read-only and lead to the board for every
  await expect(page.getByRole('heading',{name:'請求ボード',exact:true})).toBeVisible();await expect(page).toHaveURL(/month=2026-11/);
 });
 
+test('professional support opens from the board and saves the selected child’s planned days', async ({page}) => {
+ fixture('billing-board');
+ await login(page,'admin');
+ await visit(page,'/billing/workflow?month=2026-11','請求ボード');
+ await page.getByRole('link',{name:'専門的支援実施加算を確認する',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'専門的支援実施加算',exact:true})).toBeVisible();
+ await page.getByRole('combobox',{name:'児童',exact:true}).selectOption({label:'架空配布児童 01'});
+ await page.getByRole('button',{name:'表示する',exact:true}).click();
+ const planned=page.getByRole('spinbutton',{name:'当月の計画に位置付けた日数',exact:true});
+ await planned.fill('3');
+ await page.getByRole('button',{name:'計画日数を保存',exact:true}).click();
+ await expect(page.getByText('専門的支援の確認資料を保存しました。',{exact:true})).toBeVisible();
+ await page.reload();
+ await expect(planned).toHaveValue('3');
+ await expect(page.getByRole('heading',{name:'請求前の照合',exact:true})).toBeVisible();
+});
+
 test('a guardian acknowledgement records the actual method and clears only its visit from the monthly review', async ({page}) => {
  fixture('billing-board');
  await login(page,'admin');
