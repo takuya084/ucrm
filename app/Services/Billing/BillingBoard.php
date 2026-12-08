@@ -22,7 +22,13 @@ final class BillingBoard
   $tasks=collect($overview['steps'])->slice(1,2)->flatMap(fn($s)=>$s['tasks']);
   $guardianRows=$this->guardianConfirmation->forMonth($facility,$month)->groupBy('child_id');
   $interoffice=app(InterofficeBillingReview::class)->forMonth($facility,$month,$overview);
-  $transportAlerts=$this->transport->forMonth(Facility::findOrFail($facility),$month,$period)->filter(fn($leg)=>$leg['alerts'])->countBy('child_id');
+  $office=Facility::findOrFail($facility);
+  $transportAlerts=$this->transport->forMonth($office,$month,$period)->filter(fn($leg)=>$leg['alerts'])->countBy('child_id');
+  $reservation=app(ReservationAttendanceReview::class)->forMonth($office,$month,$overview);
+  $reservationRows=collect($reservation['rows']);
+  $reservationAlerts=$reservationRows->whereIn('status',ReservationAttendanceReview::ATTENTION)->countBy('child_id');
+  $reservationBilling=$reservationRows->where('billing_review',true)->countBy('child_id');
+  $reservationUnchecked=$reservationRows->whereIn('status',['not_checked','unavailable'])->countBy('child_id');
   $deliveries=collect($overview['steps'][4]['tasks'])->keyBy('child_id');$proxies=collect($overview['later']['proxy'])->keyBy('child_id');
   $events=Schema::hasTable('billing_workflow_events')?BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->orderBy('id')->get()->keyBy('event_key'):collect();
   $returns=ClaimReturn::where('facility_id',$facility)->whereNotIn('status',['resolved'])->with('child:id,name')->get();
@@ -130,6 +136,9 @@ final class BillingBoard
     'transport_alerts'=>$finalized?0:$transportAlerts->get($id,0),
     'professional_alerts'=>count($professionIssues),
     'interoffice_alerts'=>$interoffice->get($id)['count']??0,
+    'reservation_alerts'=>$reservationAlerts->get($id,0),
+    'reservation_billing_alerts'=>$finalized?0:$reservationBilling->get($id,0),
+    'reservation_unchecked'=>$reservationUnchecked->get($id,0),
     'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$effectivePaid,'guardian_total'=>$effectiveTotal,
@@ -188,7 +197,9 @@ final class BillingBoard
 
   $flow=BillingFlow::stages($rows,$primary['action']==='navigate'?'prepare':$primary['action']);
   return ['input_issue'=>IssueCatalog::describe('validation_input',[],['month'=>$month]),'guide'=>BillingGuide::all(),'filter_counts'=>$filterCounts,'month'=>$month,'month_label'=>BillingMonth::label($month),'required'=>(bool)config('billing_workflow.required',true),'available'=>Schema::hasTable('billing_child_cases'),
-   'office_notices'=>$officeNotices,'office_issues'=>$officeIssues,'interoffice_alerts'=>$interoffice->sum('count'),'revision'=>$overview['revision'],'rows'=>$rows,'primary'=>$primary,'exports'=>$exports,'period_id'=>$period?->id,
+   'office_notices'=>$officeNotices,'office_issues'=>$officeIssues,'interoffice_alerts'=>$interoffice->sum('count'),
+   'reservation_review'=>['configured'=>$reservation['configured'],'alerts'=>$reservationAlerts->sum(),'unchecked'=>$reservationUnchecked->sum(),'checked_at'=>$reservation['checked_at']],
+   'revision'=>$overview['revision'],'rows'=>$rows,'primary'=>$primary,'exports'=>$exports,'period_id'=>$period?->id,
    'deadline'=>$tomorrow->copy()->day(config('billing_workflow.submission_day'))->toDateString(),'days_left'=>(int)now('Asia/Tokyo')->startOfDay()->diffInDays($tomorrow->copy()->day(config('billing_workflow.submission_day')),false),
    'close_available'=>$closeAvailable,'close_notice'=>$closeAvailable?null:$closeNotice,'practice_close_hint'=>!$closeAvailable&&str_starts_with((string)Facility::findOrFail($facility)->name,BillingPractice::FACILITY)?BillingGuide::text('close_practice_hint'):null,
    'close_from'=>$tomorrow->toDateString(),'close_target'=>$tomorrow->copy()->day(config('billing_workflow.close_target_day'))->toDateString(),

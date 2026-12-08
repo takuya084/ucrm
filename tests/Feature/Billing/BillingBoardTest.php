@@ -31,6 +31,23 @@ class BillingBoardTest extends TestCase {
  }
  private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->act('calculate',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
 
+ public function test_reservation_duration_difference_warns_without_blocking_prepare():void {
+  config(['services.houkago_plus.base_url'=>'https://reservations.example.test']);
+  $this->facility->update(['yoyaku_business_id'=>801,'yoyaku_api_token'=>'synthetic-token']);
+  $child=$this->fixture['children'][0];$child->update(['yoyaku_user_id'=>8011]);
+  $scope=app(\App\Services\Billing\ReservationAttendanceReview::class)->scope($this->facility);
+  \App\Models\BillingReservationSnapshot::create(['facility_id'=>$this->facility->id,'year_month'=>'2026-07','evidence'=>[
+   'scope'=>$scope,'days'=>['2026-07-01'=>['status'=>'loaded','verified_accounts'=>[8011],
+    'bookings'=>[8011=>[['start'=>'15:00','end'=>'17:30']]]]],
+  ]]);
+  $this->closeAll();
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$child->id);
+  $this->assertSame(1,$row['reservation_billing_alerts']);
+  $this->assertSame('prepare',$row['action']);
+  $this->act('prepare',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame($this->ids(),BillingExport::sole()->child_ids);
+ }
+
  private function guardianRow(int $child): array
  {
   return app(PerformanceGuardianConfirmation::class)->forMonth($this->facility->id,'2026-07',$child,true)->first();

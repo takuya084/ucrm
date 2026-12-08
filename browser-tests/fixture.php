@@ -39,7 +39,7 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
- } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other'],true)) {
+ } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other','billing-reservation-review'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail(),$command==='billing-board'?3:2);
     $flowFixture['period']->update(['status'=>'draft']);
@@ -62,6 +62,17 @@ if ($command === 'reset') {
         foreach(['leader','staff'] as $role){$staff=Staff::where('facility_id',$facility->id)->where('role',$role)->firstOrFail();\App\Models\ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-11-30','work_type'=>'日勤']);}
     }
     if($command==='billing-workflow-no-bill')$flowFixture['period']->delete();
+    if ($command === 'billing-reservation-review') {
+        $ordinaryFacility->update(['yoyaku_business_id' => 802, 'yoyaku_api_token' => 'synthetic-token']);
+        $flowFixture['children'][0]->update(['yoyaku_user_id' => 8021]);
+        $scope = app(\App\Services\Billing\ReservationAttendanceReview::class)->scope($ordinaryFacility);
+        \App\Models\BillingReservationSnapshot::create(['facility_id' => $ordinaryFacility->id, 'year_month' => '2026-07',
+            'evidence' => ['scope' => $scope, 'days' => ['2026-07-01' => [
+                'status' => 'loaded', 'verified_accounts' => [8021],
+                'bookings' => [8021 => [['start' => '15:00', 'end' => '16:55']]],
+            ]]],
+        ]);
+    }
     if($command==='billing-recalculate'){
         $detail=$flowFixture['period']->billingDetails()->where('child_id',$flowFixture['children'][1]->id)->firstOrFail();
         \App\Models\ErrorClaim::create(['facility_id'=>$detail->billingPeriod->facility_id,'billing_detail_id'=>$detail->id,'original_year_month'=>'2026-07','child_id'=>$detail->child_id,'claim_type'=>'partial_correction','reason'=>'架空の再計算確認用','status'=>'draft']);

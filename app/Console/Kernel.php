@@ -20,6 +20,7 @@ class Kernel extends ConsoleKernel
 
         // p-yoyaku から前日分の送迎実績を取り込む
         $schedule->command('yoyaku:import-actuals')->dailyAt('04:00');
+        $schedule->command('yoyaku:refresh-billing-reservations')->dailyAt('05:00')->timezone('Asia/Tokyo')->withoutOverlapping();
     }
 
     /**

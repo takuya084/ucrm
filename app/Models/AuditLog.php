@@ -41,11 +41,12 @@ class AuditLog extends Model
         ?Model $model = null,
         ?array $oldValues = null,
         ?array $newValues = null,
+        ?int $facilityId = null,
     ): void {
         try {
             static::create([
                 'user_id'        => auth()->id(),
-                'facility_id'    => auth()->user()?->staff?->facility_id,
+                'facility_id'    => auth()->user()?->staff?->facility_id ?? $facilityId,
                 'action'         => $action,
                 'auditable_type' => $model ? $model::class : null,
                 'auditable_id'   => $model?->getKey(),

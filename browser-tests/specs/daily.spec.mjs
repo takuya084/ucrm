@@ -210,6 +210,25 @@ test('interoffice review records zero separately from missing actuals and retain
   await expect(page.getByRole('region', {name: '上限管理書類の送付・受領'})).toContainText('利用者負担額一覧表の受領')
 })
 
+test('reservation review shows separate start and end offsets and records their reason', async ({page}) => {
+  fixture('billing-reservation-review')
+  await login(page)
+  await visit(page, '/billing/workflow?month=2026-07', '請求ボード')
+  await page.getByTestId('reservation-board').getByRole('link').click()
+  await expect(page.getByRole('link', {name: '請求ボードへ戻る'})).toHaveCount(1)
+  await page.getByRole('link', {name: /架空配布児童 01/}).click()
+  await expect(page).toHaveURL(/child_id=\d+/)
+  const row = page.getByRole('article').filter({has: page.getByRole('heading', {name: /2026-07-01\s+架空配布児童 01/})})
+  await expect(row).toContainText('5分遅い')
+  await expect(row).toContainText('10分遅い')
+  await row.getByRole('button', {name: '時刻差の理由を記録'}).click()
+  await row.getByLabel('時刻差の理由').fill('架空の記録。授業終了が遅れたため。')
+  await row.getByRole('button', {name: '理由を保存'}).click()
+  await expect(row).toContainText('記録した理由')
+  await row.getByText('理由の履歴（1件）').click()
+  await expect(row.getByText('予約 15:00〜16:55、実績 15:05〜17:05')).toBeVisible()
+})
+
 test('login rejects wrong password, permits real login and logout', async ({page,isMobile}) => {
   await visit(page,'/login');
   await page.locator('#email').fill('admin-a@example.test');
