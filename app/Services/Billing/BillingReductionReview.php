@@ -139,15 +139,19 @@ final class BillingReductionReview
         return $month >= '2026-12' && $gaps !== [];
     }
 
-    public function decision(BillingDetail $detail, array $review): array
+    public function decision(BillingDetail $detail, array $review, ?array $monthly = null): array
     {
         $period = $detail->billingPeriod;
         $child = $detail->child_id;
+        $monthlyService = app(BillingMonthlyReduction::class);
+        $monthly ??= $monthlyService->assess($detail, $review);
+        $monthlyMissing = $monthlyService->missing($detail, $monthly);
+        $missing = $monthlyMissing ? [$period->year_month => $monthlyMissing] : [];
         if (!in_array($child, $review['coveredChildren'], true)) {
-            return ['blocking' => null, 'missing' => [], 'status' => null, 'valid' => false, 'gaps' => []];
+            return ['blocking' => $missing ? 'reduction_claim_unmatched' : null, 'missing' => $missing,
+                'status' => null, 'valid' => false, 'gaps' => []];
         }
         $known = $review['affected'][$child] ?? [];
-        $missing = [];
         $daily = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'base'))
             ->with(['serviceCodeMaster', 'usageRecord'])->get()->keyBy(fn ($row) => $row->usageRecord?->date->toDateString());
         foreach ($daily as $date => $line) {
@@ -157,12 +161,7 @@ final class BillingReductionReview
         }
         foreach ($known as $date => $assessment) {
             $line = $daily->get($date);
-            $saved = $line?->serviceCodeMaster;
-            $ordinary = $saved && BillingReductionClaimCode::variant($saved)
-                ? ServiceCodeMaster::forServiceType($detail->service_type)->ofCategory('base')->validAt($date)
-                    ->where('service_code', BillingReductionClaimCode::ordinaryCode($saved))->first()
-                : $saved;
-            $expected = $ordinary ? app(BillingReductionClaimCode::class)->replacement($ordinary, $date, $assessment) : null;
+            $expected = app(BillingReductionClaimCode::class)->expectedForSaved($line?->serviceCodeMaster, $date, $assessment);
             if (!$expected || $line->service_code_master_id !== $expected->id || $line->service_code !== $expected->service_code
                 || (int) $line->units !== (int) $expected->unit_count) {
                 $missing[$date] = ['state' => $expected ? 'recalculate' : 'code', 'expected' => $expected?->service_code];
@@ -177,7 +176,8 @@ final class BillingReductionReview
         $confirmation = $gaps ? $this->confirmation($period->facility_id, $period->year_month, $child, $detail->service_type) : null;
         $valid = $confirmation && hash_equals($confirmation->basis_hash,
             $this->basis($period->facility_id, $period->year_month, $child, $detail->service_type, $review));
-        $blocking = $missing ? 'reduction_claim_unmatched'
+        $blocking = $missing ? ($monthlyMissing && $monthly['state'] === 'ambiguous'
+            ? 'reduction_monthly_confirmation_required' : 'reduction_claim_unmatched')
             : ($this->requiresConfirmation($period->year_month, $gaps) && !$valid ? 'reduction_review_required' : null);
         return [
             'blocking' => $blocking, 'missing' => $missing,
@@ -211,12 +211,17 @@ final class BillingReductionReview
             if (!$ordinary) {
                 continue;
             }
+            $rates = BillingMonthlyReduction::covers($period->year_month)
+                ? array_diff_key($judgment['rates'], BillingMonthlyReduction::KINDS) : $judgment['rates'];
+            if (!$rates) {
+                continue;
+            }
             $before = (int) $ordinary->unit_count;
-            $after = BillingReductionRules::estimate($before, $judgment['rates']);
+            $after = BillingReductionRules::estimate($before, $rates);
             $difference = $before - $after;
             $impact[$detail->child_id]['units'] = ($impact[$detail->child_id]['units'] ?? 0) + $difference;
             $impact[$detail->child_id]['yen'] = ($impact[$detail->child_id]['yen'] ?? 0) + $difference * (float) $detail->unit_price_yen;
-            $impact[$detail->child_id]['days'][$date] = compact('before', 'after');
+            $impact[$detail->child_id]['days'][$date] = compact('before', 'after', 'rates');
         }
 
         return $impact;

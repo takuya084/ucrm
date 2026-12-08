@@ -229,6 +229,28 @@ test('reservation review shows separate start and end offsets and records their 
   await expect(row.getByText('予約 15:00〜16:55、実績 15:05〜17:05')).toBeVisible()
 })
 
+test('monthly reduction shows rounding differences and records an authority answer', async ({page}) => {
+  fixture('billing-monthly-reduction')
+  await login(page)
+  await visit(page, '/billing/reductions?month=2026-07', '減算の確認')
+  await page.getByRole('link', {name:'架空配布児童 01', exact:true}).first().click()
+  const monthly = page.locator('#monthly-reduction')
+  await expect(monthly.getByText('候補間の単位数の差 1単位', {exact:false})).toBeVisible()
+  await monthly.getByText(/算定候補 1/).click()
+  await expect(monthly.getByText(/計算前 650.*減算分 7単位/)).toBeVisible()
+  await monthly.getByLabel('照会先').selectOption('nhif')
+  await monthly.getByLabel('回答日').fill('2026-08-01')
+  await monthly.getByLabel('回答元（機関名・担当部署）').fill('架空県国保連 請求担当')
+  await monthly.getByLabel('根拠資料（資料名・版・ページまたは回答記録）').fill('架空照会票 令和8年8月1日回答')
+  await monthly.getByLabel('回答内容と単位数の計算根拠').fill('架空の回答資料で6単位の減算と記載方法を確認しました。')
+  await monthly.getByLabel('業務継続計画未策定減算（63Z061）').fill('6')
+  await monthly.getByRole('button', {name:'照会結果と単位数を記録'}).click()
+  await expect(monthly.getByText('照会結果に基づく単位数を記録済みです。明細との一致を確定前に確認します。')).toBeVisible()
+  await expect(monthly.getByRole('link', {name:'請求ボードで明細を再計算'})).toBeVisible()
+  await monthly.getByText('照会結果の履歴（1件）').click()
+  await expect(monthly.getByText(/架空県国保連 請求担当/)).toBeVisible()
+})
+
 test('preflight from the billing board shows dated reasons and records who reviewed', async ({page}) => {
   fixture('billing-workflow')
   await login(page)

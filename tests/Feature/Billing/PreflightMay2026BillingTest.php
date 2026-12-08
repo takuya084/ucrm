@@ -214,7 +214,7 @@ class PreflightMay2026BillingTest extends TestCase
     public function test_wrong_effective_month_is_rejected(): void
     {
         $this->master();
-        ServiceCodeMaster::query()->update(['valid_from' => '2026-06-01', 'valid_to' => null]);
+        ServiceCodeMaster::where('service_code', '990002')->update(['valid_from' => '2026-06-01', 'valid_to' => null]);
         $this->plan();
         $this->reject('base_code_period_mismatch', fn () => $this->calculate());
         $this->noNewBilling();
@@ -232,7 +232,7 @@ class PreflightMay2026BillingTest extends TestCase
     {
         $this->master();
         $this->plan();
-        $duplicate = ServiceCodeMaster::first()->replicate();
+        $duplicate = ServiceCodeMaster::where('service_code', '990002')->sole()->replicate();
         $duplicate->service_code = '990003';
         $duplicate->save();
         $this->reject('base_code_ambiguous', fn () => $this->calculate());
@@ -243,7 +243,7 @@ class PreflightMay2026BillingTest extends TestCase
     {
         $this->master();
         $this->plan();
-        $other = ServiceCodeMaster::first()->replicate();
+        $other = ServiceCodeMaster::where('service_code', '990002')->sole()->replicate();
         $other->service_code = '990003';
         $other->conditions = ['time_category' => 1, 'max_capacity' => 10];
         $other->save();

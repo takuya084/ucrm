@@ -210,7 +210,8 @@ final class BillingPreflight
             }
         }
         foreach ($decision['missing'] ?? [] as $date => $finding) {
-            $checks[] = $this->finding('reduction', 'blocked', 'reduction_claim_unmatched', $date, ['date' => $date]);
+            $checks[] = $this->finding('reduction', 'blocked', $finding['state'] === 'monthly_review'
+                ? 'reduction_monthly_confirmation_required' : 'reduction_claim_unmatched', $date, ['date' => $date]);
         }
         return $checks;
     }

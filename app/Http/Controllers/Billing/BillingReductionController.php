@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
-use App\Models\{BillingPeriod, BillingReductionConfirmation, BillingReductionEvidence, BusinessContinuityPlan, Child, Facility, PreventionCommittee, SelfEvaluation};
-use App\Services\Billing\{BillingClaimScope, BillingMonth, BillingReductionReview, BillingReductionRules};
+use App\Models\{AuditLog, BillingMonthlyReductionResolution, BillingPeriod, BillingReductionConfirmation, BillingReductionEvidence, BusinessContinuityPlan, Child, Facility, PreventionCommittee, SelfEvaluation};
+use App\Services\Billing\{BillingClaimScope, BillingMonthlyReduction, BillingMonth, BillingReductionReview, BillingReductionRules};
 use App\Services\TransportEvidence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -14,7 +14,7 @@ use Inertia\Inertia;
 
 final class BillingReductionController extends Controller
 {
-    public function index(Request $request, BillingReductionReview $service)
+    public function index(Request $request, BillingReductionReview $service, BillingMonthlyReduction $monthly)
     {
         $facility = $this->facilityId();
         $month = BillingMonth::resolve($request, true);
@@ -25,6 +25,23 @@ final class BillingReductionController extends Controller
             ->orderBy('name_kana')->get(['id', 'name']);
         $selected = $children->firstWhere('id', $request->integer('child_id'));
         abort_if($request->filled('child_id') && !$selected, 404);
+        $openMonthly = [];
+        $monthlyResults = [];
+        if ($period && BillingMonthlyReduction::covers($month)) {
+            $details = $period->billingDetails()->where('service_type', $type)
+                ->whereIn('child_id', array_keys($review['affected']))
+                ->whereNotIn('status', ['confirmed', 'submitted', 'corrected'])->get();
+            foreach ($details as $detail) {
+                if (TransportEvidence::paid($facility, $detail->child_id, $month)) {
+                    continue;
+                }
+                $result = $monthly->assess($detail, $review);
+                $monthlyResults[$detail->child_id] = $result;
+                if (in_array($result['state'], ['ambiguous', 'base', 'code'], true)) {
+                    $openMonthly[$detail->child_id] = $result['state'];
+                }
+            }
+        }
         $status = null;
         if ($selected) {
             $history = BillingReductionConfirmation::where([
@@ -33,9 +50,15 @@ final class BillingReductionController extends Controller
             $basis = $service->basis($facility, $month, $selected->id, $type, $review);
             $unknowns = $service->unknowns($review, $selected->id);
             $detail = $period?->billingDetails()->where('child_id', $selected->id)->where('service_type', $type)->first();
+            $calculation = $monthlyResults[$selected->id] ?? null;
+            $journal = $detail ? $monthly->history($detail)->limit(20)->get()->map(fn ($entry) => $entry->evidence + [
+                'id' => $entry->id, 'at' => $entry->created_at->copy()->timezone('Asia/Tokyo')->format('Y-m-d H:i'),
+                'current' => ($calculation['state'] ?? null) === 'manual' && $entry->id === $calculation['revision'],
+            ])->all() : [];
             $status = [
                 'basis' => $basis, 'unknowns' => $unknowns,
-                'decision' => $detail ? $service->decision($detail, $review) : null,
+                'decision' => $detail ? $service->decision($detail, $review, $calculation) : null,
+                'monthly' => $calculation ? $this->monthlyDisplay($calculation) : null, 'monthly_history' => $journal,
                 'valid' => $history->isNotEmpty() && hash_equals($history->first()->basis_hash, $basis),
                 'editable' => !BillingClaimScope::locked($facility, $month, $selected->id) && !TransportEvidence::paid($facility, $selected->id, $month),
                 'history' => $history->map(fn ($entry) => $entry->evidence
@@ -57,6 +80,9 @@ final class BillingReductionController extends Controller
             'review' => $review, 'impact' => $service->impact($period, $review, $type), 'evidence' => $evidence,
             'editable' => BillingReductionRules::covers($month) && !$period?->isLocked(),
             'selected' => $selected?->id, 'status' => $status,
+            'monthlyOpen' => $children->filter(fn ($child) => isset($openMonthly[$child->id]))
+                ->map(fn ($child) => ['id' => $child->id, 'name' => $child->name, 'state' => $openMonthly[$child->id]])->values(),
+            'monthlyCopy' => \App\Services\Billing\BillingGuide::all()['ui']['monthly_reduction'],
             'scopeEditable' => BillingReductionRules::covers($month) && (!$period?->isLocked() || !$this->scopeExists($facility, $month)),
         ]);
     }
@@ -146,6 +172,66 @@ final class BillingReductionController extends Controller
 
         return to_route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $child])
             ->with(['message' => '減算判定の確認根拠を記録しました。', 'status' => 'success']);
+    }
+
+    public function monthlyResolution(Request $request, BillingReductionReview $service, BillingMonthlyReduction $monthly)
+    {
+        $data = $request->validate($this->context() + [
+            'child_id' => ['required', 'integer'], 'basis' => ['required', 'string', 'size:64'],
+            'revision' => ['required', 'integer', 'min:0'],
+            'answer_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now('Asia/Tokyo')->toDateString()],
+            'authority' => ['required', 'in:designated_authority,nhif'],
+            'answered_by' => ['required', 'string', 'min:3', 'max:200'],
+            'reference' => ['required', 'string', 'min:5', 'max:500'],
+            'reason' => ['required', 'string', 'min:12', 'max:1000', 'not_regex:/^(確認済み|確認した|問題なし)[。！\s]*$/u'],
+            'amounts' => ['required', 'array', 'min:1', 'max:4'],
+            'amounts.*' => ['required', 'integer', 'min:0'],
+        ]);
+        $facility = $this->facilityId();
+        $month = $data['month'];
+        $type = $data['service_type'];
+        $child = (int) $data['child_id'];
+        DB::transaction(function () use ($request, $service, $monthly, $data, $facility, $month, $type, $child) {
+            Facility::whereKey($facility)->lockForUpdate()->firstOrFail();
+            Child::where('facility_id', $facility)->findOrFail($child);
+            abort_if(BillingClaimScope::locked($facility, $month, $child) || TransportEvidence::paid($facility, $child, $month), 423);
+            $period = BillingPeriod::where('facility_id', $facility)->where('year_month', $month)->firstOrFail();
+            $detail = $period->billingDetails()->where('child_id', $child)->where('service_type', $type)->firstOrFail();
+            $review = $service->forMonth($facility, $month, $type);
+            $plan = $monthly->assess($detail, $review);
+            if (!in_array($plan['state'], ['ambiguous', 'manual'], true) || !hash_equals($plan['basis'], $data['basis'])
+                || $plan['revision'] !== (int) $data['revision']) {
+                throw ValidationException::withMessages(['monthly_basis' => \App\Services\Billing\BillingGuide::text('monthly_reduction.stale')]);
+            }
+
+            $amounts = array_map('intval', $data['amounts']);
+            if (array_diff_key($plan['codes'], $amounts) || array_diff_key($amounts, $plan['codes']) || array_sum($amounts) > $plan['base_units']) {
+                throw ValidationException::withMessages(['amounts' => \App\Services\Billing\BillingGuide::text('monthly_reduction.invalid_units')]);
+            }
+
+            $entry = BillingMonthlyReductionResolution::create([
+                'facility_id' => $facility, 'year_month' => $month, 'child_id' => $child, 'service_type' => $type,
+                'actor_id' => $request->user()->id, 'basis_hash' => $plan['basis'],
+                'evidence' => array_intersect_key($data, array_flip(['authority', 'answered_by', 'answer_date', 'reference', 'reason'])) + [
+                    'amounts' => $amounts, 'reviewer' => $request->user()->name, 'base_units' => $plan['base_units'],
+                    'candidates' => $plan['candidates'],
+                ],
+            ]);
+            AuditLog::record('billing.monthly_reduction_resolved', $entry, null, ['child_id' => $child, 'month' => $month]);
+        }, 3);
+
+        return to_route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $child])
+            ->with(['message' => \App\Services\Billing\BillingGuide::text('monthly_reduction.saved'), 'status' => 'success']);
+    }
+
+    private function monthlyDisplay(array $calculation): array
+    {
+        if (isset($calculation['codes'])) {
+            $calculation['codes'] = array_map(fn ($code) => array_diff_key($code, ['ids' => true]), $calculation['codes']);
+            $calculation['days'] = array_map(fn ($day) => array_intersect_key($day, array_flip(['date', 'code', 'units'])), $calculation['days']);
+            $calculation['rows'] = array_map(fn ($row) => array_diff_key($row, ['id' => true]), $calculation['rows']);
+        }
+        return $calculation;
     }
 
     private function write(array $data, string $kind, int $child, array $fact)
