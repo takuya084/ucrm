@@ -6,6 +6,7 @@ use App\Http\Requests\BulkStoreUsageRecordRequest;
 use App\Models\Child;
 use App\Models\UsageRecord;
 use App\Services\DailyAttendanceRoster;
+use App\Services\TransportEvidence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -81,8 +82,8 @@ class UsageRecordController extends Controller
                         'pickup_done'=>(bool)$old->pickup_done,'dropoff_done'=>(bool)$old->dropoff_done,'billing_target'=>(bool)$old->billing_target];
                     $incoming=['status'=>$rec['status'],'absent_reason'=>$rec['absent_reason']??'','memo'=>$rec['memo']??'',
                         'check_in_time'=>$rec['check_in_time']??'','check_out_time'=>$rec['check_out_time']??'',
-                        'pickup_done'=>(bool)($rec['pickup_done']??false),'dropoff_done'=>(bool)($rec['dropoff_done']??false),'billing_target'=>(bool)($rec['billing_target']??true)];
-                    abort_if($current!==$incoming||$this->canonical($old->billing_context??[])!==$this->canonical($rec['billing_context']??$old->billing_context??[]),423,'確定済み児童の実績は変更できません。保留・未確定の児童だけ変更してください。');
+                        'pickup_done'=>(bool)($rec['pickup_done']??$old->pickup_done),'dropoff_done'=>(bool)($rec['dropoff_done']??$old->dropoff_done),'billing_target'=>(bool)($rec['billing_target']??true)];
+                    abort_if($current!==$incoming||!empty($rec['transport_review'])||$this->canonical($old->billing_context??[])!==$this->canonical($rec['billing_context']??$old->billing_context??[]),423,'確定済み児童の実績は変更できません。保留・未確定の児童だけ変更してください。');
                 }
                 foreach($request->records as $rec)if(!isset($existing[$rec['child_id']])&&\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$rec['child_id']))abort(423,'この児童は確定済み月に追加できません。請求ボードの月遅れ・訂正を確認してください。');
             }
@@ -100,6 +101,8 @@ class UsageRecordController extends Controller
             foreach ($request->records as $rec) {
                 if($period?->isLocked()&&\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$rec['child_id']))continue;
                 $old=UsageRecord::withTrashed()->where('facility_id',$facilityId)->where('child_id',$rec['child_id'])->whereDate('date',$dateStr)->first();
+                $transport = TransportEvidence::edited($old, $rec);
+                TransportEvidence::assertEditableWhenChanged($old, $transport);
                 $schoolDay=\App\Services\SchoolDayCalendar::value($facilityId,(int)$rec['child_id'],$dateStr);
                 $service=\App\Services\ChildServiceType::forDate($facilityId,(int)$rec['child_id'],$dateStr);
                 $ur = UsageRecord::withTrashed()->whereDate('date', $dateStr)->updateOrCreate(
@@ -110,8 +113,6 @@ class UsageRecordController extends Controller
                         'staff_id'       => $staffId,
                         'status'         => $rec['status'],
                         'absent_reason'  => $rec['absent_reason'] ?? null,
-                        'pickup_done'    => $rec['pickup_done'] ?? false,
-                        'dropoff_done'   => $rec['dropoff_done'] ?? false,
                         'billing_target'  => $rec['billing_target'] ?? true,
                         'memo'            => $rec['memo'] ?? null,
                         'billing_context'=> $rec['billing_context'] ?? $old?->billing_context,
@@ -119,7 +120,7 @@ class UsageRecordController extends Controller
                         'check_out_time'  => $rec['check_out_time'] ?? null,
                         'is_school_day'   => $schoolDay ?? $old?->is_school_day ?? true,
                         'service_type'    => $service['type'],
-                    ]
+                    ] + $transport
                 );
                 if ($ur->trashed()) {
                     $ur->restore();

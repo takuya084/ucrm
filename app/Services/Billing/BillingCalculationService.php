@@ -14,6 +14,7 @@ use App\Models\UsageRecord;
 use App\Models\AuditLog;
 use App\Models\ClaimReturn;
 use App\Models\GuardianInvoice;
+use App\Services\TransportEvidence;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -282,8 +283,8 @@ class BillingCalculationService
                 'units'                 => $baseCode->unit_count,
                 'start_time'            => $record->check_in_time,
                 'end_time'              => $record->check_out_time,
-                'is_pickup'             => $record->pickup_done,
-                'is_dropoff'            => $record->dropoff_done,
+                'is_pickup'             => TransportEvidence::performed($record, 'pickup'),
+                'is_dropoff'            => TransportEvidence::performed($record, 'dropoff'),
             ]);
         }
 

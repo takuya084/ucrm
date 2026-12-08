@@ -1165,7 +1165,9 @@ test('invalid typed attendance time is restored without a save',async({page})=>{
 
 test('billing conditions preserve actual transport defaults and save shortening and extension evidence',async({page})=>{
  fixture('billing-evidence');await login(page,'staff');await visit(page,'/usage-records?date=2026-07-01','日別の出欠・利用実績');
- await expect(page.getByLabel('迎え完了',{exact:true})).not.toBeChecked();await expect(page.getByLabel('送り完了',{exact:true})).not.toBeChecked();
+ const pickup=page.getByRole('combobox',{name:'迎え実績',exact:true});
+ const dropoff=page.getByRole('combobox',{name:'送り実績',exact:true});
+ await expect(pickup).toHaveValue('auto');await expect(dropoff).toHaveValue('auto');
  await page.getByText('請求条件（短縮・延長）',{exact:true}).click();
  async function change(action){const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/usage-records/bulk-store'&&r.request().method()==='POST');await action();expect((await saved).status()).toBe(200)}
  await change(()=>page.getByLabel('支援が計画より短くなった理由',{exact:true}).selectOption('facility'));
@@ -1175,7 +1177,8 @@ test('billing conditions preserve actual transport defaults and save shortening 
  await change(()=>page.getByLabel('基本支援の後 延長実績（分）',{exact:true}).press('Tab'));
  await page.reload();await page.getByText('請求条件（短縮・延長）',{exact:true}).click();await expect(page.getByLabel('基本支援の後 延長実績（分）',{exact:true})).toHaveValue('60');
  expect(snapshot().usage[0].billing_context).toMatchObject({shortening_reason:'facility',extension_requested:true,after_minutes:60});
- await expect(page.getByLabel('迎え完了',{exact:true})).not.toBeChecked();
+ await change(()=>pickup.selectOption('none'));
+ await page.reload();await expect(pickup).toHaveValue('none');await expect(dropoff).toHaveValue('auto');
 });
 
 test('administrator can add a future dated billing rule and keeps the previous rule visible',async({page})=>{

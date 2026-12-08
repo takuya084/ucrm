@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 final class BillingBoard
 {
  private array $catalog=[];
- public function __construct(private BillingWorkflow $workflow, private PerformanceGuardianConfirmation $guardianConfirmation){}
+ public function __construct(private BillingWorkflow $workflow, private PerformanceGuardianConfirmation $guardianConfirmation, private TransportBillingReconciliation $transport){}
  private function fail(string $code,array $values=[]):never {IssueCatalog::raise($code,$values,'board');}
  public function state(int $facility,string $month):array {
   $this->catalog=[];
@@ -21,6 +21,7 @@ final class BillingBoard
   $correctionEvents=Schema::hasTable('guardian_invoice_correction_events')?\App\Models\GuardianInvoiceCorrectionEvent::where('facility_id',$facility)->whereIn('guardian_invoice_id',$invoices->pluck('id'))->orderBy('id')->get()->groupBy('guardian_invoice_id'):collect();
   $tasks=collect($overview['steps'])->slice(1,2)->flatMap(fn($s)=>$s['tasks']);
   $guardianRows=$this->guardianConfirmation->forMonth($facility,$month)->groupBy('child_id');
+  $transportAlerts=$this->transport->forMonth(Facility::findOrFail($facility),$month,$period)->filter(fn($leg)=>$leg['alerts'])->countBy('child_id');
   $deliveries=collect($overview['steps'][4]['tasks'])->keyBy('child_id');$proxies=collect($overview['later']['proxy'])->keyBy('child_id');
   $events=Schema::hasTable('billing_workflow_events')?BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->orderBy('id')->get()->keyBy('event_key'):collect();
   $returns=ClaimReturn::where('facility_id',$facility)->whereNotIn('status',['resolved'])->with('child:id,name')->get();
@@ -93,6 +94,7 @@ final class BillingBoard
    $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$overpayment,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$allocationReview?'要確認':$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
     'cap_allocation_review'=>$allocationReview,
     'guardian_dispute_date'=>$guardianDispute['date']??null,'guardian_unconfirmed'=>$guardianUnconfirmed,
+    'transport_alerts'=>$finalized?0:$transportAlerts->get($id,0),
     'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$effectivePaid,'guardian_total'=>$effectiveTotal,
@@ -277,7 +279,9 @@ final class BillingBoard
     DB::table('school_calendar_months')->where('id',$revision->id)->update(['revision'=>(int)$revision->revision+1,'updated_at'=>now()]);
     AuditLog::record('billing.child_school_day_changed',$record,['is_school_day'=>$previous?->is_school_day],['is_school_day'=>$input['school_day']]);
    }
-   $record->update(collect($input)->only(['check_in_time','check_out_time','status','billing_target','pickup_done','dropoff_done'])->all()+['billing_context'=>$context]+$school);
+   $transport=\App\Services\TransportEvidence::edited($record,$input);
+   \App\Services\TransportEvidence::assertEditableWhenChanged($record,$transport);
+   $record->update(collect($input)->only(['check_in_time','check_out_time','status','billing_target'])->all()+['billing_context'=>$context]+$school+$transport);
   });
  }
  private function prepare(int $facility,string $month,array $rows,int $actor,array $data):array {

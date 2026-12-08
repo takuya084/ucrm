@@ -129,6 +129,53 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame(12620 - 1262, (int) $detail->insurance_amount);
     }
 
+    public function test_transport_reconciliation_explains_both_legs_and_rejects_a_stale_guardian_transport_charge(): void
+    {
+        $dropoffCode = $this->createCode('636101', 54, 'addition', ['requires_dropoff' => true], enable: true);
+        $this->facility->update(['yoyaku_business_id' => 77]);
+        $this->child->update(['yoyaku_user_id' => 501]);
+        $record = $this->createUsageRecord('2026-05-07', pickup: true);
+        $record->update(['dropoff_done' => true]);
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $detail = $period->billingDetails()->sole();
+        $record->update(\App\Services\TransportEvidence::imported($record, [
+            'pickup' => ['plan' => 'guardian', 'at' => '2026-05-07T05:00:00Z'],
+            'dropoff' => ['plan' => 'facility', 'at' => '2026-05-07T08:00:00Z'],
+        ]));
+
+        $legs = app(\App\Services\Billing\TransportBillingReconciliation::class)
+            ->forMonth($this->facility, self::YEAR_MONTH, $period, $this->child->id)->keyBy('direction');
+        $this->assertSame(['guardian_conflict', 'unsupported_claim'], $legs['pickup']['alerts']);
+        $this->assertSame('14:00', $legs['pickup']['recorded_at']);
+        $this->assertSame(1, $legs['pickup']['claimed']);
+        $this->assertSame('performed', $legs['dropoff']['actual']);
+        $this->assertSame(1, $legs['dropoff']['claimed']);
+        $this->assertSame([], $legs['dropoff']['alerts']);
+
+        $row = collect(app(\App\Services\Billing\BillingBoard::class)->state($this->facility->id, self::YEAR_MONTH)['rows'])->sole();
+        $this->assertSame(1, $row['transport_alerts']);
+        $staff = \App\Models\User::factory()->create();
+        \App\Models\Staff::create(['facility_id' => $this->facility->id, 'user_id' => $staff->id, 'name' => '架空担当者', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($staff)->get('/billing/daily-records?month='.self::YEAR_MONTH.'&transport=alerts')->assertInertia(fn ($page) => $page
+            ->has('transportRows', 1)->where('transportRows.0.direction', 'pickup')->where('transportRows.0.plan', 'guardian'));
+        try {
+            app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
+            $this->fail('The stale transport addition should block confirmation.');
+        } catch (\App\Exceptions\BillingIssueException $error) {
+            $this->assertSame('transport_claim_without_actual', $error->issueCode);
+            $this->assertSame('迎え', $error->issueValues['direction']);
+        }
+
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $detail = $period->billingDetails()->sole();
+        $additions = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'addition'))->get();
+        $this->assertSame([$dropoffCode->id], $additions->pluck('service_code_master_id')->all());
+        $base = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'base'))->sole();
+        $this->assertFalse($base->is_pickup);
+        $this->assertTrue($base->is_dropoff);
+        app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
+    }
+
     public function test_欠席日には基本報酬を算定せず欠席時対応加算のみ算定する(): void
     {
         $this->createUsageRecord('2026-05-07', 'absent_notice');

@@ -9,6 +9,7 @@ use App\Models\CopaymentCapManagement;
 use App\Models\ExternalFacility;
 use App\Models\Facility;
 use App\Services\Billing\Nhif\NhifExchangeFileBuilder;
+use App\Services\TransportEvidence;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -319,10 +320,12 @@ class NhifCsvExportService
             $snapshot=$rows->first(fn($r)=>$r->calculation_snapshot!==null)?->calculation_snapshot;
             $hours = $isAbsent ? null : round(($snapshot['base_minutes']??app(BillingTimeAssessment::class)->assess($usage,$detail->service_type)['base_minutes'])/60,2);
             $extension = $rows->first(fn ($r) => $r->is_extension);
+            $pickup = TransportEvidence::performed($usage, 'pickup');
+            $dropoff = TransportEvidence::performed($usage, 'dropoff');
 
             if (!$isAbsent) {
                 $totalHours += $hours ?? 0;
-                $transport  += ($usage->pickup_done ? 1 : 0) + ($usage->dropoff_done ? 1 : 0);
+                $transport  += (int) $pickup + (int) $dropoff;
                 if ($extension) {
                     $extensionDays++;
                 }
@@ -341,8 +344,8 @@ class NhifCsvExportService
                 14  => $isAbsent ? null : NhifExchangeFileBuilder::hhmm($usage->check_in_time),
                 15  => $isAbsent ? null : NhifExchangeFileBuilder::hhmm($usage->check_out_time),
                 16  => $hours !== null ? NhifExchangeFileBuilder::scaled($hours, 2) : null,
-                21  => (!$isAbsent && $usage->pickup_done) ? 1 : null,
-                22  => (!$isAbsent && $usage->dropoff_done) ? 1 : null,
+                21  => $pickup ? 1 : null,
+                22  => $dropoff ? 1 : null,
                 34  => $isAbsent ? null : (($detail->service_type==='houday' ? \App\Services\SchoolDayCalendar::value($usage->facility_id,$usage->child_id,$usage->date->format('Y-m-d')) : $usage->is_school_day) ? '1' : '2'), // 提供形態: 1=授業終了後, 2=休業日
                 36  => $isAbsent ? '8' : null,                                 // サービス提供の状況: 8=欠席（欠席時対応加算）
                 111 => $extension && !$isAbsent ? $this->extensionTier($extension) : null,

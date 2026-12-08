@@ -36,11 +36,12 @@ const goToDate = () => {
 }
 
 // 各行の記録を ref で管理
-const records = ref(props.rows.map(r => ({ ...r })))
+const rosterRows = () => props.rows.map(row => ({ ...row, transport_review: { ...row.transport_review } }))
+const records = ref(rosterRows())
 
 // serverTs が変わる＝サーバーから新しいデータが届いた → records を最新propsで上書き
 watch(() => props.serverTs, () => {
-  records.value = props.rows.map(r => ({ ...r }))
+  records.value = rosterRows()
   selectedDate.value = props.date
   timeClipboard.reset()
 })
@@ -64,6 +65,11 @@ let saveTimer = null
 let saveInFlight = false
 let saveRequested = false
 
+const setTransport = (row, direction) => {
+  row.transport_edits = { ...row.transport_edits, [direction]: row.transport_review[direction] }
+  autoSave()
+}
+
 // Keep a single request in flight. Rapid edits are coalesced into the latest
 // full roster after the preceding write, so an older save cannot finish last.
 const autoSave = async () => {
@@ -76,14 +82,14 @@ const autoSave = async () => {
   try {
     while (saveRequested) {
       saveRequested = false
+      const transportEdits = new Map(records.value.map(r => [r.child_id, { ...r.transport_edits }]))
       const res = await axios.post(route('usage-records.bulk-store'), {
         date:    props.date,
         records: records.value.map(r => ({
           child_id:       r.child_id,
           status:         r.status,
           absent_reason:  r.absent_reason,
-          pickup_done:    r.pickup_done,
-          dropoff_done:   r.dropoff_done,
+          transport_review: transportEdits.get(r.child_id),
           billing_target: r.billing_target,
           memo:           r.memo,
           billing_context: r.billing_context || {},
@@ -94,6 +100,9 @@ const autoSave = async () => {
       const ids = res.data.ids ?? {}
       records.value.forEach(r => {
         if (ids[r.child_id]) r.usage_record_id = ids[r.child_id]
+        for (const [direction, choice] of Object.entries(transportEdits.get(r.child_id) || {})) {
+          if (r.transport_edits?.[direction] === choice) delete r.transport_edits[direction]
+        }
       })
     }
     saveStatus.value = 'saved'
@@ -152,8 +161,7 @@ const addChild = () => {
     usage_record_id:         null,
     status:                  'attended',
     absent_reason:           '',
-    pickup_done:             false,
-    dropoff_done:            false,
+    transport_review:       { pickup: 'auto', dropoff: 'auto' },
     billing_target:          true,
     memo:                    '',
     billing_context:         {},
@@ -253,7 +261,7 @@ const changeStatus = (row, newStatus) => {
         <DisclosurePanel id="attendance-billing-help" title="利用時間・送迎・請求対象の見方">
           <dl class="space-y-2 p-3 text-sm">
             <div><dt class="font-medium">来所・退所</dt><dd>実際に利用した時刻です。送迎の予定時刻とは別に入力します。</dd></div>
-            <div><dt class="font-medium">迎え予定・送り予定</dt><dd>送迎予約システムの予定です。実際に送迎したら「迎え完了」「送り完了」をチェックします。</dd></div>
+            <div><dt class="font-medium">迎え予定・送り予定</dt><dd>送迎予約システムの予定です。実際に事業所が送迎したかを片道ごとに記録します。</dd></div>
             <div><dt class="font-medium">給付費の請求対象</dt><dd>この日の利用を請求計算に含める項目です。外すと利用・送迎が計算対象から外れます。送迎対象外でも、利用の請求には必要です。</dd></div>
           </dl>
         </DisclosurePanel>
@@ -357,8 +365,14 @@ const changeStatus = (row, newStatus) => {
                       <span v-if="row.yoyaku_dropoff_time">送り予定 {{ row.yoyaku_dropoff_time }} {{ locationLabel(row.yoyaku_dropoff_location) }}</span>
                     </p>
                     <div class="flex flex-wrap gap-3">
-                      <label class="attendance-check"><input v-model="row.pickup_done" type="checkbox" @change="autoSave" />迎え完了</label>
-                      <label class="attendance-check"><input v-model="row.dropoff_done" type="checkbox" @change="autoSave" />送り完了</label>
+                      <label v-for="(label, direction) in { pickup: '迎え実績', dropoff: '送り実績' }" :key="direction" class="attendance-check">
+                        <span>{{ label }}</span>
+                        <select v-model="row.transport_review[direction]" class="rounded border-gray-300 py-1 pr-7 text-xs" @change="setTransport(row, direction)">
+                          <option value="auto">{{ row.transport_imported?.[direction] ? '事業所送迎（取込済み）' : '未入力' }}</option>
+                          <option value="performed">事業所送迎（確認済み）</option>
+                          <option value="none">送迎なし（確認済み）</option>
+                        </select>
+                      </label>
                     </div>
                   </div>
                   <p v-else class="text-sm text-gray-500">送迎対象外</p>

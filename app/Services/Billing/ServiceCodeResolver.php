@@ -6,6 +6,7 @@ use App\Models\Facility;
 use App\Models\FacilityServiceSetting;
 use App\Models\ServiceCodeMaster;
 use App\Models\UsageRecord;
+use App\Services\TransportEvidence;
 use Illuminate\Support\Collection;
 
 /**
@@ -203,11 +204,9 @@ class ServiceCodeResolver
         }
 
         // 送迎加算: 送迎実施の場合に適用
-        if (isset($conditions['requires_pickup']) && $conditions['requires_pickup']) {
-            return $record->pickup_done;
-        }
-        if (isset($conditions['requires_dropoff']) && $conditions['requires_dropoff']) {
-            return $record->dropoff_done;
+        $direction = TransportEvidence::additionDirection($code);
+        if ($direction !== null) {
+            return TransportEvidence::performed($record, $direction);
         }
 
         // 条件が無い、または一般的な加算はデフォルト適用

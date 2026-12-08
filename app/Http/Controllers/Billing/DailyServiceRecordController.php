@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Billing;
 use App\Http\Controllers\Controller;
 use App\Models\BillingPeriod;
 use App\Models\Child;
+use App\Models\Facility;
 use App\Models\GuardianInvoice;
 use App\Services\Billing\BillingBoardPresentation;
 use App\Services\Billing\BillingClaimScope;
 use App\Services\Billing\BillingWorkflow;
 use App\Services\Billing\PerformanceGuardianConfirmation;
+use App\Services\Billing\TransportBillingReconciliation;
 use App\Services\SchoolDayCalendar;
 use Illuminate\Validation\Rule;
 use App\Models\UsageRecord;
@@ -21,13 +23,14 @@ class DailyServiceRecordController extends Controller
     /**
      * 月別の利用実績・請求確認（入力・修正は日別画面）
      */
-    public function index(Request $request, PerformanceGuardianConfirmation $confirmation)
+    public function index(Request $request, PerformanceGuardianConfirmation $confirmation, TransportBillingReconciliation $transport)
     {
         $facilityId = $this->facilityId();
         $yearMonth  = \App\Services\Billing\BillingMonth::resolve($request, true);
         $validated = $request->validate([
             'child_id' => ['nullable', 'integer', Rule::exists('children', 'id')->where('facility_id', $facilityId)],
             'guardian' => ['nullable', 'in:pending'],
+            'transport' => ['nullable', 'in:alerts'],
         ]);
         $childId = isset($validated['child_id']) ? (int) $validated['child_id'] : null;
 
@@ -93,7 +96,8 @@ class DailyServiceRecordController extends Controller
         $confirmations = $confirmation->forMonth($facilityId, $yearMonth, $childId, history: true);
         $paidChildren = GuardianInvoice::where('facility_id', $facilityId)->where('year_month', $yearMonth)
             ->get()->filter(fn (GuardianInvoice $invoice) => BillingBoardPresentation::hasPayment($invoice))->pluck('child_id');
-        $periodLocked = BillingPeriod::where('facility_id', $facilityId)->where('year_month', $yearMonth)->first()?->isLocked();
+        $period = BillingPeriod::where('facility_id', $facilityId)->where('year_month', $yearMonth)->first();
+        $periodLocked = $period?->isLocked();
         $editingLocked = $confirmations->pluck('child_id')->unique()->mapWithKeys(fn (int $id) => [
             $id => $paidChildren->contains($id) || ($periodLocked && BillingClaimScope::locked($facilityId, $yearMonth, $id)),
         ]);
@@ -102,6 +106,8 @@ class DailyServiceRecordController extends Controller
             ->map(fn ($row) => collect($row)->except(['source_hash', 'reported_at'])->all() + [
                 'editable' => !$editingLocked[$row['child_id']],
             ])->values();
+        $transportRows = $transport->forMonth(Facility::findOrFail($facilityId), $yearMonth, $period, $childId)
+            ->when(($validated['transport'] ?? null) === 'alerts', fn ($rows) => $rows->filter(fn ($row) => $row['alerts']))->values();
 
         return Inertia::render('Billing/DailyRecords/Index', [
             'grouped'   => $grouped,
@@ -112,6 +118,8 @@ class DailyServiceRecordController extends Controller
             'actualIssues' => $issues,
             'guardianConfirmations' => $confirmations,
             'guardianFilter' => $validated['guardian'] ?? null,
+            'transportRows' => $transportRows,
+            'transportFilter' => $validated['transport'] ?? null,
         ]);
     }
 

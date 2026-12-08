@@ -8,6 +8,7 @@ use App\Models\BillingPeriod;
 use App\Models\Facility;
 use App\Models\ServiceCodeMaster;
 use App\Models\UsageRecord;
+use App\Services\TransportEvidence;
 use Illuminate\Validation\ValidationException;
 
 /** Read-only gate shared by calculation, confirmation and output (including legacy data). */
@@ -107,12 +108,25 @@ class BillingCompletenessGuard
             }
         }
         $counts=[];
+        $additions = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'addition'))
+            ->with(['serviceCodeMaster', 'usageRecord'])->get()->groupBy('usage_record_id');
+        foreach ($additions->flatten(1) as $daily) {
+            $direction = TransportEvidence::additionDirection($daily->serviceCodeMaster);
+            $usage = $daily->usageRecord;
+            if ($direction !== null && (!$usage || $usage->facility_id !== $period->facility_id || $usage->child_id !== $detail->child_id
+                || $usage->date->format('Y-m') !== $period->year_month || !$usage->billing_target || !TransportEvidence::performed($usage, $direction))) {
+                IssueCatalog::raise('transport_claim_without_actual', [
+                    'date' => $usage?->date->toDateString() ?? $period->year_month,
+                    'direction' => $direction === 'pickup' ? '迎え' : '送り',
+                ]);
+            }
+        }
         $all=UsageRecord::where('facility_id',$period->facility_id)->where('child_id',$detail->child_id)->where('billing_target',true)
             ->where('date','like',$period->year_month.'%')->whereIn('status',['attended','absent_notice'])->orderBy('date')->get();
         foreach($all as $record){
             try {$expected=$this->resolver->limitedAdditions($record,$period->facility,$period->year_month,$counts);}
             catch(BaseCodeResolutionException $e){IssueCatalog::raise($e->issueCode??$e->reason,$e->issueValues+['date'=>$record->date->format('Y-m-d')]);}
-            $actual=$detail->dailyServiceRecords()->where('usage_record_id',$record->id)->whereHas('serviceCodeMaster',fn($q)=>$q->where('category','addition'))->get();
+            $actual=$additions->get($record->id,collect());
             if($actual->pluck('service_code_master_id')->sort()->values()->all()!==$expected->pluck('id')->sort()->values()->all())$this->fail($record,'addition_record_stale');
             foreach($actual as $row)if((int)$row->units!==(int)$expected->firstWhere('id',$row->service_code_master_id)->unit_count)$this->fail($record,'addition_units_stale');
             if($record->status==='attended'){

@@ -111,6 +111,11 @@ class DailyAttendanceRoster
             'absent_reason'           => $rec->absent_reason ?? '',
             'pickup_done'             => $rec->pickup_done,
             'dropoff_done'            => $rec->dropoff_done,
+            'transport_review'        => TransportEvidence::choices($rec),
+            'transport_imported'      => collect(TransportEvidence::DIRECTIONS)->mapWithKeys(fn ($direction) => [
+                $direction => isset($rec->transport_evidence['remote'][$direction]['at'])
+                    && $rec->transport_evidence['remote'][$direction]['plan'] !== 'guardian',
+            ]),
             'billing_target'          => $rec->billing_target,
             'memo'                    => $rec->memo ?? '',
             'check_in_time'           => $rec->check_in_time ? substr($rec->check_in_time, 0, 5) : '',
@@ -146,6 +151,7 @@ class DailyAttendanceRoster
             'absent_reason'           => '',
             'pickup_done'             => false,
             'dropoff_done'            => false,
+            'transport_review'        => ['pickup' => 'auto', 'dropoff' => 'auto'],
             'billing_target'          => true,
             'memo'                    => '',
             'check_in_time'           => '',
