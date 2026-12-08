@@ -362,6 +362,7 @@ final class BillingBoard
   $notices=app(BillingNoticeReview::class)->project($facility,$month,$warnings);
   if($errors)IssueCatalog::raise($errors[0]['code'],$errors[0]['values'],'board');
   if(array_filter($notices,fn($n)=>$n['blocks_submission']))IssueCatalog::raise('notice_judgement_required');
+  app(BillingPreflight::class)->recordFinalization($scoped,$actor);
   foreach($rows as $row){$case=$this->getCase($facility,$month,$row['child_id']);$case->fill(['finalized_at'=>now(),'revision'=>(int)$case->revision+1])->save();
    $detail=$period->billingDetails()->where('child_id',$row['child_id'])->sole();$detail->update(['status'=>'confirmed']);}
   if(!$period->isLocked())$period->update(['status'=>'confirmed','confirmed_by'=>auth()->user()?->staff?->id]);
