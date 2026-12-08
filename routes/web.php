@@ -268,6 +268,9 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::post('/professional-support/plans', [\App\Http\Controllers\Billing\ProfessionalSupportController::class, 'plan'])->name('billing.professional-support.plan');
     Route::post('/professional-support/sessions', [\App\Http\Controllers\Billing\ProfessionalSupportController::class, 'session'])->name('billing.professional-support.session');
     Route::post('/professional-support/month', [\App\Http\Controllers\Billing\ProfessionalSupportController::class, 'month'])->name('billing.professional-support.month');
+    Route::get('/extension-support', [\App\Http\Controllers\Billing\ExtensionSupportController::class, 'index'])->name('billing.extension-support.index');
+    Route::post('/extension-support/staffing/{usageRecord}', [\App\Http\Controllers\Billing\ExtensionSupportController::class, 'staffing'])
+        ->middleware('role:admin')->name('billing.extension-support.staffing');
 
     // 実績記録票
     Route::get('/daily-records',             [DailyServiceRecordController::class, 'index'])     ->name('billing.daily-records.index');

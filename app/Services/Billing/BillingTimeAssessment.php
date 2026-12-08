@@ -11,11 +11,20 @@ class BillingTimeAssessment {
   if(!array_is_list($value))ksort($value);
   return array_map(fn($item)=>$this->canonical($item),$value);
  }
- public function plan(UsageRecord $record): ?SupportPlan {
+ public function plan(UsageRecord $record,?\Illuminate\Support\Collection $plans=null): ?SupportPlan {
   $date=$record->date->format('Y-m-d');
+  if($plans!==null)return $plans
+   ->filter(fn($p)=>$p->plan_date->toDateString()<=$date&&(!$p->valid_from||$p->valid_from->toDateString()<=$date)&&(!$p->valid_to||$p->valid_to->toDateString()>=$date))
+   ->sortByDesc(fn($p)=>[$p->plan_date->toDateString(),$p->id])->first();
   return $record->child->supportPlans()->where('plan_date','<=',$date)
    ->where(fn($q)=>$q->whereNull('valid_from')->orWhere('valid_from','<=',$date))
    ->where(fn($q)=>$q->whereNull('valid_to')->orWhere('valid_to','>=',$date))->orderByDesc('plan_date')->orderByDesc('id')->first();
+ }
+ public static function maximum(array $rules,bool $school):int {
+  return $school?$rules['school_max_minutes']:$rules['holiday_max_minutes'];
+ }
+ public static function requiredStaff(array $rules,int $children):int {
+  return $rules['staff_base']+max(0,(int)ceil(($children-$rules['staff_child_step'])/$rules['staff_child_step']));
  }
  private function fail(UsageRecord $r,string $code): never {
   $values=['date'=>$r->date->format('Y-m-d')];
@@ -42,7 +51,7 @@ class BillingTimeAssessment {
   if($serviceType==='houday'&&$school===null)$this->fail($record,'school_day_time_unknown');
   $schedule=$this->schedule($plan,(bool)$school);$planned=(int)($schedule['planned_duration_minutes']??0);
   if($planned<=0)$this->fail($record,'planned_support_missing');
-  $maximum=$school?$rules['school_max_minutes']:$rules['holiday_max_minutes'];$base=min($planned,$maximum);
+  $maximum=self::maximum($rules,(bool)$school);$base=min($planned,$maximum);
   $context=$record->billing_context??[];$in=self::minute($record->check_in_time);$out=self::minute($record->check_out_time);
   if(($in===null)!==($out===null)||($in!==null&&$out<=$in))$this->fail($record,'actual_time_invalid');
   $reason=$context['shortening_reason']??'none';
@@ -81,7 +90,7 @@ class BillingTimeAssessment {
    if($provided>$available)$this->fail($record,'extension_outside_attendance');
    if($provided<$rules['extension_plan_minimum']&&($context['extension_shortening_reason']??'none')!=='user')$this->fail($record,'extension_shortening_missing');
    $children=(int)($context[$side.'_children']??0);$staff=(int)($context[$side.'_staff']??0);$qualified=(int)($context[$side.'_qualified']??0);
-   $required=$rules['staff_base']+max(0,(int)ceil(($children-$rules['staff_child_step'])/$rules['staff_child_step']));
+   $required=self::requiredStaff($rules,$children);
    if($children<1||$staff<$required||$qualified<$rules['qualified_staff_minimum']||$qualified>$staff)$this->fail($record,'extension_staffing_unmet');
    if((int)($context[$side.'_nurses']??0)>$staff)$this->fail($record,'extension_nurses_exceed_staff');
    if($band==='medical'&&(int)($context[$side.'_nurses']??0)<1)$this->fail($record,'extension_nurse_missing');

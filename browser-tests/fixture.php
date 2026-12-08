@@ -39,7 +39,7 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
- } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other','billing-reservation-review'],true)) {
+ } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other','billing-reservation-review','billing-extension-review'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail(),$command==='billing-board'?3:2);
     $flowFixture['period']->update(['status'=>'draft']);
@@ -62,6 +62,26 @@ if ($command === 'reset') {
         foreach(['leader','staff'] as $role){$staff=Staff::where('facility_id',$facility->id)->where('role',$role)->firstOrFail();\App\Models\ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-11-30','work_type'=>'日勤']);}
     }
     if($command==='billing-workflow-no-bill')$flowFixture['period']->delete();
+    if ($command === 'billing-extension-review') {
+        $child = $flowFixture['children'][0];
+        $flowFixture['invoices'][0]->update(['payment_status'=>'unpaid','paid_at'=>null,'paid_amount'=>0,'payment_method'=>null]);
+        $child->supportPlans()->sole()->update([
+            'planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
+            'guardian_agreement'=>true,'guardian_agreement_date'=>'2026-06-01',
+            'extension_plan'=>['enabled'=>true,'reason'=>'架空の延長希望','before_minutes'=>0,'after_minutes'=>60,'model'=>'standard','band'=>'ordinary'],
+        ]);
+        UsageRecord::where('child_id',$child->id)->sole()->update([
+            'check_in_time'=>'14:00','check_out_time'=>'18:00',
+            'billing_context'=>['extension_requested'=>true,'after_minutes'=>60,'after_children'=>1,'after_staff'=>2,'after_qualified'=>1,
+                'extension_confirmed'=>true,'requirements_confirmed'=>true,'transport_excluded'=>true,'opening_minutes'=>360],
+        ]);
+        $master = \App\Models\ServiceCodeMaster::create(['service_type'=>'houday','service_code'=>'999974','service_name'=>'架空延長支援加算',
+            'category'=>'addition','unit_count'=>92,'revision_date'=>'2026-01-01','valid_from'=>'2026-01-01','conditions'=>['extension_tier'=>'standard']]);
+        \App\Models\FacilityServiceSetting::create(['facility_id'=>$ordinaryFacility->id,'service_code_master_id'=>$master->id,'is_enabled'=>true,'effective_from'=>'2026-01-01']);
+        $qualified = Staff::where('facility_id',$ordinaryFacility->id)->where('role','leader')->sole();
+        $qualified->qualifications()->create(['qualification'=>'hoikushi']);
+        $ordinaryShift->entries()->where('staff_id',$qualified->id)->update(['start_time'=>'14:00']);
+    }
     if ($command === 'billing-reservation-review') {
         $ordinaryFacility->update(['yoyaku_business_id' => 802, 'yoyaku_api_token' => 'synthetic-token']);
         $flowFixture['children'][0]->update(['yoyaku_user_id' => 8021]);

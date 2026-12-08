@@ -133,8 +133,7 @@ class ServiceCodeResolver
                 continue;
             }
             $mapping=$code->calculation_rule??[];
-            $extension=isset($mapping['extension_tier'])||isset($code->conditions['extension_tier'])||isset($code->conditions['extension_after'])||str_contains($code->service_name,'延長支援');
-            if($extension){
+            if(self::isExtensionCode($code)){
                 if($record->status!=='attended'||!($record->billing_context['extension_requested']??false))continue;
                 $assessment??=app(BillingTimeAssessment::class)->assess($record,$type);
                 $tier=$mapping['extension_tier']??$code->conditions['extension_tier']??null;
@@ -153,6 +152,12 @@ class ServiceCodeResolver
             if($matches->count()!==1)throw new \App\Exceptions\BaseCodeResolutionException('extension_code_unresolved',\App\Services\Billing\BillingGuide::text('php_4b50942818'));
         }
         return $additions;
+    }
+
+    public static function isExtensionCode(?ServiceCodeMaster $code): bool
+    {
+        return $code !== null && (isset($code->calculation_rule['extension_tier']) || isset($code->conditions['extension_tier'])
+            || isset($code->conditions['extension_after']) || str_contains($code->service_name, '延長支援'));
     }
 
     public function limitedAdditions(UsageRecord $record,Facility $facility,string $month,array &$counts): Collection {

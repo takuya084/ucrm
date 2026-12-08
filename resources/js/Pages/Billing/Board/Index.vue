@@ -41,6 +41,9 @@ const targetGuardianUnconfirmed=computed(()=>targets.value.reduce((sum,row)=>sum
 const guardianHref=(childId)=>route('billing.daily-records.index',{month:props.board.month,child_id:childId,guardian:'pending'})+'#guardian-confirmations'
 const professionalAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.professional_alerts,0))
 const targetProfessionalAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.professional_alerts,0))
+const extensionAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.extension_alerts,0))
+const targetExtensionAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.extension_alerts,0))
+const extensionHref=childId=>route('billing.extension-support.index',{month:props.board.month,child_id:childId})
 const transportAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.transport_alerts,0))
 const targetTransportAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.transport_alerts,0))
 const targetInterofficeAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.interoffice_alerts,0))
@@ -135,6 +138,10 @@ const batchOptions=computed(()=>{
     <Link :href="route('billing.professional-support.index',{month:board.month,child_id:focusChildId})" class="font-medium text-blue-800 underline">{{t('professional_support_link')}}</Link>
     <p v-if="professionalAlerts" class="mt-1 text-amber-900">{{t('professional_support_alerts',{count:professionalAlerts})}}</p>
    </div>
+   <div class="rounded-lg border bg-white p-4 text-sm" data-testid="extension-support-board">
+    <Link :href="extensionHref(focusChildId)" class="font-medium text-blue-800 underline">{{t('extension_support_link')}}</Link>
+    <p v-if="extensionAlerts" class="mt-1 text-amber-900">{{t('extension_support_alerts',{count:extensionAlerts})}}</p>
+   </div>
    <div class="rounded-lg border bg-white p-4 text-sm">
     <Link :href="route('billing.reductions.index',{month:board.month})" class="font-medium text-blue-800 underline">{{t('reduction_review_link')}}</Link>
    </div>
@@ -171,6 +178,7 @@ const batchOptions=computed(()=>{
       </Link>
       <Link v-if="row.transport_alerts" :href="transportHref(row.child_id)" class="inline-block text-sm text-blue-800 underline">{{t('transport_alerts_link')}}</Link>
       <Link v-if="row.professional_alerts" :href="route('billing.professional-support.index',{month:board.month,child_id:row.child_id})" class="inline-block text-sm text-blue-800 underline">{{t('professional_support_link')}}</Link>
+      <Link v-if="row.extension_alerts" :href="extensionHref(row.child_id)" class="block text-sm text-blue-800 underline">{{t('extension_support_link')}}</Link>
       <Link v-if="row.interoffice_alerts" :href="interofficeHref(row.child_id)" class="block text-sm text-amber-900 underline">{{t('interoffice_review_child',{count:row.interoffice_alerts})}}</Link>
       <Link v-if="row.reservation_alerts||row.reservation_unchecked" :href="reservationHref(row.child_id)" class="block text-sm text-blue-800 underline">{{t('reservation_review_child')}}</Link>
       <Link v-if="row.reduction_status" :href="route('billing.reductions.index',{month:board.month,service_type:row.service_type,child_id:row.child_id})" class="inline-block text-sm text-blue-800 underline">{{t('reduction_status_'+row.reduction_status)}}</Link>
@@ -212,6 +220,10 @@ const batchOptions=computed(()=>{
    <p v-if="operation==='prepare'&&targetProfessionalAlerts" class="rounded bg-amber-50 p-3 text-sm text-amber-900">
     {{t('professional_support_alerts',{count:targetProfessionalAlerts})}}
    </p>
+   <div v-if="operation==='prepare'&&targetExtensionAlerts" class="rounded bg-amber-50 p-3 text-sm text-amber-900">
+    <p>{{t('extension_support_alerts',{count:targetExtensionAlerts})}}</p>
+    <Link :href="extensionHref(targets.length===1?targets[0].child_id:null)" class="underline">{{t('extension_support_link')}}</Link>
+   </div>
    <p v-if="operation==='prepare'&&targetTransportAlerts" class="rounded bg-amber-50 p-3 text-sm text-amber-900">
     {{t('transport_prepare_notice',{count:targetTransportAlerts})}}
    </p>

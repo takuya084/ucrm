@@ -143,6 +143,13 @@ class BillingCompletenessGuard
         foreach ($additions->flatten(1) as $daily) {
             $direction = TransportEvidence::additionDirection($daily->serviceCodeMaster);
             $usage = $daily->usageRecord;
+            if (!$historical && ($daily->is_extension || ServiceCodeResolver::isExtensionCode($daily->serviceCodeMaster))
+                && !TransportEvidence::paid($period->facility_id, $detail->child_id, $period->year_month)
+                && (!$usage || $usage->facility_id !== $period->facility_id || $usage->child_id !== $detail->child_id
+                    || $usage->date->format('Y-m') !== $period->year_month || !$usage->billing_target || $usage->status !== 'attended'
+                    || !($usage->billing_context['extension_requested'] ?? false))) {
+                IssueCatalog::raise('extension_claim_without_actual', ['date'=>$usage?->date->toDateString() ?? $period->year_month]);
+            }
             if ($direction !== null && (!$usage || $usage->facility_id !== $period->facility_id || $usage->child_id !== $detail->child_id
                 || $usage->date->format('Y-m') !== $period->year_month || !$usage->billing_target || !TransportEvidence::performed($usage, $direction))) {
                 IssueCatalog::raise('transport_claim_without_actual', [
@@ -156,6 +163,9 @@ class BillingCompletenessGuard
         foreach($all as $record){
             try {$expected=$this->resolver->limitedAdditions($record,$period->facility,$period->year_month,$counts);}
             catch(BaseCodeResolutionException $e){IssueCatalog::raise($e->issueCode??$e->reason,$e->issueValues+['date'=>$record->date->format('Y-m-d')]);}
+            if (!$historical && $expected->contains(fn ($code) => ServiceCodeResolver::isExtensionCode($code))) {
+                app(ExtensionStaffingReview::class)->assertRecord($record, $detail->service_type);
+            }
             $actual=$additions->get($record->id,collect());
             if($actual->pluck('service_code_master_id')->sort()->values()->all()!==$expected->pluck('id')->sort()->values()->all())$this->fail($record,'addition_record_stale');
             foreach($actual as $row)if((int)$row->units!==(int)$expected->firstWhere('id',$row->service_code_master_id)->unit_count)$this->fail($record,'addition_units_stale');

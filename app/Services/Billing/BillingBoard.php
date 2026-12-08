@@ -23,6 +23,8 @@ final class BillingBoard
   $guardianRows=$this->guardianConfirmation->forMonth($facility,$month)->groupBy('child_id');
   $interoffice=app(InterofficeBillingReview::class)->forMonth($facility,$month,$overview);
   $office=Facility::findOrFail($facility);
+  $extensionAlerts=app(ExtensionSupportReview::class)->forMonth($office,$month,period:$period)
+   ->filter(fn($row)=>!$row['historical']&&$row['issues'])->countBy('child_id');
   $transportAlerts=$this->transport->forMonth($office,$month,$period)->filter(fn($leg)=>$leg['alerts'])->countBy('child_id');
   $reservation=app(ReservationAttendanceReview::class)->forMonth($office,$month,$overview);
   $reservationRows=collect($reservation['rows']);
@@ -135,6 +137,7 @@ final class BillingBoard
     'guardian_dispute_date'=>$guardianDispute['date']??null,'guardian_unconfirmed'=>$guardianUnconfirmed,
     'transport_alerts'=>$finalized?0:$transportAlerts->get($id,0),
     'professional_alerts'=>count($professionIssues),
+    'extension_alerts'=>$finalized||BillingBoardPresentation::hasPayment($invoice)?0:$extensionAlerts->get($id,0),
     'interoffice_alerts'=>$interoffice->get($id)['count']??0,
     'reservation_alerts'=>$reservationAlerts->get($id,0),
     'reservation_billing_alerts'=>$finalized?0:$reservationBilling->get($id,0),

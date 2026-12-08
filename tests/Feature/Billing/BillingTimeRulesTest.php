@@ -1,7 +1,7 @@
 <?php
 namespace Tests\Feature\Billing;
 use App\Models\{Facility,Child,UsageRecord,SupportPlan,ServiceCodeMaster,FacilityServiceSetting,BillingRuleVersion,User,Staff};
-use App\Services\Billing\{BillingTimeAssessment,BillingRules,ServiceCodeResolver,BillingCalculationService,BillingCompletenessGuard};
+use App\Services\Billing\{BillingTimeAssessment,BillingRules,ServiceCodeResolver,BillingCalculationService,BillingCompletenessGuard,ExtensionStaffingReview,ExtensionSupportReview};
 use App\Exceptions\BaseCodeResolutionException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +25,20 @@ class BillingTimeRulesTest extends TestCase {
  private function code(string $name,int $units,array $conditions=[],string $category='addition'):ServiceCodeMaster{
   $c=ServiceCodeMaster::create(['revision_date'=>'2024-04-01','service_type'=>'houday','service_code'=>(string)(990000+ServiceCodeMaster::count()),'service_name'=>$name,'unit_count'=>$units,'unit_type'=>'per_day','category'=>$category,'conditions'=>$conditions,'valid_from'=>'2024-04-01']);
   if($category==='addition')FacilityServiceSetting::create(['facility_id'=>$this->facility->id,'service_code_master_id'=>$c->id,'is_enabled'=>true,'effective_from'=>'2024-04-01']);return $c;
+ }
+ private function extensionStaff(string $qualification = '', string $role = 'staff'): Staff {
+  $person=Staff::create(['facility_id'=>$this->facility->id,'user_id'=>User::factory()->create()->id,'name'=>'架空配置職員','role'=>$role,'is_active'=>true]);
+  if($qualification)$person->qualifications()->create(['qualification'=>$qualification]);
+  return $person;
+ }
+ private function segment(Staff $person, string $from='17:00', string $to='18:00', bool $required=false, bool $nurse=false):array {
+  return ['staff_id'=>$person->id,'from'=>$from,'to'=>$to,'required'=>$required,'nurse'=>$nurse];
+ }
+ private function coverage(UsageRecord $record,array $segments): array {
+  $view=app(ExtensionStaffingReview::class)->forRecord($record,'houday');
+  return ['basis'=>$view['basis'],'revision'=>$view['revision'],'source'=>'架空の出勤簿と配置記録','sides'=>[
+   'after'=>['start'=>'17:00','end'=>'18:00','segments'=>$segments],
+  ]];
  }
  public function test_facility_shortening_uses_actual_minutes_and_user_shortening_uses_plan():void {
   $r=$this->record(['check_out_time'=>'15:00','billing_context'=>['shortening_reason'=>'facility']]);$this->assertSame(60,$this->assess($r)['base_minutes']);
@@ -81,10 +95,90 @@ class BillingTimeRulesTest extends TestCase {
  }
  public function test_calculation_snapshot_and_new_evidence_are_encrypted_and_stale_output_is_refused():void {
   $this->code('基本',600,[],'base');$this->code('迎え',54,['requires_pickup'=>true]);$this->code('延長標準',92,['extension_tier'=>'standard']);
-  $r=$this->record(['billing_context'=>$this->evidence()]);$period=app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id,'2026-11');
+  $r=$this->record(['billing_context'=>$this->evidence()]);
+  $admin=$this->extensionStaff('hoikushi','admin');$helper=$this->extensionStaff();
+  app(ExtensionStaffingReview::class)->record($this->facility->id,$r->id,$this->coverage($r,[$this->segment($admin,required:true),$this->segment($helper)]),$admin->user_id);
+  $period=app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id,'2026-11');
   $detail=$period->billingDetails->sole();$this->assertSame(692,(int)$detail->total_units);
   $pdo=DB::connection()->getPdo();foreach([['usage_records','billing_context',$r->id],['support_plans','extension_plan',$this->plan->id],['daily_service_records','calculation_snapshot',$detail->dailyServiceRecords->first()->id]] as [$table,$field,$id])$this->assertStringStartsWith(\App\Privacy\Cipher::PREFIX,$pdo->query("SELECT $field FROM $table WHERE id=".(int)$id)->fetchColumn());
   $this->artisan('privacy:verify')->assertSuccessful();$r->update(['pickup_done'=>true]);$this->expectException(\Illuminate\Validation\ValidationException::class);app(BillingCompletenessGuard::class)->assertDetail($detail->fresh());
+ }
+ public function test_monthly_review_warns_about_extension_candidates_and_missing_charge_selection():void {
+  $this->travelTo(now('Asia/Tokyo')->setDate(2026,12,8));
+  $school=$this->record();$holiday=$this->record(['date'=>'2026-11-03','check_in_time'=>'10:00','check_out_time'=>'15:30','billing_context'=>['after_minutes'=>30]],false);
+  $this->record(['date'=>'2026-11-04','check_in_time'=>'10:00','check_out_time'=>'15:00'],false);
+  $rows=app(ExtensionSupportReview::class)->forMonth($this->facility,'2026-11')->keyBy('usage_id');
+  $this->assertSame([$school->id,$holiday->id],$rows->keys()->all());
+  $this->assertSame(180,$rows[$school->id]['base_limit']);
+  $this->assertSame(['extension_record_review'],$rows[$school->id]['issues']);
+  $this->assertSame(300,$rows[$holiday->id]['base_limit']);
+  $this->assertSame(['extension_charge_not_selected'],$rows[$holiday->id]['issues']);
+  $this->assertNull($rows[$school->id]['expected_code']);
+ }
+ public function test_missing_actual_staffing_blocks_the_added_charge_even_with_confirmed_counts():void {
+  $this->code('基本',600,[],'base');$this->code('延長標準',92,['extension_tier'=>'standard']);
+  $this->record(['billing_context'=>$this->evidence()]);
+  try { app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id,'2026-11');$this->fail('実配置のない算定が通過しました'); }
+  catch(\App\Exceptions\BillingIssueException $e){$this->assertSame('extension_staffing_actual_missing',$e->issueCode);}
+  $this->assertDatabaseCount('daily_service_records',0);
+ }
+ public function test_other_designations_and_unplanned_extension_are_routed_to_individual_review():void {
+  $this->travelTo(now('Asia/Tokyo')->setDate(2026,12,8));
+  $r=$this->record(['billing_context'=>$this->evidence()]);
+  $review=app(ExtensionSupportReview::class);
+  $this->plan->update(['extension_plan'=>array_replace($this->plan->extension_plan,['model'=>'other'])]);
+  $this->assertSame(['extension_model_unsupported'],$review->forMonth($this->facility,'2026-11')->sole()['issues']);
+  $this->plan->update(['extension_plan'=>array_replace($this->plan->extension_plan,['model'=>'standard','after_minutes'=>0])]);
+  $this->assertSame(['extension_side_unplanned'],$review->forMonth($this->facility,'2026-11')->sole()['issues']);
+  $this->expectException(BaseCodeResolutionException::class);
+  $this->assess($r->fresh());
+ }
+ public function test_staffing_uses_actual_intervals_counts_distinct_workers_and_accepts_handover():void {
+  $record=$this->record(['billing_context'=>$this->evidence()]);
+  $admin=$this->extensionStaff('hoikushi','admin');$helper=$this->extensionStaff();$relief=$this->extensionStaff();
+  $this->actingAs($admin->user);
+  $post=fn(array $segments)=>$this->postJson(route('billing.extension-support.staffing',$record),$this->coverage($record,$segments));
+  $post([$this->segment($admin,required:true),$this->segment($admin,required:true),$this->segment($helper,'17:10')])->assertRedirect();
+  $service=app(ExtensionStaffingReview::class);$result=$service->forRecord($record,'houday');
+  $this->assertFalse($result['passes']);
+  $this->assertSame(['from'=>1020,'to'=>1030,'count'=>1,'qualified'=>1,'nurses'=>0],$result['checks']['after']['gaps'][0]);
+  $source=\App\Models\BillingExtensionStaffing::sole();
+  $this->assertStringNotContainsString('架空の出勤簿',$source->getRawOriginal('evidence'));
+  $post([$this->segment($admin,required:true),$this->segment($helper,'17:00','17:30'),$this->segment($relief,'17:30')])->assertRedirect();
+  $this->assertTrue($service->forRecord($record,'houday')['passes']);
+  $this->get(route('billing.extension-support.index',['month'=>'2026-11','usage_id'=>$record->id]))->assertInertia(fn($p)=>
+   $p->component('Billing/ExtensionSupport')->has('staffing.history',2)->where('staffing.passes',true));
+  $record->update(['dropoff_done'=>true]);
+  $this->assertFalse($service->forRecord($record->fresh(),'houday')['current']);
+ }
+ public function test_medical_staffing_uses_the_qualification_register_and_stays_within_facility():void {
+  $this->plan->update(['extension_plan'=>array_replace($this->plan->extension_plan,['band'=>'medical'])]);
+  $record=$this->record(['billing_context'=>$this->evidence(['after_nurses'=>1])]);
+  $admin=$this->extensionStaff('jidou_hattatsu_kanri','admin');$helper=$this->extensionStaff();
+  $this->actingAs($admin->user);$path=route('billing.extension-support.staffing',$record);
+  $foreign=Staff::create(['facility_id'=>Facility::create(['name'=>'別施設'])->id,'user_id'=>User::factory()->create()->id,'name'=>'別施設職員','role'=>'staff']);
+  $this->postJson($path,$this->coverage($record,[$this->segment($admin,required:true),$this->segment($foreign,nurse:true)]))->assertNotFound();
+  $this->postJson($path,$this->coverage($record,[$this->segment($admin,required:true),$this->segment($helper,nurse:true)]))->assertRedirect();
+  $service=app(ExtensionStaffingReview::class);
+  $this->assertFalse($service->forRecord($record,'houday')['passes']);
+  $helper->qualifications()->create(['qualification'=>'kango']);
+  $this->assertFalse($service->forRecord($record,'houday')['current']);
+  $this->postJson($path,$this->coverage($record,[$this->segment($admin,required:true),$this->segment($helper,nurse:true)]))->assertRedirect();
+  $this->assertTrue($service->forRecord($record,'houday')['passes']);
+  $this->actingAs($helper->user)->postJson($path,$this->coverage($record,[$this->segment($admin,required:true)]))->assertForbidden();
+ }
+ public function test_confirmed_extension_remains_readable_without_new_staffing_evidence():void {
+  $this->code('基本',600,[],'base');$this->code('延長標準',92,['extension_tier'=>'standard']);
+  $r=$this->record(['billing_context'=>$this->evidence()]);
+  $admin=$this->extensionStaff('hoikushi','admin');$helper=$this->extensionStaff();
+  $payload=$this->coverage($r,[$this->segment($admin,required:true),$this->segment($helper)]);
+  app(ExtensionStaffingReview::class)->record($this->facility->id,$r->id,$payload,$admin->user_id);
+  $period=app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id,'2026-11');
+  $detail=$period->billingDetails()->sole();$period->update(['status'=>'confirmed']);$detail->update(['status'=>'confirmed']);
+  \App\Models\BillingExtensionStaffing::query()->delete(); // Simulate a claim from before the staffing review was introduced.
+  app(BillingCompletenessGuard::class)->assertDetail($detail->fresh());
+  $this->actingAs($admin->user)->postJson(route('billing.extension-support.staffing',$r),$payload)->assertStatus(423);
+  $this->assertSame(692,(int)$detail->fresh()->total_units);
  }
  public function test_shortening_affects_the_persisted_base_code_and_export_snapshot():void {
   $this->code('基本短時間',100,['time_category'=>1],'base');$this->code('基本標準',200,['time_category'=>2],'base');

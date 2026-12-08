@@ -21,6 +21,8 @@ final class BillingGuide
  }
  private static function copy():array {return [
     'ui' => [
+        'extension_support_link' => '延長支援加算を確認する',
+        'extension_support_alerts' => '延長支援で確認が必要な記録が{count}件あります。実施状況・配置・請求明細を確認してください。',
         'reservation_review_link' => '予約日時と利用実績を照合する',
         'reservation_review_alerts' => 'P-YOYAKUの予約と利用実績に確認事項が{count}件あります。',
         'reservation_review_unchecked' => '予約を取得できていない実績が{count}件あります。',

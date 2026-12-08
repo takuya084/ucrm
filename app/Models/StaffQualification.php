@@ -10,6 +10,8 @@ class StaffQualification extends Model
     const TYPES = [
         'hoikushi'       => ['name' => '保育士',       'color' => 'blue'],
         'jidou_shidouin' => ['name' => '児童指導員',   'color' => 'green'],
+        'jidou_hattatsu_kanri' => ['name' => '児童発達支援管理責任者', 'color' => 'green'],
+        'kango'          => ['name' => '看護職員',     'color' => 'blue'],
         'pt'             => ['name' => 'PT',           'color' => 'purple'],
         'ot'             => ['name' => 'OT',           'color' => 'purple'],
         'st'             => ['name' => 'ST',           'color' => 'purple'],
