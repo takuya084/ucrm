@@ -20,6 +20,11 @@ use Illuminate\Support\Facades\DB;
  */
 class CopaymentCapService
 {
+    // 第6 Ⅰ 2 (2) の障害児通所支援。旧登録値もこの区分に含める。
+    private const PRIORITY_SERVICE_TYPES = [
+        'child_development', 'after_school', 'home_visit', 'visit_support', 'jidou', 'houday',
+    ];
+
     /**
      * 児童の月間上限管理を計算
      */
@@ -86,12 +91,9 @@ class CopaymentCapService
                 ->with('billingPeriod.facility')
                 ->get();
 
-            $totalCopayment = 0;
-
             foreach ($billingDetails as $detail) {
                 $facility = $detail->billingPeriod->facility;
                 $copayment = $detail->copayment_amount;
-                $totalCopayment += $copayment;
 
                 CopaymentCapDetail::create([
                     'copayment_cap_management_id' => $management->id,
@@ -110,7 +112,6 @@ class CopaymentCapService
             foreach ($certificate->externalFacilities as $externalFacility) {
                 $prev = $previousExternalAmounts->get($externalFacility->id);
                 $copayment = $prev?->copayment_amount ?? 0;
-                $totalCopayment += $copayment;
 
                 CopaymentCapDetail::create([
                     'copayment_cap_management_id' => $management->id,
@@ -122,6 +123,7 @@ class CopaymentCapService
                     'copayment_amount'            => $copayment,
                     'adjusted_amount'             => $copayment,
                     'is_managing_facility'        => false,
+                    'amounts_recorded'            => $prev ? $prev->amounts_recorded : false,
                 ]);
             }
 
@@ -136,7 +138,9 @@ class CopaymentCapService
      *
      * 既定は国保連の上限額管理事務の標準である「管理事業所優先充当方式」:
      *   1. 管理事業所が自事業所の利用者負担を上限額まで優先的に充当
-     *   2. 残額を協力事業所（明細登録順）に順次充当
+     *   2. 残額を同順位の協力事業所の総費用額が多い順に充当
+     * こども家庭庁「障害児通所給付費に係る通所給付決定事務等について」
+     * 令和8年3月版 第6 Ⅲ 2 (2) オ
      * 自治体が按分方式を指定している場合は config(billing.cap_allocation_method)
      * を 'proportional' に設定する。
      */
@@ -146,7 +150,7 @@ class CopaymentCapService
         int $totalCopayment,
         int $managingFacilityId
     ): void {
-        $details = $management->details()->orderBy('id')->get();
+        $details = $management->details;
 
         if (config('billing.cap_allocation_method', 'priority') === 'proportional') {
             $this->allocateProportionally($details, $capAmount, $totalCopayment, $managingFacilityId);
@@ -175,11 +179,9 @@ class CopaymentCapService
             $remaining -= $adjusted;
         }
 
-        // 2. 協力事業所へ残額を順次充当
-        foreach ($details as $detail) {
-            if ($detail->facility_id === $managingFacilityId) {
-                continue;
-            }
+        $partners = $details->reject(fn (CopaymentCapDetail $detail) => $detail->facility_id === $managingFacilityId)
+            ->sortByDesc(fn (CopaymentCapDetail $detail) => (int) $detail->total_amount);
+        foreach ($partners as $detail) {
             $adjusted = min($remaining, (int) $detail->copayment_amount);
             $detail->update(['adjusted_amount' => $adjusted]);
             $remaining -= $adjusted;
@@ -259,13 +261,23 @@ class CopaymentCapService
         DB::transaction(function () use ($management) {
             $management=$this->lockMutable($management);
             $details = $management->load('details')->details;
-            $totalCopayment = (int) $details->sum('copayment_amount');
             $capAmount = $management->cap_amount;
             $managingFacilityId = $management->managing_facility_id;
+            $own = $details->firstWhere('facility_id', $managingFacilityId);
+            $ownReachesCap = $own && (int) $own->copayment_amount >= $capAmount;
+            $totalCopayment = (int) $details->sum('copayment_amount');
+            if ($issue = $this->allocationIssue($management)) {
+                $pending = ['status' => 'draft'];
+                if ($issue !== 'cap_external_amounts_unrecorded') {
+                    $pending['total_copayment'] = $totalCopayment;
+                }
+                $management->update($pending);
+                return;
+            }
+
             $management->update(['status' => in_array($management->status, ['sent', 'received', 'confirmed'], true) ? $management->status : 'created']);
 
-            $own = $details->firstWhere('facility_id', $managingFacilityId);
-            if ($own && (int) $own->copayment_amount >= $capAmount) {
+            if ($ownReachesCap) {
                 $this->allocateByPriority($details, $capAmount, $managingFacilityId);
                 $management->update(['total_copayment' => $totalCopayment, 'adjusted_copayment' => $capAmount, 'management_result' => '1']);
                 $this->syncBillingDetails($management->fresh('details'));
@@ -287,6 +299,79 @@ class CopaymentCapService
             $this->allocateAmongFacilities($management, $capAmount, $totalCopayment, $managingFacilityId);
             $this->syncBillingDetails($management->fresh('details'));
         });
+    }
+
+    public function allocationIssue(CopaymentCapManagement $management): ?string
+    {
+        $management->loadMissing('details');
+        $own = $management->details->firstWhere('facility_id', $management->managing_facility_id);
+        $remaining = (int) $management->cap_amount - (int) $own?->copayment_amount;
+        if ($remaining <= 0) {
+            return null;
+        }
+
+        $partners = $management->details->reject(fn (CopaymentCapDetail $detail) => $detail->facility_id === $management->managing_facility_id);
+        if ($partners->contains(fn (CopaymentCapDetail $detail) => !$detail->hasRecordedAmounts())) {
+            return 'cap_external_amounts_unrecorded';
+        }
+        if (config('billing.cap_allocation_method', 'priority') === 'proportional' || $partners->sum('copayment_amount') <= $remaining) {
+            return null;
+        }
+
+        $chargedPartners = $partners->filter(fn (CopaymentCapDetail $detail) => $detail->copayment_amount > 0);
+        $chargedPartners->loadMissing('billableFacility');
+        if ($chargedPartners->contains(fn (CopaymentCapDetail $detail) => !in_array($detail->billableFacility?->service_type, self::PRIORITY_SERVICE_TYPES, true))) {
+            return 'cap_service_priority_unknown';
+        }
+
+        // The official rules do not resolve equal costs at the point where the remaining cap runs out.
+        foreach ($chargedPartners->sortByDesc('total_amount')->groupBy('total_amount') as $sameCost) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $groupCopayment = (int) $sameCost->sum('copayment_amount');
+            if ($sameCost->count() > 1 && $groupCopayment > $remaining) {
+                return 'cap_priority_tie';
+            }
+            $remaining -= $groupCopayment;
+        }
+
+        return null;
+    }
+
+    public function assertReadyForConfirmation(CopaymentCapManagement $management, array $waivedPartyIds = []): void
+    {
+        $management->loadMissing('details');
+        foreach ($management->details as $detail) {
+            if (!$detail->hasRecordedAmounts() && !in_array((int) $detail->billable_facility_id, $waivedPartyIds, true)) {
+                IssueCatalog::raise('cap_external_amounts_unrecorded');
+            }
+        }
+        if ($issue = $this->allocationIssue($management)) {
+            IssueCatalog::raise($issue);
+        }
+    }
+
+    public function hasUnresolvedPriorityTie(CopaymentCapManagement $management): bool
+    {
+        return $management->status !== 'confirmed'
+            && $this->allocationIssue($management) === 'cap_priority_tie'
+            && !BillingClaimScope::locked($management->managing_facility_id, $management->year_month, $management->child_id);
+    }
+
+    public function resultOutputChildIds(int $facilityId, string $month): ?array
+    {
+        $results = CopaymentCapManagement::where('managing_facility_id', $facilityId)
+            ->where('year_month', $month)->with('details.billableFacility')->get();
+        $eligible = $results->reject(fn (CopaymentCapManagement $result) => $this->hasUnresolvedPriorityTie($result));
+        if ($eligible->count() === $results->count()) {
+            return null;
+        }
+        if ($eligible->isEmpty()) {
+            IssueCatalog::raise('cap_priority_tie');
+        }
+
+        return $eligible->pluck('child_id')->values()->all();
     }
 
     public function lockMonth(int $facilityId,string $month): void

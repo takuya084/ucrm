@@ -46,7 +46,7 @@ final class BillingBoard
    elseif(!$calculated){$state='uncalculated';$label=\App\Services\Billing\BillingGuide::text('php_6f74b26e15');$action='calculate';}
    else {
     $pending=collect($childTasks)->first(fn($t)=>!$t['done']);
-    if($pending&&!$finalized){$state='cap_wait';$label=($pending['waiting']??false)?\App\Services\Billing\BillingGuide::text('php_e585632c01'):\App\Services\Billing\BillingGuide::text('php_13cc69703f');$action='detail';$reason=$pending['label'].(!empty($pending['party_name'])?'（'.$pending['party_name'].'）':'');}
+    if($pending&&!$finalized){$state='cap_wait';$label=($pending['waiting']??false)?\App\Services\Billing\BillingGuide::text('php_e585632c01'):\App\Services\Billing\BillingGuide::text('php_13cc69703f');$action='detail';$reason=isset($pending['allocation_issue'])?$pending['reason']:$pending['label'].(!empty($pending['party_name'])?'（'.$pending['party_name'].'）':'');}
     elseif($role['role']==='unknown'&&!$finalized){$state='certificate';$label=\App\Services\Billing\BillingGuide::text('php_3b111ade15');$action='detail';$reason=\App\Services\Billing\BillingGuide::text('php_2741baeb88');}
     elseif(!$finalized){
      try{if($case===null)app(BillingCompletenessGuard::class)->assertDetail($detail);}catch(ValidationException $e){$state='calculation_error';$label=\App\Services\Billing\BillingGuide::text('php_861c2ecbec');$action='calculate';$reason=IssueCatalog::pack($e);}
@@ -81,7 +81,9 @@ final class BillingBoard
    if($overpayment&&$state==='complete')$label=\App\Services\Billing\BillingGuide::text('php_aef04714d5');
    $token=$this->workflow->hash([$id,$month,$actual['hash'],$case?->getRawOriginal(),$detail?->only(['id','total_amount','copayment_amount','copayment_cap_applied','insurance_amount','cap_result_amount','cap_management_result_code']),$invoice?->only(['id','total_amount','paid_amount','payment_status']),array_map(fn($t)=>[$t['key'],$t['token'],$t['done'],$t['event_revision']??0],$childTasks),$deliveries->get($id)['done']??false,$proxies->get($id)['done']??false]);
    $holdReason=BillingBoardPresentation::holdReason((bool)$case?->on_hold,(bool)$finalized,$invoice);
-   $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$overpayment,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
+   $allocationReview=$state==='cap_wait'&&($pending['allocation_issue']??null)==='cap_priority_tie';
+   $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$overpayment,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$allocationReview?'要確認':$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
+    'cap_allocation_review'=>$allocationReview,
     'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$effectivePaid,'guardian_total'=>$effectiveTotal,
@@ -110,7 +112,7 @@ final class BillingBoard
    $row['issue']=IssueCatalog::forRow($row,$month);
    $row=$remedies->enrich($row,$month,$certificateGroups->get($row['child_id'],collect()));
    if($row['state']==='calculation_error')$row['reason']=$row['issue']['what']??null;
-   $row['filter_group']=BillingBoardPresentation::filter($row);
+   $row['filter_group']=$row['cap_allocation_review']?'attention':BillingBoardPresentation::filter($row);
    $row['flow_stage']=BillingFlow::rowStage($row);
    if(isset($filterCounts[$row['filter_group']]))$filterCounts[$row['filter_group']]++;
    $row['disambiguation']=null;
@@ -280,7 +282,7 @@ final class BillingBoard
     if($other['calculated'])$case->calculated_hash=$other['calculation_hash'];
     $case->save();
    }
-   if(!in_array($other['child_id'],$selectedIds,true)&&!$other['on_hold']&&$other['action']!=='prepare'){
+   if(!in_array($other['child_id'],$selectedIds,true)&&!$other['on_hold']&&!$other['cap_allocation_review']&&$other['action']!=='prepare'){
     if(trim($data['reason']??'')===''||!isset($data['defer_tokens'][$other['child_id']])||!hash_equals($other['token'],$data['defer_tokens'][$other['child_id']]))$this->fail('omitted_child_reason', ['value1'=>$other['name']]);
     if(!$other['can_hold']){
      if(!($other['invoice_correction']['open']??false)&&!($other['invoice_correction']['closed']??false))$this->fail('hold_paid');

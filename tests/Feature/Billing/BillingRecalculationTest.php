@@ -153,7 +153,7 @@ class BillingRecalculationTest extends TestCase
         if($self){
             config(['billing.cap_allocation_method'=>'proportional']);
             $management=app(\App\Services\Billing\CopaymentCapService::class)->calculateCap($child,'2026-07',$this->facility->id);
-            $management->details()->where('billable_facility_type',\App\Models\ExternalFacility::class)->update(['total_amount'=>52000,'copayment_amount'=>5200]);
+            $management->details()->where('billable_facility_type',\App\Models\ExternalFacility::class)->update(['total_amount'=>52000,'copayment_amount'=>5200,'amounts_recorded'=>true]);
             app(\App\Services\Billing\CopaymentCapService::class)->recomputeAllocation($management->fresh('details'));
             $management->update(['status'=>'confirmed','confirmed_at'=>now()]);
         }else{

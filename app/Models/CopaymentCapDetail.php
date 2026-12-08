@@ -21,10 +21,12 @@ class CopaymentCapDetail extends Model
         'copayment_amount',
         'adjusted_amount',
         'is_managing_facility',
+        'amounts_recorded',
     ];
 
     protected $casts = [
         'is_managing_facility' => 'boolean',
+        'amounts_recorded' => 'boolean',
     ];
 
     public function copaymentCapManagement(): BelongsTo
@@ -45,5 +47,12 @@ class CopaymentCapDetail extends Model
     public function isExternal(): bool
     {
         return $this->billable_facility_type === ExternalFacility::class;
+    }
+
+    public function hasRecordedAmounts(): bool
+    {
+        // Older placeholders were zero in both fields. Positive amounts indicate an entry.
+        return !$this->isExternal()
+            || ($this->amounts_recorded ?? ($this->total_amount > 0 || $this->copayment_amount > 0));
     }
 }

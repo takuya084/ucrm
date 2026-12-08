@@ -59,8 +59,8 @@ class CopaymentCapController extends Controller
                 'sent_at'          => $m?->sent_at,
                 'received_at'      => $m?->received_at,
                 'confirmed_at'     => $m?->confirmed_at,
-                'result_amount'    => $m?->adjusted_copayment,
-                'management_result' => $m?->management_result,
+                'result_amount'    => $m?->status === 'draft' ? null : $m?->adjusted_copayment,
+                'management_result' => $m?->status === 'draft' ? null : $m?->management_result,
                 'remarks'          => $m?->remarks,
                 'management_id'    => $m?->id,
                 'related_count'    => $m ? $m->details->count() : 0,
@@ -95,6 +95,10 @@ class CopaymentCapController extends Controller
 
         return Inertia::render('Billing/CapManagement/Show', [
             'management' => $copaymentCapManagement,
+            'unrecordedDetailIds' => $copaymentCapManagement->details->filter(
+                fn (CopaymentCapDetail $detail) => !$detail->hasRecordedAmounts()
+                    && ($copaymentCapManagement->status !== 'confirmed' || $detail->amounts_recorded === false)
+            )->values()->modelKeys(),
             'labels'     => [
                 'status'         => CopaymentCapManagement::STATUS_LABELS,
                 'formType'       => CopaymentCapManagement::FORM_TYPE_LABELS,
@@ -119,7 +123,7 @@ class CopaymentCapController extends Controller
 
         $data = $request->validate([
             'total_amount'     => ['required', 'integer', 'min:0'],
-            'copayment_amount' => ['required', 'integer', 'min:0'],
+            'copayment_amount' => ['required', 'integer', 'min:0', 'lte:total_amount'],
         ]);
 
         DB::transaction(function () use ($copaymentCapManagement, $detail, $data) {
@@ -129,6 +133,7 @@ class CopaymentCapController extends Controller
                 'total_amount'     => $data['total_amount'],
                 'copayment_amount' => $data['copayment_amount'],
                 'adjusted_amount'  => $data['copayment_amount'],
+                'amounts_recorded' => true,
             ]);
 
             $this->capService->recomputeAllocation($management->fresh('details'));
@@ -165,7 +170,8 @@ class CopaymentCapController extends Controller
         ]);
 
         $facilityId = $this->facilityId();
-        $path = $this->csvExportService->generateCapManagementCsv($facilityId, $request->year_month);
+        $childIds = $this->capService->resultOutputChildIds($facilityId, $request->year_month);
+        $path = $this->csvExportService->generateCapManagementCsv($facilityId, $request->year_month, $childIds);
 
         return Storage::disk('local')->download($path);
     }
@@ -226,6 +232,11 @@ class CopaymentCapController extends Controller
 
         DB::transaction(function()use($copaymentCapManagement,$data){
             $m=$this->capService->lockMutable($copaymentCapManagement,$data['action']==='revert');
+            if (in_array($data['action'], ['send', 'confirm'], true)) {
+                $this->capService->assertReadyForConfirmation($m);
+                $this->capService->recomputeAllocation($m);
+                $m->refresh();
+            }
             $now=now();
             $updates=match($data['action']){
                 'send'=>['status'=>'sent','sent_at'=>$now],

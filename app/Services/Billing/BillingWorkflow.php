@@ -136,7 +136,9 @@ final class BillingWorkflow
    $listsReady=!array_filter($childLists,fn($t)=>!$t['done']);
    $management=$role==='self'?CopaymentCapManagement::where('managing_facility_id',$facilityId)->where('child_id',$child->id)->where('year_month',$month)->with('details')->first():null;
    $managed=$management?->details->first(fn($d)=>$d->facility_id===$facilityId);
-   $allocationCurrent=$managed&&$detail&&(int)$managed->total_amount===(int)$detail->total_amount&&(int)$managed->copayment_amount===(int)$detail->copayment_amount&&(int)$management->cap_amount===(int)$detail->copayment_cap;
+   $allocationIssue=$management&&$management->status!=='confirmed'&&!BillingClaimScope::locked($facilityId,$month,$child->id)
+    ?app(CopaymentCapService::class)->allocationIssue($management):null;
+   $allocationCurrent=$allocationIssue===null&&$managed&&$management->status!=='draft'&&$detail&&(int)$managed->total_amount===(int)$detail->total_amount&&(int)$managed->copayment_amount===(int)$detail->copayment_amount&&(int)$management->cap_amount===(int)$detail->copayment_cap;
    $resultSource=[$base,array_map(fn($t)=>[$t['key'],$t['done'],$t['token']],$childLists),
     $management?->only(['management_result','cap_amount']),$management?->details->map(fn($d)=>$d->only(['billable_facility_id','billable_facility_type','total_amount','copayment_amount','adjusted_amount']))->all(),
     $detail?->only(['cap_management_result_code','cap_managing_facility_code','cap_result_amount','copayment_cap_applied','insurance_amount'])];
@@ -148,6 +150,11 @@ final class BillingWorkflow
      'amount'=>$role==='self'?$managed?->adjusted_amount:$detail?->cap_result_amount,'result_code'=>$role==='self'?$management?->management_result:$detail?->cap_management_result_code,'manager_code'=>$role==='self'?$facility->facility_code:$manager?->facility_number],$legacyResultSource);
     $task['can_record']=$childActual['done']&&$listsReady&&$detail!==null&&($role==='other'||$allocationCurrent);
     $task['reason']=!$childActual['done']?\App\Services\Billing\BillingGuide::text('php_92a8874008'):(!$listsReady?\App\Services\Billing\BillingGuide::text('php_ef38f56368'):(!$detail?\App\Services\Billing\BillingGuide::text('php_9858bc7d9b'):($role==='self'&&!$allocationCurrent?\App\Services\Billing\BillingGuide::text('php_e5f491cf80'):null)));
+    if ($allocationIssue !== null && $childActual['done'] && $listsReady && $detail) {
+     $task['done']=false;
+     $task['reason']=IssueCatalog::message($allocationIssue);
+     $task['allocation_issue']=$allocationIssue;
+    }
     $resultTasks[]=$task;
     if($role==='self')foreach($parties as $party){
      $sent=$this->task($events,'result_sent:'.$child->id.':'.$party->id,\App\Services\Billing\BillingGuide::text('php_9463d21553'),[$resultSource,$task['done'],$party->only(['id','name','facility_number'])],$extra+['action'=>'result_sent','management_id'=>$management?->id,'party_id'=>$party->id,'party_name'=>$party->name],[$legacyResultSource,$task['done'],$party->only(['id','name','facility_number'])]);
@@ -278,7 +285,7 @@ final class BillingWorkflow
      if(isset($data['date']))$this->pastDate($data['date']);
      if(($data['waived']??false)&&empty($data['reason']))$this->fail('waiver_reason_required');
      if($action==='list_received')$this->saveIncomingList($facilityId,$month,$task,$data);
-     if(in_array($action,['result_self','result_other'],true))$payload+=$this->applyResult($facilityId,$month,$task,$data);
+     if(in_array($action,['result_self','result_other'],true))$payload+=$this->applyResult($facilityId,$month,$task,$data,$overview['steps'][1]['tasks']);
      if($action==='acceptance'){
       if(!in_array($data['receipt_status']??null,['accepted','rejected'],true))$this->fail('receipt_result_required');
       $payload['receipt_status']=$data['receipt_status'];$payload['done']=$data['receipt_status']==='accepted';
@@ -332,13 +339,23 @@ final class BillingWorkflow
   if(!$management||$management->managing_facility_id!==$facility)$this->fail('cap_manager_not_self');
   $line=$management->details()->where('billable_facility_type',ExternalFacility::class)->where('billable_facility_id',$task['party_id'])->first();
   if(!$line)$this->fail('cap_partner_missing');
-  $line->update(['total_amount'=>(int)$data['total_amount'],'copayment_amount'=>(int)$data['copayment_amount']]);
+  $line->update(['total_amount'=>(int)$data['total_amount'],'copayment_amount'=>(int)$data['copayment_amount'],'amounts_recorded'=>true]);
   app(CopaymentCapService::class)->calculateCap($child,$month,$facility,$facility);
  }
- private function applyResult(int $facility,string $month,array $task,array $data):array {
+ private function applyResult(int $facility,string $month,array $task,array $data,array $listTasks):array {
   $bill=$this->detail($facility,$month,$task['child_id']);app(BillingCompletenessGuard::class)->assertDetail($bill);
   if($task['action']==='result_self'){
    $management=CopaymentCapManagement::where('managing_facility_id',$facility)->where('child_id',$task['child_id'])->where('year_month',$month)->with('details')->sole();
+   if ($management->status !== 'confirmed' && !BillingClaimScope::locked($facility,$month,$task['child_id'])) {
+    $waivedPartyIds=collect($listTasks)
+     ->filter(fn ($list) => $list['child_id'] === $task['child_id'] && $list['action'] === 'list_received' && $list['done'] && ($list['record']['waived'] ?? false))
+     ->map(fn ($list) => (int) $list['party_id'])->all();
+    $cap=app(CopaymentCapService::class);
+    $cap->assertReadyForConfirmation($management,$waivedPartyIds);
+    $cap->recomputeAllocation($management);
+    $management->refresh()->load('details');
+    $bill->refresh();
+   }
    $line=$management->details->firstWhere('facility_id',$facility);
    if(!$line||(int)$line->total_amount!==(int)$bill->total_amount||(int)$line->copayment_amount!==(int)$bill->copayment_amount||(int)$management->cap_amount!==(int)$bill->copayment_cap)$this->fail('cap_source_changed');
    $amount=$line?->adjusted_amount;$code=$management->management_result;$manager=Facility::findOrFail($facility)->facility_code;

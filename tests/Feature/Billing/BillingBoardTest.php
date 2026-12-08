@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Feature\Billing;
 use App\Models\{BillingChildCase,BillingDetail,BillingExport,Child,Facility,GuardianInvoice,Staff,UsageRecord,User};
+use App\Models\{CopaymentCapManagement,ExternalFacility};
 use App\Services\Billing\{BillingBoard,BillingCalculationService,BillingClaimScope,BillingWorkflow};
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -139,6 +140,70 @@ class BillingBoardTest extends TestCase {
   $ids=$this->ids();$this->closeAll();$this->act('prepare',$ids)->assertRedirect()->assertSessionHasNoErrors();$export=BillingExport::sole();
   $this->act('send',[$ids[0]],['export_id'=>$export->id,'date'=>'2026-08-02'])->assertStatus(422);$this->assertFalse($export->fresh()->is_submitted);
   Storage::put($export->file_path,'tampered');$this->act('send',$ids,['export_id'=>$export->id,'date'=>'2026-08-02'])->assertStatus(422);$this->assertFalse($export->fresh()->is_submitted);
+ }
+
+ public function test_priority_tie_excludes_only_the_affected_child_and_month_from_results_and_submission():void {
+  [$tied,$stable,$ordinary]=$this->fixture['children'];
+  $partners=collect([1,2])->map(fn($i)=>ExternalFacility::create([
+   'facility_id'=>$this->facility->id,'name'=>'架空連携先'.$i,'service_type'=>'after_school','facility_number'=>'910000000'.$i,
+  ]));
+  foreach ([$tied,$stable] as $child) {
+   $certificate=$child->recipientCertificates()->sole();
+   $certificate->update(['is_cap_management_target'=>true,'cap_managing_facility_id'=>$this->facility->id]);
+   $certificate->externalFacilities()->attach($partners->pluck('id')->all());
+  }
+  $this->closeAll();
+  $record=function(string $key,array $data=[]):void {
+   $workflow=app(BillingWorkflow::class)->overview($this->facility->id,'2026-07',false);
+   $task=collect($workflow['steps'])->flatMap(fn($step)=>$step['tasks'])->firstWhere('key',$key);
+   $this->postJson('/billing/workflow/record',[
+    'month'=>'2026-07','key'=>$key,'token'=>$task['token'],'revision'=>$workflow['revision'],'confirmed'=>true,'data'=>$data,
+   ])->assertRedirect()->assertSessionHasNoErrors();
+  };
+  foreach ($partners as $i=>$partner) {
+   $record('list:'.$tied->id.':'.$partner->id,['total_amount'=>60000,'copayment_amount'=>6000]);
+   $record('list:'.$stable->id.':'.$partner->id,['total_amount'=>60000,'copayment_amount'=>$i===0?0:6000]);
+  }
+  foreach ($partners as $partner) {
+   $record('result_sent:'.$stable->id.':'.$partner->id);
+  }
+
+  $reports=CopaymentCapManagement::where('year_month','2026-07')->get()->keyBy('child_id');
+  $pending=$reports[$tied->id];
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$tied->id);
+  $this->assertSame('要確認',$row['label']);
+  $this->assertSame('attention',$row['filter_group']);
+  $this->assertStringContainsString('支給決定市町村',$row['reason']);
+  $this->assertSame('draft',$pending->status);
+  $this->assertSame('confirmed',$reports[$stable->id]->status);
+  $this->assertSame(4600,(int)$reports[$stable->id]->details->sum('adjusted_amount'));
+  $this->getJson('/billing/cap-management/'.$pending->id.'/pdf')->assertUnprocessable();
+  $this->get('/billing/cap-management/export?year_month=2026-07')->assertOk();
+  $standalone=mb_convert_encoding(Storage::get('billing_csv/1234567890/K412607.CSV'),'UTF-8','SJIS-win');
+  $this->assertStringNotContainsString('0000000001',$standalone);
+  $this->assertStringContainsString('0000000002',$standalone);
+  $this->get('/billing/cap-management/pdf-bundle?year_month=2026-07')->assertOk();
+  $pdfZip=new \ZipArchive();
+  $this->assertTrue($pdfZip->open(Storage::path('cap-management/cap_'.$this->facility->id.'_202607.zip')));
+  $this->assertSame(1,$pdfZip->numFiles);
+  $this->assertStringEndsWith('_'.$stable->id.'.pdf',$pdfZip->getNameIndex(0));
+  $pdfZip->close();
+
+  $this->act('prepare',[$tied->id,$stable->id])->assertUnprocessable();
+  $this->act('prepare',[$stable->id,$ordinary->id])->assertRedirect()->assertSessionHasNoErrors();
+  $export=BillingExport::sole();
+  $this->assertSame([$stable->id,$ordinary->id],$export->child_ids);
+  $this->act('send',$export->child_ids,['export_id'=>$export->id,'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $tiedBill=$this->fixture['period']->billingDetails()->where('child_id',$tied->id)->sole();
+  $this->assertSame('draft',$tiedBill->status);
+  $this->assertNull($tiedBill->cap_management_result_code);
+  $this->assertFalse(BillingChildCase::where('child_id',$tied->id)->sole()->on_hold);
+
+  $nextMonth=CopaymentCapManagement::create([
+   'child_id'=>$tied->id,'managing_facility_id'=>$this->facility->id,'year_month'=>'2026-08','cap_amount'=>4600,
+   'management_result'=>'2','status'=>'created',
+  ]);
+  $this->get('/billing/cap-management/'.$nextMonth->id.'/pdf')->assertOk();
  }
  public function test_unknown_facility_and_child_tokens_never_allow_cross_facility_actions():void {
   $other=Facility::create(['name'=>'架空別施設']);$child=Child::create(['facility_id'=>$other->id,'name'=>'架空別児童']);
