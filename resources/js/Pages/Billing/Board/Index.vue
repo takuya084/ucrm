@@ -39,6 +39,8 @@ const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+ro
 const guardianDisputes=computed(()=>props.board.rows.filter(row=>row.guardian_dispute_date).length)
 const targetGuardianUnconfirmed=computed(()=>targets.value.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
 const guardianHref=(childId)=>route('billing.daily-records.index',{month:props.board.month,child_id:childId,guardian:'pending'})+'#guardian-confirmations'
+const professionalAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.professional_alerts,0))
+const targetProfessionalAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.professional_alerts,0))
 const transportAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.transport_alerts,0))
 const targetTransportAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.transport_alerts,0))
 const transportHref=(childId)=>route('billing.daily-records.index',{month:props.board.month,child_id:childId,transport:'alerts'})+'#transport-reconciliation'
@@ -124,6 +126,10 @@ const batchOptions=computed(()=>{
     <Link :href="transportHref(focusChildId)" class="font-medium underline">{{t('transport_alerts_link')}}</Link>
     <p class="mt-1">{{t('transport_alerts_count',{count:transportAlerts})}}</p>
    </div>
+   <div class="rounded-lg border bg-white p-4 text-sm">
+    <Link :href="route('billing.professional-support.index',{month:board.month,child_id:focusChildId})" class="font-medium text-blue-800 underline">{{t('professional_support_link')}}</Link>
+    <p v-if="professionalAlerts" class="mt-1 text-amber-900">{{t('professional_support_alerts',{count:professionalAlerts})}}</p>
+   </div>
    <h2 v-if="board.office_issues.length" class="text-base font-bold text-red-900">{{t('notice_blockers')}}</h2>
    <div v-if="board.office_issues.length" role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><IssuePanel v-for="issue in board.office_issues" :key="issue.code+issue.date" :issue="issue.issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
    <details v-if="board.office_notices?.length" id="billing-notices" class="rounded-lg border border-amber-300 bg-amber-50 p-4"><summary class="cursor-pointer font-semibold text-amber-900">{{t('notice_title')}}（{{board.office_notices.length}}）</summary><div class="mt-4 space-y-4"><NoticePanel v-for="notice in board.office_notices" :key="notice.key+notice.event_revision" :notice="notice" :month="board.month" :guide="board.guide" /></div></details>
@@ -146,6 +152,7 @@ const batchOptions=computed(()=>{
        {{row.guardian_dispute_date?t('guardian_reconfirm_link'):t('guardian_unconfirmed_link',{count:row.guardian_unconfirmed})}}
       </Link>
       <Link v-if="row.transport_alerts" :href="transportHref(row.child_id)" class="inline-block text-sm text-blue-800 underline">{{t('transport_alerts_link')}}</Link>
+      <Link v-if="row.professional_alerts" :href="route('billing.professional-support.index',{month:board.month,child_id:row.child_id})" class="inline-block text-sm text-blue-800 underline">{{t('professional_support_link')}}</Link>
       <ActionGuide :action="row.action" :guide="board.guide" :open="guideDetail" />
       <Link v-if="practiceScenario[row.state]" :href="route('billing.experience',{scenario:practiceScenario[row.state]})" class="inline-block text-sm text-blue-800 underline">{{t('practice_related')}}</Link>
       <p v-if="!row.can_hold&&row.hold_reason&&!row.on_hold" class="text-xs text-slate-600">{{row.hold_reason}}</p>
@@ -180,6 +187,9 @@ const batchOptions=computed(()=>{
    </div>
    <p v-if="operation==='prepare'&&targetGuardianUnconfirmed" class="rounded bg-amber-50 p-3 text-sm text-amber-900">
     {{t('guardian_prepare_notice',{count:targetGuardianUnconfirmed})}}
+   </p>
+   <p v-if="operation==='prepare'&&targetProfessionalAlerts" class="rounded bg-amber-50 p-3 text-sm text-amber-900">
+    {{t('professional_support_alerts',{count:targetProfessionalAlerts})}}
    </p>
    <p v-if="operation==='prepare'&&targetTransportAlerts" class="rounded bg-amber-50 p-3 text-sm text-amber-900">
     {{t('transport_prepare_notice',{count:targetTransportAlerts})}}

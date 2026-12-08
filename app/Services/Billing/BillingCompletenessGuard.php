@@ -107,9 +107,21 @@ class BillingCompletenessGuard
                 $this->fail($record, 'base_line_incomplete');
             }
         }
+        $professional = app(ProfessionalSupportBilling::class);
+        $historical = in_array($detail->status, ['confirmed', 'submitted', 'corrected'], true);
+        if (!$historical) {
+            $review = $professional->assessMonth($period->facility_id, $period->year_month, $detail->child_id);
+            $differences = $professional->differences($detail, $review['charges']);
+            if ($differences && !TransportEvidence::paid($period->facility_id, $detail->child_id, $period->year_month)) {
+                IssueCatalog::raise('professional_support_claim_mismatch', ['date' => array_key_first($differences)]);
+            }
+        }
         $counts=[];
         $additions = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'addition'))
-            ->with(['serviceCodeMaster', 'usageRecord'])->get()->groupBy('usage_record_id');
+            ->with(['serviceCodeMaster', 'usageRecord'])->get()
+            ->reject(fn ($row) => ProfessionalSupportBilling::currentCode($row->serviceCodeMaster)
+                || ($period->year_month >= '2026-04' && ProfessionalSupportBilling::legacyCode($row->serviceCodeMaster)))
+            ->groupBy('usage_record_id');
         foreach ($additions->flatten(1) as $daily) {
             $direction = TransportEvidence::additionDirection($daily->serviceCodeMaster);
             $usage = $daily->usageRecord;

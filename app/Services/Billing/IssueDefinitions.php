@@ -5,6 +5,15 @@ namespace App\Services\Billing;
 final class IssueDefinitions
 {
  public static function all():array {return [
+    'professional_support_claim_mismatch' => [
+        'text' => '{date}の専門的支援実施加算と算定根拠が一致しません。',
+        'category' => 'workflow', 'title' => '専門的支援実施加算を照合',
+        'why' => '計画・実施記録・資格・月の上限と請求明細を照合するためです。',
+        'fix_label' => '専門的支援実施加算を開く', 'fix' => 'professional_support',
+        'after' => '実施日と算定対象日を確認し、請求ボードで再計算してください。',
+        'prevent' => '実施記録を日ごとに残し、請求前に対象日と上限を確認してください。',
+        'blocks' => 'submission',
+    ],
     'transport_claim_without_actual' => [
         'text' => '{date}の{direction}に、確認できる事業所送迎がないまま送迎加算が残っています。',
         'category' => 'workflow', 'title' => '送迎実績と請求の回数が一致しません',

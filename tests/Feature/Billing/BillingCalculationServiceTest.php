@@ -176,6 +176,105 @@ class BillingCalculationServiceTest extends TestCase
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
     }
 
+    public function test_professional_support_counts_only_verified_dates_and_requires_manual_selection_over_the_limit(): void
+    {
+        $code = $this->createCode('639901', 150, 'addition', [], enable: true);
+        $code->update(['service_name' => '放デイ専門的支援実施加算']);
+        $old = $this->createCode('636500', 187, 'addition', ['requires_qualification' => 'specialist'], enable: true);
+        $old->update(['service_name' => '専門的支援加算']);
+        $user = \App\Models\User::factory()->create();
+        $staff = \App\Models\Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空PT', 'role' => 'admin', 'is_active' => true]);
+        $staff->qualifications()->create(['qualification' => 'pt']);
+        $this->actingAs($user);
+        $context = ['month' => self::YEAR_MONTH, 'child_id' => $this->child->id];
+        $qualification = ['staff_id' => $staff->id, 'qualification' => 'pt', 'qualification_reference' => '架空資格台帳', 'five_years_verified' => false];
+        $this->postJson('/billing/professional-support/plans', $context + $qualification + [
+            'support_plan_id' => $this->child->supportPlans()->sole()->id, 'valid_from' => '2026-05-01', 'valid_to' => '2026-05-31',
+            'authored_on' => '2026-04-20', 'explained_on' => '2026-04-21', 'consented_on' => '2026-04-22',
+            'domains' => ['motor'], 'content' => '架空の評価・目標・支援',
+        ])->assertRedirect();
+        $plan = \App\Models\ProfessionalSupportPlan::sole();
+        $this->assertStringNotContainsString('架空の評価', $plan->getRawOriginal('evidence'));
+        $this->postJson('/billing/professional-support/month', $context + ['planned_days' => 3])->assertRedirect();
+        $otherFacility = Facility::create(['name' => '架空別施設']);
+        $otherChild = Child::create(['facility_id' => $otherFacility->id, 'name' => '架空別施設児童', 'contract_status' => 'active']);
+        $this->postJson('/billing/professional-support/month', ['child_id' => $otherChild->id] + $context + ['planned_days' => 3])->assertNotFound();
+        $dates = ['2026-05-07', '2026-05-08', '2026-05-11'];
+        $values = [];
+        foreach ($dates as $date) {
+            $usage = $this->createUsageRecord($date);
+            $usage->update(['check_in_time' => '14:00', 'check_out_time' => '17:00']);
+            $support = \App\Models\SupportRecord::create(['child_id' => $this->child->id, 'usage_record_id' => $usage->id, 'staff_id' => $staff->id, 'date' => $date]);
+            $values[$date] = $context + $qualification + [
+                'usage_record_id' => $usage->id, 'support_record_id' => $support->id, 'professional_support_plan_id' => $plan->id,
+                'start' => '14:05', 'end' => '14:35', 'content' => '架空の実施内容', 'delivery' => 'individual', 'group_verified' => false,
+            ];
+            $this->postJson('/billing/professional-support/sessions', $values[$date] + ['claim_choice' => 'auto'])->assertRedirect();
+        }
+
+        $billing = app(\App\Services\Billing\ProfessionalSupportBilling::class);
+        $review = fn () => $billing->assessMonth($this->facility->id, self::YEAR_MONTH, $this->child->id);
+        $this->assertSame(array_fill_keys($dates, 'selection'), $review()['issues']);
+        $this->assertSame([], $review()['charges']);
+        foreach ($dates as $date) {
+            $this->postJson('/billing/professional-support/sessions', $values[$date] + ['claim_choice' => 'include'])->assertRedirect();
+        }
+        $this->assertSame(array_fill_keys($dates, 'over_limit'), $review()['issues']);
+        $this->assertSame([], $review()['charges']);
+        $staff->qualifications()->create(['qualification' => 'hoikushi']);
+        $this->postJson('/billing/professional-support/sessions', ['qualification' => 'hoikushi'] + $values[$dates[2]] + ['claim_choice' => 'include'])
+            ->assertUnprocessable()->assertJsonValidationErrors('qualification');
+        $this->postJson('/billing/professional-support/sessions', ['end' => '14:34'] + $values[$dates[2]] + ['claim_choice' => 'include'])->assertRedirect();
+        $this->assertSame('duration', $review()['issues'][$dates[2]]);
+        $this->postJson('/billing/professional-support/sessions', ['delivery' => 'small_group'] + $values[$dates[2]] + ['claim_choice' => 'include'])->assertRedirect();
+        $this->assertSame('group', $review()['issues'][$dates[2]]);
+        $plan->update(['valid_to' => $dates[1]]);
+        $this->assertSame('plan', $review()['issues'][$dates[2]]);
+        $plan->update(['valid_to' => '2026-05-31']);
+        foreach ($dates as $index => $date) {
+            $this->postJson('/billing/professional-support/sessions', $values[$date] + ['claim_choice' => $index === 0 ? 'exclude' : 'include'])->assertRedirect();
+        }
+        $this->assertSame([$values[$dates[1]]['usage_record_id'], $values[$dates[2]]['usage_record_id']], array_keys($review()['charges']));
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame(['2026-05-08', '2026-05-11'], $detail->dailyServiceRecords()->where('service_code_master_id', $code->id)
+            ->with('usageRecord')->get()->map(fn ($line) => $line->usageRecord->date->toDateString())->all());
+        $this->assertSame(2, $detail->dailyServiceRecords()->where('service_code_master_id', $code->id)->count());
+        $this->assertSame(0, $detail->dailyServiceRecords()->where('service_code_master_id', $old->id)->count());
+        app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
+
+        $missed = $detail->dailyServiceRecords()->where('service_code_master_id', $code->id)->where('usage_record_id', $values[$dates[2]]['usage_record_id'])->sole();
+        $missed->delete();
+        $this->assertSame('missing_claim', $billing->differences($detail, $review()['charges'])[$dates[2]]);
+        $missed->replicate()->save();
+        $this->postJson('/billing/professional-support/month', $context + ['planned_days' => 6])->assertRedirect();
+        $this->assertSame(array_fill_keys($dates, 'different_limits'), $review()['issues']);
+        $this->assertSame([], $review()['charges']);
+        $differences = $billing->differences($detail, []);
+        $this->assertSame([$dates[1] => 'unmatched_claim', $dates[2] => 'unmatched_claim'], $differences);
+        try {
+            app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
+            $this->fail('The stale professional support charges should block confirmation.');
+        } catch (\App\Exceptions\BillingIssueException $error) {
+            $this->assertSame('professional_support_claim_mismatch', $error->issueCode);
+        }
+        $this->get('/billing/professional-support?month='.self::YEAR_MONTH.'&child_id='.$this->child->id)
+            ->assertInertia(fn ($page) => $page->component('Billing/ProfessionalSupport')->where('data.plannedDays', 6)->has('data.usage', 3));
+
+        $period->update(['status' => 'confirmed']);
+        $detail->update(['status' => 'confirmed']);
+        $this->postJson('/billing/professional-support/month', $context + ['planned_days' => 3])->assertStatus(423);
+        app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
+    }
+
+    public function test_professional_support_2026_rules_use_service_specific_boundaries(): void
+    {
+        $limit = fn ($type, $days) => \App\Services\Billing\ProfessionalSupportBilling::limit('2026-12', $type, $days);
+        $this->assertSame([2, 4, 4, 6], array_map(fn ($days) => $limit('houday', $days), [5, 6, 11, 12]));
+        $this->assertSame([4, 4, 4, 6], array_map(fn ($days) => $limit('jidou', $days), [5, 6, 11, 12]));
+        $this->assertNull(\App\Services\Billing\ProfessionalSupportBilling::limit('2027-04', 'houday', 12));
+    }
+
     public function test_欠席日には基本報酬を算定せず欠席時対応加算のみ算定する(): void
     {
         $this->createUsageRecord('2026-05-07', 'absent_notice');
