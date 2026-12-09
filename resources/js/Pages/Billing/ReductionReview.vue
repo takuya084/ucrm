@@ -4,12 +4,15 @@ import FlashMessage from '@/Components/FlashMessage.vue'
 import MonthlyReduction from './MonthlyReduction.vue'
 import NewDesignationRate from './NewDesignationRate.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object, designationHistory: Object})
 const month = ref(props.month)
 const type = ref(props.serviceType)
 const child = ref(props.selected ?? '')
+const monthlyDifferences = computed(() => props.status?.editable
+  ? props.status.decision?.missing?.[props.month]?.monthly_lines
+  : null)
 const filter = () => router.get(route('billing.reductions.index'), {month: month.value, service_type: type.value, child_id: child.value || undefined})
 const inputClass = 'mt-1 block w-full rounded border-slate-300 text-sm'
 const button = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50'
@@ -96,9 +99,10 @@ const source = {
         :month="props.month" :service-type="serviceType" :child="selected" :office="review.new_designation"
         :child-rate="status?.designation_rate" :options="designationOptions" :history="designationHistory"
         :editable="editable" :child-editable="status?.editable" />
-      <MonthlyReduction v-if="status && (status.monthly?.state && !['none','designation'].includes(status.monthly.state) || status.monthly_history.length)"
+      <MonthlyReduction v-if="status && (status.monthly?.state && !['none','designation'].includes(status.monthly.state) || status.monthly_history.length || monthlyDifferences)"
         :key="month+'-'+serviceType+'-'+selected" :copy="monthlyCopy" :month="props.month" :service-type="serviceType" :child="selected"
-        :plan="status.monthly?.state === 'designation' ? null : status.monthly" :history="status.monthly_history" :editable="status.editable" :needs-recalculation="status.decision?.missing?.[props.month]?.state === 'recalculate'" />
+        :plan="status.monthly?.state === 'designation' ? null : status.monthly" :history="status.monthly_history" :editable="status.editable"
+        :line-differences="monthlyDifferences" />
 
       <section v-if="status" class="space-y-3 rounded-lg border bg-white p-4">
         <h2 class="font-semibold">{{ name(selected) }}の請求前確認</h2>
@@ -111,7 +115,8 @@ const source = {
         </ul>
         <ul v-if="status.decision?.missing && Object.keys(status.decision.missing).length" class="space-y-1 rounded bg-amber-50 p-3 text-sm text-amber-950">
           <li v-for="(item, date) in status.decision.missing" :key="date">
-            {{ date }}　<a v-if="item.state === 'designation'" href="#new-designation-rate" class="underline">{{ monthlyCopy.states.designation }}</a>
+            {{ date }}　<a v-if="item.monthly_lines && monthlyDifferences" href="#monthly-reduction" class="underline">{{ monthlyCopy.expected_rows }}</a>
+            <a v-else-if="item.state === 'designation'" href="#new-designation-rate" class="underline">{{ monthlyCopy.states.designation }}</a>
             <template v-else>{{ item.state === 'recalculate' ? '明細の再計算が必要です。'+(item.expected ? '対象コード '+item.expected : '') : item.state === 'monthly_review' ? monthlyCopy.monthly_pending : item.state === 'scope' ? '不足は確認されています。指定類型・提供単位に対応する減算と正式コードを確認するまで確定できません。' : 'この減算に対応する正式な請求コードを照合できません。確定は保留されます。' }}</template>
           </li>
         </ul>

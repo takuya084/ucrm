@@ -79,12 +79,13 @@ final class BillingPreflightPresentation
     private static function finding(array $check, int $child, string $month, ?string $type): array
     {
         ['area' => $area, 'level' => $level, 'code' => $code, 'date' => $date, 'values' => $values, 'reason' => $reason] = $check;
-        $issue = IssueCatalog::has($code) ? IssueCatalog::describe($code, $values + ['date' => $date ?? $month]) : null;
+        $issue = IssueCatalog::has($code) ? IssueCatalog::describe($code, $values + ['date' => $date ?? $month],
+            ['child_id' => $child, 'month' => $month, 'service_type' => $type]) : null;
         return [
             'area' => BillingGuide::text('preflight.areas.'.$area), 'level' => $level, 'date' => $date,
             'message' => $issue['what'] ?? self::message($area, $code, $values),
             'reason' => $reason, 'fix' => $issue['after'] ?? BillingGuide::text('preflight.fixes.'.$area),
-            'href' => self::href($area, $child, $month, $type),
+            'href' => $code === 'reduction_monthly_recalculate' ? $issue['fixes'][0]['href'] : self::href($area, $child, $month, $type),
         ];
     }
 

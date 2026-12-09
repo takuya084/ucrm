@@ -2,7 +2,7 @@
 import {Link, useForm} from '@inertiajs/vue3'
 import {watch} from 'vue'
 
-const props = defineProps({copy: Object, month: String, serviceType: String, child: Number, plan: Object, history: Array, editable: Boolean, needsRecalculation: Boolean})
+const props = defineProps({copy: Object, month: String, serviceType: String, child: Number, plan: Object, history: Array, editable: Boolean, lineDifferences: Object})
 const initial = () => ({
   authority: '', answered_by: '', answer_date: '', reference: '', reason: '',
   amounts: Object.fromEntries(Object.keys(props.plan?.codes ?? {}).map(code => [code, ''])),
@@ -21,6 +21,23 @@ const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
 <template>
   <section id="monthly-reduction" aria-labelledby="monthly-reduction-title" class="scroll-mt-24 space-y-4 rounded-lg border bg-white p-4 text-sm">
     <h2 id="monthly-reduction-title" class="font-semibold">{{ copy.title }}</h2>
+    <div v-if="lineDifferences && editable" class="space-y-2 rounded border border-amber-300 bg-amber-50 p-3">
+      <p role="status">{{ copy.states.recalculate }}</p>
+      <ul class="space-y-2">
+        <li v-for="(difference, code) in lineDifferences" :key="code" class="tabular-nums">
+          <p class="font-medium">{{ code }}</p>
+          <p>{{ copy.saved_lines }}　<span v-if="!difference.saved_rows.length">{{ copy.line_missing }}</span></p>
+          <ul v-if="difference.saved_rows.length">
+            <li v-for="(row, index) in difference.saved_rows" :key="index">
+              {{ row.units }}{{ copy.unit }} × {{ row.count }}{{ copy.count_unit }}（{{ copy.line_total }} {{ row.total }}{{ copy.unit }}）
+            </li>
+          </ul>
+          <p>{{ copy.expected_line }}　{{ difference.units_if_recalculated === null ? copy.line_omitted : difference.units_if_recalculated + copy.unit }}</p>
+          <p v-if="difference.wrong_master">{{ copy.wrong_master }}</p>
+        </li>
+      </ul>
+      <Link :href="route('billing.workflow.index',{month,child_id:child})" class="text-blue-800 underline">{{ copy.recalculate }}</Link>
+    </div>
     <template v-if="plan && plan.state !== 'none'">
       <p role="status" :class="plan.state === 'automatic' || plan.state === 'manual' ? 'text-slate-700' : 'text-amber-950'">{{ copy.states[plan.state] }}</p>
       <ul v-if="plan.state === 'ambiguous'" class="list-disc space-y-1 pl-5 text-amber-950">
@@ -31,7 +48,6 @@ const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
         <p class="font-medium">{{ copy.expected_rows }}</p>
         <ul><li v-for="(row,code) in plan.rows" :key="code">{{ row.name }}（{{ code }}） {{ row.units }}{{ copy.unit }}</li></ul>
       </div>
-      <Link v-if="needsRecalculation" :href="route('billing.workflow.index',{month,child_id:child})" class="text-blue-800 underline">{{ copy.recalculate }}</Link>
       <div v-if="plan.candidates.length" class="space-y-3">
         <p class="text-slate-700">{{ copy.candidate_help }}</p>
         <details class="rounded border p-3">

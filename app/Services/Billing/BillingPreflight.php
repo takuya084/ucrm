@@ -257,6 +257,7 @@ final class BillingPreflight
             $checks[] = $this->finding('reduction', 'blocked', match ($finding['state']) {
                 'monthly_review' => 'reduction_monthly_confirmation_required',
                 'designation' => 'reduction_new_designation_unverified',
+                'recalculate' => isset($finding['monthly_lines']) ? 'reduction_monthly_recalculate' : 'reduction_claim_unmatched',
                 default => 'reduction_claim_unmatched',
             }, $date, ['date' => $date]);
         }

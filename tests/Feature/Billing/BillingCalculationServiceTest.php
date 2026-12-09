@@ -300,7 +300,11 @@ class BillingCalculationServiceTest extends TestCase
         $line->update(['units_per_count' => -11, 'total_units' => -11]);
         $detail->update(['total_units' => 1251]); // Matching aggregate alone cannot approve incorrect units.
         $review = app(BillingReductionReview::class)->forMonth($this->facility->id, '2026-12', 'houday');
-        $this->assertSame('reduction_claim_unmatched', app(BillingReductionReview::class)->decision($detail->fresh(), $review)['blocking']);
+        $decision = app(BillingReductionReview::class)->decision($detail->fresh(), $review);
+        $this->assertSame('reduction_claim_unmatched', $decision['blocking']);
+        $this->assertSame(['units_if_recalculated' => -12,
+            'saved_rows' => [['units' => -11, 'count' => 1, 'total' => -11]], 'wrong_master' => false],
+            $decision['missing']['2026-12']['monthly_lines']['63Z061']);
     }
 
     public function test_monthly_reduction_shows_candidates_records_authority_answer_and_invalidates_stale_units(): void
@@ -342,13 +346,23 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'billing.monthly_reduction_resolved']);
         $this->assertStringNotContainsString('架空県国保連', BillingMonthlyReductionResolution::sole()->getRawOriginal('evidence'));
         $this->patchJson(route('billing.confirm', $period))->assertUnprocessable(); // Recorded, awaiting recalculation.
+        $this->get($query)->assertInertia(fn ($page) => $page
+            ->where('monthlyOpen.0.id', $this->child->id)->where('monthlyOpen.0.state', 'recalculate')
+            ->where('status.decision.missing.2026-12.monthly_lines.63Z061.units_if_recalculated', -11)
+            ->where('status.decision.missing.2026-12.monthly_lines.63Z061.saved_rows', []));
+        $this->get(route('billing.board.preflight', ['month' => '2026-12', 'child_id' => $this->child->id]))
+            ->assertInertia(fn ($page) => $page->where('selected.monthly', fn ($findings) => $findings->contains(fn ($finding) =>
+                $finding['level'] === 'blocked'
+                && $finding['message'] === '2026-12の保存済み明細が確認済みの月単位減算と一致していません。'
+                && $finding['href'] === route('billing.workflow.index', ['month' => '2026-12', 'child_id' => $this->child->id]))));
 
         $period = $calculate();
         $detail = $period->billingDetails()->sole();
         $this->assertSame(1137, (int) $detail->total_units);
         $this->assertSame('manual', $service->assess($detail, $overview())['state']);
         $this->get($query)->assertInertia(fn ($page) => $page->where('status.monthly.state', 'manual')
-            ->where('status.monthly_history.0.answer_date', '2027-01-12')->where('status.monthly_history.0.current', true));
+            ->where('status.monthly_history.0.answer_date', '2027-01-12')->where('status.monthly_history.0.current', true)
+            ->has('monthlyOpen', 0));
         app(BillingCompletenessGuard::class)->assertPeriod($period);
 
         $source = BillingReductionEvidence::where('facility_id', $this->facility->id)->where('kind', 'bcp')->sole();
@@ -417,6 +431,10 @@ class BillingCalculationServiceTest extends TestCase
         $this->postJson($path, ['revision' => $monthly->history($detail)->firstOrFail()->id,
             'zero_line_actions' => [$code => 'omit']] + $data)->assertRedirect();
         $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $this->get(route('billing.reductions.index', ['month' => '2026-12', 'service_type' => 'houday', 'child_id' => $this->child->id]))
+            ->assertInertia(fn ($page) => $page->where('monthlyOpen.0.state', 'recalculate')
+                ->where('status.decision.missing.2026-12.monthly_lines.63Z061.units_if_recalculated', null)
+                ->where('status.decision.missing.2026-12.monthly_lines.63Z061.saved_rows.0.total', 0));
         $period = $calculate();
         $this->assertFalse($period->billingDetails()->sole()->billingDetailLines()->where('service_code', $code)->exists());
         $this->assertStringNotContainsString($code, $csv($period));

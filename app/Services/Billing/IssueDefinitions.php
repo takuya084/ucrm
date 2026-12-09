@@ -20,6 +20,14 @@ final class IssueDefinitions
         'after' => '適用される正式なサービスコードを確認し、対象の明細を再計算してください。',
         'prevent' => '減算の根拠・期間・算定コードを請求前に照合してください。', 'blocks' => 'submission',
     ],
+    'reduction_monthly_recalculate' => [
+        'text' => '{date}の保存済み明細が確認済みの月単位減算と一致していません。',
+        'category' => 'workflow', 'title' => '月単位減算の明細を再計算',
+        'why' => '照会結果や現在の減算判定に基づく単位数で請求するためです。',
+        'fix_label' => '請求ボードで明細を再計算', 'fix' => 'billing_calculation',
+        'after' => '請求ボードで対象児童の明細を再計算し、減算の確認画面で反映を確認してください。',
+        'prevent' => '照会結果や減算の判定根拠を更新したら明細を再計算してください。', 'blocks' => 'submission',
+    ],
     'reduction_monthly_confirmation_required' => [
         'text' => '{date}の月単位減算に、記載単位数または記載方法の確認が必要です。',
         'category' => 'workflow', 'title' => '月単位減算の単位数を確認', 'why' => '端数処理や重複時の取扱いによって明細の単位数が変わるためです。',
