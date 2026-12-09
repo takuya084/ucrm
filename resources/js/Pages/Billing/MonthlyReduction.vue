@@ -6,12 +6,14 @@ const props = defineProps({copy: Object, month: String, serviceType: String, chi
 const initial = () => ({
   authority: '', answered_by: '', answer_date: '', reference: '', reason: '',
   amounts: Object.fromEntries(Object.keys(props.plan?.codes ?? {}).map(code => [code, ''])),
+  zero_line_actions: {},
 })
 const form = useForm(initial())
 watch(() => [props.plan?.basis, props.plan?.revision], () => form.defaults(initial()).reset())
 const submit = () => form.transform(values => ({
   ...values, month: props.month, service_type: props.serviceType, child_id: props.child,
   basis: props.plan.basis, revision: props.plan.revision,
+  zero_line_actions: Object.fromEntries(Object.entries(values.zero_line_actions).filter(([code]) => values.amounts[code] === 0)),
 })).post(route('billing.reductions.monthly-resolution'), {preserveScroll:true})
 const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
 </script>
@@ -64,7 +66,16 @@ const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
         <label>{{ copy.reference }}<input v-model="form.reference" :class="input" minlength="5" maxlength="500" required /></label>
         <label class="sm:col-span-2">{{ copy.reason }}<textarea v-model="form.reason" :class="input" rows="2" minlength="12" maxlength="1000" required /></label>
         <p class="text-slate-700 sm:col-span-2">{{ copy.units_help }}</p>
-        <label v-for="(entry,code) in plan.codes" :key="code">{{ entry.label }}（{{ code }}）<input v-model="form.amounts[code]" :class="input" type="number" min="0" step="1" required /></label>
+        <div v-for="(entry,code) in plan.codes" :key="code" class="space-y-2">
+          <label>{{ entry.label }}（{{ code }}）<input v-model="form.amounts[code]" :class="input" type="number" min="0" step="1" required /></label>
+          <label v-if="form.amounts[code] === 0">{{ copy.zero_line_action }}（{{ code }}）
+            <select v-model="form.zero_line_actions[code]" :class="input" required>
+              <option value="" disabled></option>
+              <option value="omit">{{ copy.zero_line_actions.omit }}</option>
+              <option value="include">{{ copy.zero_line_actions.include }}</option>
+            </select>
+          </label>
+        </div>
         <ul v-if="form.hasErrors" role="alert" class="text-red-800 sm:col-span-2"><li v-for="error in form.errors" :key="error">{{ error }}</li></ul>
         <button class="justify-self-start rounded bg-blue-800 px-4 py-2 font-semibold text-white disabled:opacity-50" :disabled="form.processing">{{ copy.record }}</button>
       </form>
@@ -77,7 +88,12 @@ const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
           <p>{{ entry.answer_date }}　{{ copy.authorities[entry.authority] }}　{{ entry.answered_by }}</p>
           <p class="whitespace-pre-wrap">{{ entry.reference }}</p>
           <p class="whitespace-pre-wrap">{{ entry.reason }}</p>
-          <ul><li v-for="(units,code) in entry.amounts" :key="code">{{ code }}　{{ units }}{{ copy.unit }}</li></ul>
+          <ul>
+            <li v-for="(units,code) in entry.amounts" :key="code">
+              {{ code }}　{{ units }}{{ copy.unit }}
+              <span v-if="units === 0">（{{ copy.zero_line_actions[entry.zero_line_actions?.[code] ?? 'unrecorded'] }}）</span>
+            </li>
+          </ul>
         </li>
       </ol>
     </details>

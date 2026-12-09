@@ -186,6 +186,8 @@ final class BillingReductionController extends Controller
             'reason' => ['required', 'string', 'min:12', 'max:1000', 'not_regex:/^(確認済み|確認した|問題なし)[。！\s]*$/u'],
             'amounts' => ['required', 'array', 'min:1', 'max:4'],
             'amounts.*' => ['required', 'integer', 'min:0'],
+            'zero_line_actions' => ['sometimes', 'array', 'max:4'],
+            'zero_line_actions.*' => ['required', \Illuminate\Validation\Rule::in(BillingMonthlyReduction::ZERO_LINE_ACTIONS)],
         ]);
         $facility = $this->facilityId();
         $month = $data['month'];
@@ -208,12 +210,18 @@ final class BillingReductionController extends Controller
             if (array_diff_key($plan['codes'], $amounts) || array_diff_key($amounts, $plan['codes']) || array_sum($amounts) > $plan['base_units']) {
                 throw ValidationException::withMessages(['amounts' => \App\Services\Billing\BillingGuide::text('monthly_reduction.invalid_units')]);
             }
+            $zeroActions = $data['zero_line_actions'] ?? [];
+            $zeroAmounts = array_filter($amounts, fn (int $amount) => $amount === 0);
+            if (array_diff_key($zeroAmounts, $zeroActions) || array_diff_key($zeroActions, $zeroAmounts)) {
+                throw ValidationException::withMessages(['zero_line_actions' => \App\Services\Billing\BillingGuide::text('monthly_reduction.invalid_zero_line_actions')]);
+            }
 
             $entry = BillingMonthlyReductionResolution::create([
                 'facility_id' => $facility, 'year_month' => $month, 'child_id' => $child, 'service_type' => $type,
                 'actor_id' => $request->user()->id, 'basis_hash' => $plan['basis'],
                 'evidence' => array_intersect_key($data, array_flip(['authority', 'answered_by', 'answer_date', 'reference', 'reason'])) + [
-                    'amounts' => $amounts, 'reviewer' => $request->user()->name, 'base_units' => $plan['base_units'],
+                    'amounts' => $amounts, 'zero_line_actions' => $zeroActions,
+                    'reviewer' => $request->user()->name, 'base_units' => $plan['base_units'],
                     'candidates' => $plan['candidates'],
                 ],
             ]);
