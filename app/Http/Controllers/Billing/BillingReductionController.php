@@ -14,7 +14,7 @@ use Inertia\Inertia;
 
 final class BillingReductionController extends Controller
 {
-    public function index(Request $request, BillingReductionReview $service, BillingMonthlyReduction $monthly)
+    public function index(Request $request, BillingReductionReview $service, BillingMonthlyReduction $monthly, BillingNewDesignationRate $designation)
     {
         $facility = $this->facilityId();
         $month = BillingMonth::resolve($request, true);
@@ -58,7 +58,7 @@ final class BillingReductionController extends Controller
             $status = [
                 'basis' => $basis, 'unknowns' => $unknowns,
                 'decision' => $detail ? $service->decision($detail, $review, $calculation) : null,
-                'designation_rate' => $detail ? app(BillingNewDesignationRate::class)->assess($detail, $review['new_designation']) : null,
+                'designation_rate' => $detail ? $designation->assess($detail, $review['new_designation']) : null,
                 'monthly' => $calculation ? $this->monthlyDisplay($calculation) : null, 'monthly_history' => $journal,
                 'valid' => $history->isNotEmpty() && hash_equals($history->first()->basis_hash, $basis),
                 'editable' => !BillingClaimScope::locked($facility, $month, $selected->id) && !TransportEvidence::paid($facility, $selected->id, $month),
@@ -85,6 +85,10 @@ final class BillingReductionController extends Controller
                 ->map(fn ($child) => ['id' => $child->id, 'name' => $child->name, 'state' => $openMonthly[$child->id]])->values(),
             'monthlyCopy' => \App\Services\Billing\BillingGuide::all()['ui']['monthly_reduction'],
             'designationOptions' => ['office' => BillingNewDesignationRate::OFFICE_EXCEPTIONS, 'child' => BillingNewDesignationRate::CHILD_EXCEPTIONS],
+            'designationHistory' => $review['new_designation'] ? [
+                'office' => $designation->history($facility, $type, $month, 0),
+                'child' => $selected ? $designation->history($facility, $type, $month, $selected->id) : [],
+            ] : null,
             'scopeEditable' => BillingReductionRules::covers($month) && (!$period?->isLocked() || !$this->scopeExists($facility, $month)),
         ]);
     }
@@ -118,7 +122,7 @@ final class BillingReductionController extends Controller
             if (!hash_equals($current['revision'], $data['revision'])) {
                 throw ValidationException::withMessages(['revision' => '事業所台帳の確認記録が変わりました。画面を更新してください。']);
             }
-            $this->saveDesignationFact($request, $facility, $type, $month, 0,
+            $service->record($facility, $type, $month, 0, $request->user(),
                 collect($data)->only(['designated_on', 'opened_on', 'exception', 'reference', 'reason'])->all());
         }, 3);
 
@@ -155,21 +159,12 @@ final class BillingReductionController extends Controller
             if (!$service->supportsChildException($detail, $data['exception'], $data['claim_code'] ?? null)) {
                 throw ValidationException::withMessages(['claim_code' => '選択した配慮措置と、当月の明細に記載された報酬・加算のコードを照合してください。']);
             }
-            $this->saveDesignationFact($request, $facility, $type, $month, $child,
+            $service->record($facility, $type, $month, $child, $request->user(),
                 collect($data)->only(['basis', 'exception', 'claim_code', 'reference', 'reason'])->all());
         }, 3);
 
         return to_route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $child])
             ->with(['message' => '新規指定事業所の報酬特例の判定根拠を記録しました。', 'status' => 'success']);
-    }
-
-    private function saveDesignationFact(Request $request, int $facility, string $type, string $month, int $child, array $fact): void
-    {
-        $record = BillingReductionEvidence::updateOrCreate([
-            'facility_id' => $facility, 'service_type' => $type, 'review_month' => $month,
-            'kind' => BillingNewDesignationRate::KIND, 'scope_id' => $child,
-        ], ['evidence' => $fact + ['reviewer' => $request->user()->name, 'recorded_at' => now('Asia/Tokyo')->toDateTimeString()]]);
-        AuditLog::record('billing.new_designation_rate_reviewed', $record, null, ['child_id' => $child, 'month' => $month, 'service_type' => $type]);
     }
 
     public function scope(Request $request)

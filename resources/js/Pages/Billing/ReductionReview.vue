@@ -6,7 +6,7 @@ import NewDesignationRate from './NewDesignationRate.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
 
-const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object})
+const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object, designationHistory: Object})
 const month = ref(props.month)
 const type = ref(props.serviceType)
 const child = ref(props.selected ?? '')
@@ -94,7 +94,8 @@ const source = {
       <NewDesignationRate v-if="review.new_designation"
         :key="[month, serviceType, selected, review.new_designation.revision, status?.designation_rate?.revision, status?.designation_rate?.basis].join(':')"
         :month="props.month" :service-type="serviceType" :child="selected" :office="review.new_designation"
-        :child-rate="status?.designation_rate" :options="designationOptions" :editable="editable" :child-editable="status?.editable" />
+        :child-rate="status?.designation_rate" :options="designationOptions" :history="designationHistory"
+        :editable="editable" :child-editable="status?.editable" />
       <MonthlyReduction v-if="status && (status.monthly?.state && !['none','designation'].includes(status.monthly.state) || status.monthly_history.length)"
         :key="month+'-'+serviceType+'-'+selected" :copy="monthlyCopy" :month="props.month" :service-type="serviceType" :child="selected"
         :plan="status.monthly?.state === 'designation' ? null : status.monthly" :history="status.monthly_history" :editable="status.editable" :needs-recalculation="status.decision?.missing?.[props.month]?.state === 'recalculate'" />

@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/vue3'
 
 const props = defineProps({
   office: Object, childRate: Object, options: Object, month: String, serviceType: String, child: Number,
-  editable: Boolean, childEditable: Boolean,
+  editable: Boolean, childEditable: Boolean, history: Object,
 })
 const officeForm = useForm({
   revision: props.office.revision, designated_on: props.office.fact?.designated_on ?? props.office.configured_date ?? '',
@@ -77,6 +77,20 @@ const button = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white dis
           </form>
         </details>
       </template>
+    </template>
+    <template v-for="kind in ['office', 'child']" :key="kind">
+      <details v-if="history?.[kind]?.length" class="rounded border p-3">
+        <summary class="cursor-pointer font-medium">{{ kind === 'office' ? '事業所' : '児童' }}の確認履歴（直近20件）</summary>
+        <ol class="mt-2 divide-y">
+          <li v-for="entry in history[kind]" :key="entry.id" class="space-y-1 py-2">
+            <p>{{ entry.month }} ／ {{ options[kind][entry.fact.exception] }} ／ {{ entry.fact.recorded_at ?? '記録日時なし' }} ／ {{ entry.fact.reviewer ?? '確認者情報なし' }}</p>
+            <p v-if="kind === 'office'">指定年月日 {{ entry.fact.designated_on }} ／ 事業開始年月日 {{ entry.fact.opened_on }}</p>
+            <p v-if="entry.fact.claim_code">請求コード {{ entry.fact.claim_code }}</p>
+            <p class="whitespace-pre-wrap">参照資料 {{ entry.fact.reference }}</p>
+            <p class="whitespace-pre-wrap">判断根拠 {{ entry.fact.reason }}</p>
+          </li>
+        </ol>
+      </details>
     </template>
   </section>
 </template>

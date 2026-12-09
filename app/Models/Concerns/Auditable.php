@@ -20,10 +20,17 @@ trait Auditable
 
         static::updated(function ($model) {
             $changes = $model->getChanges();
+            $original = array_intersect_key($model->getOriginal(), $changes);
+            foreach ($model->getCasts() as $attribute => $cast) {
+                if (array_key_exists($attribute, $original) && is_string($cast)
+                    && ($cast === 'encrypted' || str_starts_with($cast, 'encrypted:'))) {
+                    $original[$attribute] = $model->getRawOriginal($attribute);
+                }
+            }
             AuditLog::record(
                 'updated',
                 $model,
-                array_intersect_key($model->getOriginal(), $changes),
+                $original,
                 $changes,
             );
         });
