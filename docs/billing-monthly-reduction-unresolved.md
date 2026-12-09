@@ -61,5 +61,7 @@
 
 事業所と児童の確認記録は暗号化して追記します。減算の確認画面で、適用月、判断根拠、参照資料、確認者、確認日時を見直せます。既存の確認記録は、次に更新する際にその時点の内容を履歴の先頭に保存します。
 
+請求前の総合チェックでは、特例の判定と参照した台帳・児童の明細の確認記録を履歴に保存します。特例の対象外となり明細に減算行がない場合も、その判断に使った根拠を確認できます。
+
 - [こども家庭庁 令和8年度報酬改定の概要（児発・放デイの特例）](https://www.cfa.go.jp/assets/contents/node/basic_page/field_ref_resources/2c5e1bb4-ee80-462b-992f-06f0d8c9b774/cead28d1/20260326_policies_shougaijishien_shisaku_r8hoshukaitei_01.pdf#page=23)
 - [厚生労働省 国保連・市町村での請求審査手順](https://www.mhlw.go.jp/content/12200000/001698009.pdf#page=2)

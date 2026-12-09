@@ -544,6 +544,64 @@ class BillingCalculationServiceTest extends TestCase
             ->where('auditable_type', BillingNewDesignationRecord::class)->get());
     }
 
+    public function test_preflight_retains_the_new_designation_exclusion_used_at_confirmation(): void
+    {
+        $this->monthlyReductionEvidence([]);
+        $this->facility->update(['designated_date' => null]);
+        $this->createCode('635705', 100, 'addition', [], enable: true);
+        $this->createUsageRecord('2026-12-04');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
+        $detail = $period->billingDetails()->sole();
+        $designation = app(BillingNewDesignationRate::class);
+        $preflight = app(BillingPreflight::class);
+        $month = '2026-12';
+        $child = $this->child->id;
+        $common = ['month' => $month, 'child_id' => $child, 'service_type' => 'houday',
+            'reason' => '架空事業所の台帳と児童の請求明細を確認しました。'];
+        $office = $designation->office($this->facility->id, 'houday', $month);
+        $this->postJson(route('billing.reductions.new-designation-office'), [
+            'revision' => $office['revision'], 'designated_on' => '2026-06-01', 'opened_on' => '2026-06-10',
+            'exception' => 'none', 'reference' => '架空事業所台帳',
+        ] + $common)->assertRedirect();
+        $record = function (string $reference) use ($designation, $detail, $common) {
+            $decision = $designation->assess($detail);
+            $this->postJson(route('billing.reductions.new-designation-rate'), [
+                'basis' => $decision['basis'], 'revision' => $decision['revision'],
+                'exception' => 'sensory', 'claim_code' => '635705', 'reference' => $reference,
+            ] + $common)->assertRedirect();
+        };
+        $read = fn () => $preflight->assess($this->facility, $month, [$child])->get($child);
+        $record('架空児童明細・初版');
+        $first = $read();
+        $this->assertNull($first['monthly_reduction']);
+        $review = ['month' => $month, 'basis' => $first['basis']];
+        $reviewUrl = route('billing.board.preflight.record', $child);
+        $this->postJson($reviewUrl, $review)->assertRedirect();
+        $record('架空児童明細・改訂版');
+        $current = $read();
+        $this->assertSame($first['checks'], $current['checks']);
+        $this->postJson($reviewUrl, $review)->assertUnprocessable()->assertJsonValidationErrors('preflight');
+
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $history = BillingPreflightRecord::orderBy('id')->get()->keyBy('kind');
+        $this->assertSame($first['new_designation'], $history['review']->result['new_designation']);
+        $this->assertSame($current['new_designation'], $history['finalize']->result['new_designation']);
+        $this->assertStringNotContainsString('635705', $history['finalize']->getRawOriginal('result'));
+        $this->assertFalse($detail->billingDetailLines()->where('service_code', '63Z006')->exists());
+        $this->get(route('billing.board.preflight', ['month' => $month, 'child_id' => $child]))
+            ->assertInertia(fn ($page) => $page->where('selected.past', true)
+                ->where('selected.history.0.new_designation.status', '適用対象外')
+                ->where('selected.history.0.new_designation.evidence.office.reference', '架空事業所台帳')
+                ->where('selected.history.0.new_designation.evidence.child.reference', '架空児童明細・改訂版')
+                ->where('selected.history.0.new_designation.evidence.child.claim_code', '635705')
+                ->missing('selected.history.0.new_designation.evidence.child.basis')
+                ->missing('selected.history.0.new_designation.office_revision')
+                ->where('selected.history.1.new_designation.evidence.child.reference', '架空児童明細・初版'));
+    }
+
     public function test_new_designation_medical_exception_requires_an_official_billed_base_code(): void
     {
         foreach ([

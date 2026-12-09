@@ -29,7 +29,31 @@ final class BillingPreflightPresentation
                 'level' => $entry['result']['level'], 'days' => count($entry['result']['days']),
                 'findings' => array_map($format, $entry['result']['checks']),
                 'monthly_reduction' => self::monthlyReduction($entry['result']['monthly_reduction'] ?? null),
+                'new_designation' => self::designation($entry['result']['new_designation'] ?? null),
             ], $history),
+        ];
+    }
+
+    private static function designation(?array $snapshot): ?array
+    {
+        if ($snapshot === null) {
+            return null;
+        }
+
+        $evidence = [];
+        foreach (['office' => BillingNewDesignationRate::OFFICE_EXCEPTIONS, 'child' => BillingNewDesignationRate::CHILD_EXCEPTIONS] as $scope => $exceptions) {
+            if ($fact = $snapshot[$scope]) {
+                $evidence[$scope] = array_intersect_key($fact, array_flip([
+                    'designated_on', 'opened_on', 'claim_code', 'reference', 'reason', 'reviewer', 'recorded_at',
+                ])) + ['exception' => $exceptions[$fact['exception']] ?? null];
+            }
+        }
+
+        return [
+            'status' => BillingGuide::text('preflight.designation.states.'.$snapshot['state']),
+            'configured_date' => $snapshot['configured_date'],
+            'office_month' => $snapshot['office_month'],
+            'evidence' => $evidence,
         ];
     }
 

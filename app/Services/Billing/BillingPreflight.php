@@ -53,6 +53,7 @@ final class BillingPreflight
             $checks = [];
             $type = $detail?->service_type;
             $monthlySnapshot = null;
+            $designationSnapshot = null;
             if (!$past) {
                 $childTasks = $tasks->get($id, collect());
                 array_push($checks,
@@ -70,7 +71,14 @@ final class BillingPreflight
                     $type ??= ChildServiceType::fromCertificates($child->recipientCertificates, $billable->min('date'))['type'];
                     $service = app(BillingReductionReview::class);
                     $review = $type ? ($reductions[$type] ??= $service->forMonth($facilityId, $month, $type)) : null;
-                    $monthly = $detail && $review ? app(BillingMonthlyReduction::class)->assess($detail, $review) : null;
+                    $designation = null;
+                    if ($detail && ($review['new_designation'] ?? null) && in_array($id, $review['coveredChildren'], true)) {
+                        $designation = app(BillingNewDesignationRate::class)->assess($detail, $review['new_designation']);
+                        if ($designation['state'] !== 'outside') {
+                            $designationSnapshot = $this->designationSnapshot($designation, $review['new_designation']);
+                        }
+                    }
+                    $monthly = $detail && $review ? app(BillingMonthlyReduction::class)->assess($detail, $review, $designation) : null;
                     array_push($checks, ...$this->reduction($id, $month, $type, $review, $detail, $monthly));
                     if ($monthly && $monthly['state'] !== 'none') {
                         $monthlySnapshot = [
@@ -93,8 +101,13 @@ final class BillingPreflight
                 $inputs[] = $monthlySnapshot;
             }
 
+            if ($designationSnapshot !== null) {
+                $inputs[] = $designationSnapshot;
+            }
+
             return [$id => ['id' => $id, 'name' => $child->name, 'past' => $past, 'basis' => $this->workflow->hash($inputs),
-                'service_type' => $type, 'days' => $days, 'checks' => $checks, 'monthly_reduction' => $monthlySnapshot]];
+                'service_type' => $type, 'days' => $days, 'checks' => $checks, 'monthly_reduction' => $monthlySnapshot,
+                'new_designation' => $designationSnapshot]];
         });
     }
 
@@ -154,9 +167,25 @@ final class BillingPreflight
             'kind' => $kind, 'basis_hash' => $row['basis'], 'result' => [
                 'days' => $row['days'], 'checks' => $row['checks'], 'level' => self::level($row['checks']),
                 'monthly_reduction' => $row['monthly_reduction'],
+                'new_designation' => $row['new_designation'],
             ],
         ]);
         AuditLog::record('billing.preflight_'.$kind, $entry, null, ['child_id' => $row['id'], 'year_month' => $month], $facility);
+    }
+
+    private function designationSnapshot(array $decision, array $office): array
+    {
+        $child = in_array($decision['state'], ['applies', 'excluded'], true) ? ($decision['fact'] ?? null) : null;
+
+        return [
+            'state' => $decision['state'],
+            'office_revision' => $office['revision'],
+            'child_revision' => $decision['revision'] ?? null,
+            'configured_date' => $office['configured_date'],
+            'office_month' => $office['effective_month'],
+            'office' => $office['fact'],
+            'child' => $child === null ? null : array_diff_key($child, ['basis' => true]),
+        ];
     }
 
     private function finding(string $area, string $level, string $code, ?string $date = null, array $values = [], ?string $reason = null): array
