@@ -216,7 +216,8 @@ class BillingCalculationService
         // 日別サービス実績を生成（加算の月回数上限をカウントしながら適用）
         $totalDays = 0;
         $additionMonthlyCounts = [];
-        $reductions = app(BillingReductionReview::class)->forMonth($facility->id, $yearMonth, $serviceType)['affected'][$child->id] ?? [];
+        $reductionReview = app(BillingReductionReview::class)->forMonth($facility->id, $yearMonth, $serviceType);
+        $reductions = $reductionReview['affected'][$child->id] ?? [];
         $professional = app(ProfessionalSupportBilling::class)->assessMonth($facility->id, $yearMonth, $child->id)['charges'];
         foreach ($usageRecords as $record) {
             $this->processUsageRecord($record, $detail, $facility, $serviceType, $yearMonth, $additionMonthlyCounts, $professional[$record->id] ?? null, $reductions[$record->date->toDateString()] ?? null);
@@ -227,6 +228,7 @@ class BillingCalculationService
 
         // 明細行を集計（サービスコード別）
         $this->aggregateDetailLines($detail);
+        app(BillingMonthlyReduction::class)->apply($detail, $reductionReview);
 
         // 処遇改善加算等の率ベース加算（基本+加算の合計単位数 × 加算率）
         $this->applyRateBasedAdditions($detail, $facility, $yearMonth);

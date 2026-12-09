@@ -1,10 +1,11 @@
 <script setup>
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
+import MonthlyReduction from './MonthlyReduction.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
 
-const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object})
+const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object})
 const month = ref(props.month)
 const type = ref(props.serviceType)
 const child = ref(props.selected ?? '')
@@ -80,6 +81,19 @@ const source = {
         <button :class="button">表示する</button>
       </form>
 
+      <section v-if="monthlyOpen.length" class="rounded-lg border bg-white p-4">
+        <h2 class="font-semibold">{{ monthlyCopy.open }}</h2>
+        <ul class="mt-2 space-y-2 text-sm">
+          <li v-for="item in monthlyOpen" :key="item.id">
+            <Link :href="route('billing.reductions.index',{month:props.month,service_type:serviceType,child_id:item.id})+'#monthly-reduction'" class="font-medium text-blue-800 underline">{{ item.name }}</Link>
+            <p class="text-slate-700">{{ monthlyCopy.states[item.state] }}</p>
+          </li>
+        </ul>
+      </section>
+      <MonthlyReduction v-if="status && (status.monthly?.state && status.monthly.state !== 'none' || status.monthly_history.length)"
+        :key="month+'-'+serviceType+'-'+selected" :copy="monthlyCopy" :month="props.month" :service-type="serviceType" :child="selected"
+        :plan="status.monthly" :history="status.monthly_history" :editable="status.editable" :needs-recalculation="status.decision?.missing?.[props.month]?.state === 'recalculate'" />
+
       <section v-if="status" class="space-y-3 rounded-lg border bg-white p-4">
         <h2 class="font-semibold">{{ name(selected) }}の請求前確認</h2>
         <p class="text-sm" role="status">{{ !Object.keys(status.unknowns).length ? '自動判定済み' : status.valid ? '担当者確認済み' : status.history.length ? '判定根拠が変わったため再確認が必要' : '判定不能' }}</p>
@@ -91,7 +105,7 @@ const source = {
         </ul>
         <ul v-if="status.decision?.missing && Object.keys(status.decision.missing).length" class="space-y-1 rounded bg-amber-50 p-3 text-sm text-amber-950">
           <li v-for="(item, date) in status.decision.missing" :key="date">
-            {{ date }}　{{ item.state === 'recalculate' ? '明細の再計算が必要です。対象コード '+item.expected : item.state === 'scope' ? '不足は確認されています。指定類型・提供単位に対応する減算と正式コードを確認するまで確定できません。' : 'この減算に対応する正式な請求コードを照合できません。確定は保留されます。' }}
+            {{ date }}　{{ item.state === 'recalculate' ? '明細の再計算が必要です。'+(item.expected ? '対象コード '+item.expected : '') : item.state === 'monthly_review' ? monthlyCopy.monthly_pending : item.state === 'scope' ? '不足は確認されています。指定類型・提供単位に対応する減算と正式コードを確認するまで確定できません。' : 'この減算に対応する正式な請求コードを照合できません。確定は保留されます。' }}
           </li>
         </ul>
         <form v-if="status.editable && Object.keys(status.unknowns).length && !status.valid" class="space-y-3 rounded border bg-slate-50 p-3" @submit.prevent="submitConfirmation">
@@ -215,13 +229,13 @@ const source = {
         <p class="text-sm text-slate-600">確認済みの減算による基本報酬への概算です。正式な請求額は、対象月に適用されるサービスコードと明細で確認してください。</p>
         <div v-for="(days, child) in review.affected" :key="child" class="border-t pt-3 text-sm">
           <h3 class="font-medium">{{ name(child) }}</h3>
-          <p v-if="impact[child]">確認済み分の概算 {{ formatNumber(impact[child].units) }}単位減（約 {{ formatNumber(Math.floor(impact[child].yen)) }}円）</p>
+          <p v-if="impact[child]">日別コード分の概算 {{ formatNumber(impact[child].units) }}単位減（約 {{ formatNumber(Math.floor(impact[child].yen)) }}円）</p>
           <p v-else>比較できる請求明細がありません。</p>
           <ul class="mt-1 space-y-1">
             <li v-for="(day, date) in days" :key="date">
               {{ date }}　{{ Object.entries(day.causes).map(([kind, rate]) => labels[kind] + ' 基本報酬' + rate + '%').join('、') }}
               <span v-if="day.alternatives.length" class="text-amber-900"> ／ 同率の重複は一方を請求に適用</span>
-              <span v-if="impact[child]?.days[date]" class="block text-xs text-slate-600">基本 {{ impact[child].days[date].before }}単位 × {{ Object.values(day.rates).map(rate => rate+'%').join(' × ') }} → 約{{ impact[child].days[date].after }}単位（割合を掛けるたびに四捨五入）</span>
+              <span v-if="impact[child]?.days[date]" class="block text-xs text-slate-600">基本 {{ impact[child].days[date].before }}単位 × {{ Object.values(impact[child].days[date].rates).map(rate => rate+'%').join(' × ') }} → 約{{ impact[child].days[date].after }}単位（割合を掛けるたびに四捨五入）</span>
             </li>
           </ul>
         </div>

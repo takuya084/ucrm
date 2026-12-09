@@ -13,13 +13,35 @@ function reviewSamplesContext(string $kind): array
     return ['facility'=>(int)$facility->id,'admin_staff'=>(int)$staff->id,'admin_user'=>(int)$staff->user_id];
 }
 
+function reviewSamplesCount(string $kind, string $table): int
+{
+    $count = DB::table($table)->count();
+    if ($kind !== 'u' || $table !== 'service_code_masters') {
+        return $count;
+    }
+
+    // The migration installs official monthly reduction masters before sample
+    // imports. Only exact migration rows are excluded from sample row counts.
+    foreach (\App\Services\Billing\BillingMonthlyReduction::masterRows() as $expected) {
+        $conditions = json_decode($expected['conditions'], true, 512, JSON_THROW_ON_ERROR);
+        unset($expected['conditions']);
+        if (DB::table($table)->where($expected)->get(['conditions'])->contains(
+            fn ($row) => json_decode($row->conditions ?? 'null', true) == $conditions
+        )) {
+            $count--;
+        }
+    }
+
+    return $count;
+}
+
 function reviewSamplesEmpty(string $kind,array $spec): void
 {
     $expected=['users'=>1,'staff'=>1];
     foreach(array_unique(array_column($spec['operations'][$kind],'table')) as $table) {
         // Real audit rows from login/viewing are legitimate; never clear them.
         if($table==='audit_logs')continue;
-        if(DB::table($table)->count()!==($expected[$table]??0))throw new RuntimeException('Existing records found; nothing replaced: '.$table);
+        if(reviewSamplesCount($kind,$table)!==($expected[$table]??0))throw new RuntimeException('Existing records found; nothing replaced: '.$table);
     }
     reviewSamplesContext($kind);
 }
@@ -28,7 +50,7 @@ function reviewSamplesVerify(string $kind,array $spec,bool $exact=true): array
 {
     $counts=[];
     foreach($spec['counts'][$kind] as $table=>$added) {
-        $count=DB::table($table)->count();$minimum=$added+(['users'=>1,'staff'=>1][$table]??0);
+        $count=reviewSamplesCount($kind,$table);$minimum=$added+(['users'=>1,'staff'=>1][$table]??0);
         if(($exact && $table!=='audit_logs' && $count!==$minimum)||$count<$minimum)throw new RuntimeException('Sample row count mismatch: '.$table);
         $counts[$table]=$count;
     }

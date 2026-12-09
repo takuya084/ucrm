@@ -12,6 +12,13 @@ final class IssueDefinitions
         'after' => '適用される正式なサービスコードを確認し、対象の明細を再計算してください。',
         'prevent' => '減算の根拠・期間・算定コードを請求前に照合してください。', 'blocks' => 'submission',
     ],
+    'reduction_monthly_confirmation_required' => [
+        'text' => '{date}の月単位減算に、記載単位数または記載方法の確認が必要です。',
+        'category' => 'workflow', 'title' => '月単位減算の単位数を確認', 'why' => '端数処理や重複時の取扱いによって明細の単位数が変わるためです。',
+        'fix_label' => '月単位減算の計算候補を開く', 'fix' => 'billing_monthly_reduction',
+        'after' => '指定権者または国保連への照会結果と確認した単位数を記録し、再計算してください。',
+        'prevent' => '正式資料と回答を保存し、計算の前提が変わった場合は再確認してください。', 'blocks' => 'submission',
+    ],
     'reduction_review_required' => [
         'text' => '{date}の減算判定に不足情報があります。判定に使った資料と確認結果を記録してください。',
         'category' => 'workflow', 'title' => '減算の判定に確認が必要', 'why' => '根拠の不足や変更に気付かずに確定することを防ぐためです。',

@@ -338,6 +338,8 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::post('/reductions/finding', [\App\Http\Controllers\Billing\BillingReductionController::class, 'finding'])->name('billing.reductions.finding');
 
     Route::post('/reductions/confirmations', [\App\Http\Controllers\Billing\BillingReductionController::class, 'confirm'])->name('billing.reductions.confirm');
+    Route::post('/reductions/monthly-resolution', [\App\Http\Controllers\Billing\BillingReductionController::class, 'monthlyResolution'])
+        ->name('billing.reductions.monthly-resolution');
 
     // 月次請求 詳細（ワイルドカードなので最後に配置）
     Route::get('/{billingPeriod}',           [BillingPeriodController::class, 'show'])              ->name('billing.show');

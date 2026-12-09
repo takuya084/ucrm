@@ -18,6 +18,12 @@ final class BillingReductionClaimCode
 
     public function replacement(ServiceCodeMaster $ordinary, string $date, ?array $assessment): ?ServiceCodeMaster
     {
+        if ($assessment && BillingMonthlyReduction::covers(substr($date, 0, 7))) {
+            $assessment['rates'] = array_diff_key($assessment['rates'], BillingMonthlyReduction::KINDS);
+            if (!$assessment['rates']) {
+                return $ordinary;
+            }
+        }
         if (!$assessment
             || (isset($assessment['causes']['staff'], $assessment['causes']['manager']))
             || array_intersect(array_keys($assessment['rates']), ['bcp', 'abuse', 'restraint', 'publication'])) {
@@ -50,6 +56,16 @@ final class BillingReductionClaimCode
                     && (int) $code->unit_count === BillingReductionRules::estimate((int) $ordinary->unit_count, $candidate);
             });
         return $variants->count() === 1 ? $variants->first() : null;
+    }
+
+    public function expectedForSaved(?ServiceCodeMaster $saved, string $date, array $assessment): ?ServiceCodeMaster
+    {
+        $ordinary = $saved && self::variant($saved)
+            ? ServiceCodeMaster::forServiceType($saved->service_type)->ofCategory('base')->validAt($date)
+                ->where('service_code', self::ordinaryCode($saved))->first()
+            : $saved;
+
+        return $ordinary ? $this->replacement($ordinary, $date, $assessment) : null;
     }
 
     public function archived(ServiceCodeMaster $ordinary, ?DailyServiceRecord $line): ServiceCodeMaster

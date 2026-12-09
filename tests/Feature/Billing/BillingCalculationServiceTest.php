@@ -3,7 +3,9 @@
 namespace Tests\Feature\Billing;
 
 use App\Exceptions\BillingPeriodLockedException;
-use App\Models\BillingPeriod;
+use App\Models\{BillingMonthlyReductionResolution, BillingPeriod, BillingReductionEvidence, Staff, User};
+use App\Services\Billing\{BillingCompletenessGuard, BillingMonthlyReduction, BillingReductionReview, BillingReductionRules, NhifCsvExportService};
+use Illuminate\Support\Facades\Storage;
 use App\Models\Child;
 use App\Models\Facility;
 use App\Models\FacilityServiceSetting;
@@ -269,6 +271,109 @@ class BillingCalculationServiceTest extends TestCase
         $detail->update(['status' => 'confirmed']);
         $this->postJson('/billing/reductions/confirmations', $confirm())->assertStatus(423);
         $guard->assertPeriod($period);
+    }
+
+    public function test_monthly_reduction_uses_official_codes_and_a_separate_negative_export_line(): void
+    {
+        $this->monthlyReductionEvidence(['bcp']);
+        $this->createUsageRecord('2026-12-04', pickup: true);
+        $this->createUsageRecord('2026-12-05');
+        $this->assertSame(['61Z031', '61Z051', '61Z061', '61Z081', '63Z031', '63Z051', '63Z061', '63Z081'],
+            ServiceCodeMaster::query()->where('unit_type', 'per_month')->whereIn('service_code', [
+                ...BillingMonthlyReduction::codesFor('jidou'), ...BillingMonthlyReduction::codesFor('houday'),
+            ])->orderBy('service_code')->pluck('service_code')->all());
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
+        $detail = $period->billingDetails()->sole();
+        $line = $detail->billingDetailLines()->where('service_code', '63Z061')->sole();
+        $this->assertSame([1, -12, -12], [(int) $line->count, (int) $line->units_per_count, (int) $line->total_units]);
+        $this->assertSame(1250, (int) $detail->total_units); // 604 × 2 + 54 for pickup − 12
+        $this->assertSame(2, $detail->dailyServiceRecords()->where('service_code', '631000')->count());
+
+        Storage::fake('local');
+        $path = app(NhifCsvExportService::class)->generateBillingCsv($period);
+        $csv = mb_convert_encoding(Storage::disk('local')->get($path), 'UTF-8', 'SJIS-win');
+        $this->assertStringContainsString('63Z061,-12,1,-12', str_replace('"', '', $csv));
+
+        $line->update(['units_per_count' => -11, 'total_units' => -11]);
+        $detail->update(['total_units' => 1251]); // Matching aggregate alone cannot approve incorrect units.
+        $review = app(BillingReductionReview::class)->forMonth($this->facility->id, '2026-12', 'houday');
+        $this->assertSame('reduction_claim_unmatched', app(BillingReductionReview::class)->decision($detail->fresh(), $review)['blocking']);
+    }
+
+    public function test_monthly_reduction_shows_candidates_records_authority_answer_and_invalidates_stale_units(): void
+    {
+        $this->monthlyReductionEvidence(['bcp', 'publication']);
+        $this->createUsageRecord('2026-12-04');
+        $this->createUsageRecord('2026-12-05');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空算定担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $service = app(BillingMonthlyReduction::class);
+        $reviewer = app(BillingReductionReview::class);
+        $overview = fn () => $reviewer->forMonth($this->facility->id, '2026-12', 'houday');
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $pending = $service->assess($detail, $overview());
+        $this->assertSame('ambiguous', $pending['state']);
+        $this->assertGreaterThan(1, count($pending['candidates']));
+        $this->assertSame(['min' => 60, 'max' => 60], $pending['differences']['63Z081']);
+        $this->assertSame(['min' => 11, 'max' => 12], $pending['differences']['63Z061']);
+        $query = '/billing/reductions?month=2026-12&service_type=houday&child_id='.$this->child->id;
+        $this->get($query)->assertInertia(fn ($page) => $page->component('Billing/ReductionReview')
+            ->where('status.monthly.state', 'ambiguous')->where('monthlyOpen.0.id', $this->child->id));
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $this->assertSame(0, $detail->billingDetailLines()->whereIn('service_code', ['63Z061', '63Z081'])->count());
+
+        $data = ['month' => '2026-12', 'service_type' => 'houday', 'child_id' => $this->child->id,
+            'basis' => $pending['basis'], 'revision' => 0, 'authority' => 'nhif',
+            'answer_date' => '2027-01-12', 'answered_by' => '架空県国保連 請求担当',
+            'reference' => '架空照会票2027年1月12日 2ページ',
+            'reason' => '架空の回答で対象の基本報酬と適用順、各コードへの記載単位数を確認。',
+            'amounts' => ['63Z061' => 11, '63Z081' => 60]];
+        $path = route('billing.reductions.monthly-resolution');
+        $this->postJson($path, ['amounts' => ['63Z061' => 11]] + $data)->assertUnprocessable()->assertJsonValidationErrors('amounts');
+        $this->postJson($path, $data)->assertRedirect();
+        $this->postJson($path, $data)->assertUnprocessable()->assertJsonValidationErrors('monthly_basis');
+        $this->assertDatabaseCount('billing_monthly_reduction_resolutions', 1);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'billing.monthly_reduction_resolved']);
+        $this->assertStringNotContainsString('架空県国保連', BillingMonthlyReductionResolution::sole()->getRawOriginal('evidence'));
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable(); // Recorded, awaiting recalculation.
+
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame(1137, (int) $detail->total_units);
+        $this->assertSame('manual', $service->assess($detail, $overview())['state']);
+        $this->get($query)->assertInertia(fn ($page) => $page->where('status.monthly.state', 'manual')
+            ->where('status.monthly_history.0.answer_date', '2027-01-12')->where('status.monthly_history.0.current', true));
+        app(BillingCompletenessGuard::class)->assertPeriod($period);
+
+        $source = BillingReductionEvidence::where('facility_id', $this->facility->id)->where('kind', 'bcp')->sole();
+        $source->update(['evidence' => array_replace($source->evidence, ['reference' => '更新された架空資料'])]);
+        $this->assertTrue($service->assess($detail, $overview())['stale']);
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+
+        $period->update(['status' => 'confirmed']);
+        $detail->update(['status' => 'confirmed']);
+        $this->postJson($path, $data)->assertStatus(423);
+        app(BillingCompletenessGuard::class)->assertPeriod($period);
+        $this->assertSame(1137, (int) $detail->fresh()->total_units);
+    }
+
+    private function monthlyReductionEvidence(array $active): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-15 12:00', 'Asia/Tokyo'));
+        config(['billing_workflow.required' => false]);
+        $keys = ['facility_id' => $this->facility->id, 'service_type' => 'houday'];
+        foreach (['2026-09', '2026-10', '2026-11', '2026-12'] as $month) {
+            BillingReductionEvidence::create($keys + ['review_month' => $month, 'kind' => 'scope', 'scope_id' => 0,
+                'evidence' => ['designation' => 'standard', 'units' => 1, 'capacity' => 10, 'complete' => true, 'open_days' => 2]]);
+        }
+        foreach (array_diff(array_keys(BillingReductionRules::LABELS), ['capacity']) as $kind) {
+            BillingReductionEvidence::create($keys + ['review_month' => '2026-12', 'kind' => $kind, 'scope_id' => $kind === 'plan' ? $this->child->id : 0,
+                'evidence' => ['state' => in_array($kind, $active, true) ? 'deficient' : 'compliant',
+                    'first_month' => '2026-11', 'reference' => '架空確認資料']]);
+        }
     }
 
     public function test_professional_support_counts_only_verified_dates_and_requires_manual_selection_over_the_limit(): void

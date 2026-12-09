@@ -39,7 +39,7 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
- } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other','billing-reservation-review','billing-extension-review'],true)) {
+ } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other','billing-reservation-review','billing-extension-review','billing-monthly-reduction'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail(),$command==='billing-board'?3:2);
     $flowFixture['period']->update(['status'=>'draft']);
@@ -62,6 +62,18 @@ if ($command === 'reset') {
         foreach(['leader','staff'] as $role){$staff=Staff::where('facility_id',$facility->id)->where('role',$role)->firstOrFail();\App\Models\ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-11-30','work_type'=>'日勤']);}
     }
     if($command==='billing-workflow-no-bill')$flowFixture['period']->delete();
+    if ($command === 'billing-monthly-reduction') {
+        $flowFixture['invoices'][0]->update(['payment_status'=>'unpaid','paid_at'=>null,'paid_amount'=>0,'payment_method'=>null]);
+        \App\Models\ServiceCodeMaster::where('service_code','999902')->update(['unit_count'=>650]);
+        $base = ['facility_id'=>$ordinaryFacility->id, 'service_type'=>'houday', 'review_month'=>'2026-07', 'scope_id'=>0];
+        \App\Models\BillingReductionEvidence::create($base + ['kind'=>'scope','evidence'=>[
+            'designation'=>'standard','units'=>1,'capacity'=>10,'open_days'=>1,'complete'=>true,
+        ]]);
+        \App\Models\BillingReductionEvidence::create($base + ['kind'=>'bcp','evidence'=>[
+            'state'=>'deficient','first_month'=>'2026-06','reference'=>'架空の業務継続計画の照合',
+        ]]);
+        app(\App\Services\Billing\BillingCalculationService::class)->calculateMonthlyBilling($ordinaryFacility->id, '2026-07');
+    }
     if ($command === 'billing-extension-review') {
         $child = $flowFixture['children'][0];
         $flowFixture['invoices'][0]->update(['payment_status'=>'unpaid','paid_at'=>null,'paid_amount'=>0,'payment_method'=>null]);
