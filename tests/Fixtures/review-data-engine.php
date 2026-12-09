@@ -22,7 +22,8 @@ function reviewSamplesCount(string $kind, string $table): int
 
     // The migration installs official monthly reduction masters before sample
     // imports. Only exact migration rows are excluded from sample row counts.
-    foreach (\App\Services\Billing\BillingMonthlyReduction::masterRows() as $expected) {
+    $masters = \App\Services\Billing\BillingMonthlyReduction::class;
+    foreach ([...$masters::masterRows(), ...$masters::newDesignationMasterRows()] as $expected) {
         $conditions = json_decode($expected['conditions'], true, 512, JSON_THROW_ON_ERROR);
         unset($expected['conditions']);
         if (DB::table($table)->where($expected)->get(['conditions'])->contains(
@@ -95,6 +96,17 @@ function reviewSamplesPopulate(string $kind,array $spec): array
     };
     return DB::transaction(function()use($kind,$spec,&$ids,$resolve,&$columns){
         if($kind==='p')DB::table('businesses')->where('id',77)->update(['is_schedule_visible'=>true,'schedule_last_updated_month'=>$spec['months'][2]]);
+        if ($kind === 'u') {
+            foreach (['jidou', 'houday'] as $type) {
+                \App\Models\BillingReductionEvidence::create([
+                    'facility_id' => $ids['facility'], 'service_type' => $type, 'review_month' => '2026-06',
+                    'kind' => \App\Services\Billing\BillingNewDesignationRate::KIND, 'scope_id' => 0,
+                    'evidence' => ['designated_on' => '2020-04-01', 'opened_on' => '2020-04-01', 'exception' => 'none',
+                        'reference' => '架空の事業所台帳', 'reason' => '既存事業所を想定した画面確認用の架空データです。',
+                        'reviewer' => '架空担当者', 'recorded_at' => '2026-06-01 09:00:00'],
+                ]);
+            }
+        }
         foreach($spec['operations'][$kind] as $operation){
             $table=$operation['table'];
             $allowed=$columns[$table]??=array_flip(Schema::getColumnListing($table));

@@ -25,7 +25,7 @@ class InterofficeBillingReviewTest extends TestCase
         parent::setUp();
         Bus::fake();
         $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Asia/Tokyo'));
-        $this->facility = Facility::create(['name' => '架空事業所', 'facility_code' => '1234567890', 'capacity_per_day' => 10, 'area_unit_price' => 10]);
+        $this->facility = Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name' => '架空事業所', 'facility_code' => '1234567890', 'capacity_per_day' => 10, 'area_unit_price' => 10]);
         $this->user = User::factory()->create();
         Staff::create(['facility_id' => $this->facility->id, 'user_id' => $this->user->id, 'name' => '担当者', 'role' => 'admin', 'is_active' => true]);
         $this->actingAs($this->user);

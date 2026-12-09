@@ -32,13 +32,16 @@ final class BillingMonthlyReduction
 
     public static function code(string $type, string $kind): ?string
     {
+        if ($kind === BillingNewDesignationRate::KIND && isset(self::SERVICE[$type])) {
+            return self::SERVICE[$type][0].'Z006';
+        }
         return isset(self::SERVICE[$type], self::KINDS[$kind]) ? self::SERVICE[$type][0].self::KINDS[$kind][0] : null;
     }
 
     public static function codesFor(string $type): array
     {
         return isset(self::SERVICE[$type])
-            ? array_map(fn ($kind) => self::code($type, $kind), array_keys(self::KINDS))
+            ? array_map(fn ($kind) => self::code($type, $kind), [...array_keys(self::KINDS), BillingNewDesignationRate::KIND])
             : [];
     }
 
@@ -59,6 +62,22 @@ final class BillingMonthlyReduction
         return $rows;
     }
 
+    public static function newDesignationMasterRows(): array
+    {
+        $rows = [];
+        foreach (self::SERVICE as $type => [$prefix, $name, $page]) {
+            $rows[] = [
+                'revision_date' => self::FROM, 'valid_from' => self::FROM, 'valid_to' => self::THROUGH,
+                'service_type' => $type, 'service_code' => $prefix.'Z006', 'service_name' => $name.BillingNewDesignationRate::LABEL,
+                'category' => 'subtraction', 'unit_type' => 'per_month', 'unit_count' => 0,
+                'conditions' => json_encode(['monthly_reduction' => ['kind' => BillingNewDesignationRate::KIND,
+                    'percent' => BillingNewDesignationRate::RATES[$type], 'reference' => self::TABLE.'#page='.$page]], JSON_THROW_ON_ERROR),
+            ];
+        }
+
+        return $rows;
+    }
+
     public function assess(BillingDetail $detail, array $review): array
     {
         $month = $detail->billingPeriod->year_month;
@@ -67,17 +86,36 @@ final class BillingMonthlyReduction
         foreach ($known as $day) {
             $rates += array_intersect_key($day['rates'], self::KINDS);
         }
-        if (!self::covers($month) || !$rates) {
+        if (!self::covers($month)) {
             return ['state' => 'none', 'rows' => []];
         }
 
+        $designation = in_array($detail->child_id, $review['coveredChildren'], true)
+            ? app(BillingNewDesignationRate::class)->assess($detail, $review['new_designation'])
+            : ['state' => 'outside'];
+        if (in_array($designation['state'], ['unverified', 'child_unverified'], true)) {
+            return ['state' => 'designation', 'rows' => [], 'basis' => $designation['basis'] ?? $designation['office_revision']];
+        }
+        $designationApplies = $designation['state'] === 'applies';
+        if (!$rates && !$designationApplies) {
+            return ['state' => 'none', 'rows' => []];
+        }
+
+        $kinds = array_intersect_key(self::KINDS, $rates);
+        if ($designationApplies) {
+            $kinds[BillingNewDesignationRate::KIND] = ['Z006', BillingNewDesignationRate::RATES[$detail->service_type], BillingNewDesignationRate::LABEL];
+            foreach ($review['billing_dates'][$detail->child_id] ?? [] as $date) {
+                $known[$date] ??= BillingReductionRules::combine([]) + ['causes' => []];
+            }
+            ksort($known);
+        }
         $codes = [];
         $monthEnd = \Carbon\CarbonImmutable::createFromFormat('!Y-m', $month)->endOfMonth()->toDateString();
         $masters = ServiceCodeMaster::forServiceType($detail->service_type)->ofCategory('subtraction')
             ->validAt($month)->where(fn ($query) => $query->whereNull('valid_to')->orWhere('valid_to', '>=', $monthEnd))
             ->where('unit_type', 'per_month')->where('unit_count', 0)
             ->whereIn('service_code', self::codesFor($detail->service_type))->get()->groupBy('service_code');
-        foreach (array_intersect_key(self::KINDS, $rates) as $kind => [, $percent, $label]) {
+        foreach ($kinds as $kind => [, $percent, $label]) {
             $code = self::code($detail->service_type, $kind);
             $matches = $masters->get($code, collect());
             $official = $matches->filter(fn (ServiceCodeMaster $item) =>
@@ -102,22 +140,27 @@ final class BillingMonthlyReduction
                 || (int) $line->units !== (int) $line->serviceCodeMaster->unit_count) {
                 return ['state' => 'base'] + $result;
             }
-            $expected = $dailyCodes->expectedForSaved($line->serviceCodeMaster, $date, $known[$date]);
+            $expected = $known[$date]['rates'] === [] && !$dailyCodes::variant($line->serviceCodeMaster)
+                ? $line->serviceCodeMaster : $dailyCodes->expectedForSaved($line->serviceCodeMaster, $date, $known[$date]);
             if ($expected?->id !== $line->service_code_master_id || $expected?->service_code !== $line->service_code) {
                 return ['state' => 'base'] + $result;
             }
             $result['days'][$date] = ['date' => $date, 'code' => $line->service_code, 'units' => (int) $line->units,
                 'usage' => $usage->id, 'basis' => $line->calculation_snapshot['evidence_hash'] ?? null];
         }
-        if ($daily->count() !== count($known) || count($result['days']) !== count($known)) {
+        if ($daily->isEmpty() || $daily->count() !== count($known) || count($result['days']) !== count($known)) {
             return ['state' => 'base'] + $result;
         }
         ksort($result['days']);
         $facility = $detail->billingPeriod->facility_id;
         $facts = collect($review['findings'])->filter(fn ($finding) => in_array($finding['scope_id'], [0, $detail->child_id], true))->values()->all();
-        $result['basis'] = app(BillingWorkflow::class)->hash([
+        $basis = [
             $facility, $month, $detail->child_id, $detail->service_type, $codes, $result['days'], $known, $review['profile'], $facts,
-        ]);
+        ];
+        if (isset($designation['fact']) || isset($designation['office_fact'])) {
+            $basis[] = $designation;
+        }
+        $result['basis'] = app(BillingWorkflow::class)->hash($basis);
         $result['days'] = array_values($result['days']);
         $units = array_column($result['days'], 'units');
         $result['base_units'] = array_sum($units);
@@ -129,6 +172,9 @@ final class BillingMonthlyReduction
 
         $manual = $this->history($detail)->first();
         $result['uncertainty'] = [];
+        if ($designationApplies) {
+            $result['uncertainty'][] = 'designation_units';
+        }
         if (count($result['candidates']) > 1) {
             $result['uncertainty'][] = 'different_units';
         }
@@ -183,8 +229,12 @@ final class BillingMonthlyReduction
         if (!self::covers($detail->billingPeriod->year_month)) {
             return null;
         }
-        if (in_array($assessment['state'], ['ambiguous', 'base', 'code'], true)) {
-            return ['state' => $assessment['state'] === 'ambiguous' ? 'monthly_review' : 'code', 'expected' => null];
+        if (in_array($assessment['state'], ['ambiguous', 'base', 'code', 'designation'], true)) {
+            return ['state' => match ($assessment['state']) {
+                'ambiguous' => 'monthly_review',
+                'designation' => 'designation',
+                default => 'code',
+            }, 'expected' => null];
         }
         $actual = $detail->billingDetailLines()->whereIn('service_code', self::codesFor($detail->service_type))->get()->groupBy('service_code');
         $expected = $assessment['rows'];
@@ -219,10 +269,11 @@ final class BillingMonthlyReduction
                     $amounts = $steps = [];
                     foreach ($order as $code) {
                         $percent = $percentages[$code];
+                        $permille = (int) round($percent * 10);
                         $before = array_sum($remaining);
                         $remaining = array_map(fn ($value) => $rounding === 'deduction'
-                            ? $value - intdiv($value * $percent + 50, 100)
-                            : intdiv($value * (100 - $percent) + 50, 100), $remaining);
+                            ? $value - intdiv($value * $permille + 500, 1000)
+                            : intdiv($value * (1000 - $permille) + 500, 1000), $remaining);
                         $after = array_sum($remaining);
                         $amounts[$code] = $before - $after;
                         $steps[] = compact('code', 'percent', 'before', 'after');

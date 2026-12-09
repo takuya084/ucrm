@@ -31,7 +31,8 @@ final class BillingPracticeData
         return DB::transaction(function () use ($month, $password) {
             $first = Carbon::parse($month.'-01');
             $previous = $first->copy()->subMonthNoOverflow();
-            $facility = Facility::create(['name' => BillingPractice::FACILITY, 'capacity_per_day' => 10, 'billing_type' => 'free', 'is_active' => true]);
+            $facility = Facility::create(['name' => BillingPractice::FACILITY, 'capacity_per_day' => 10, 'billing_type' => 'free',
+                'service_type' => 'houday', 'designated_date' => '2020-04-01', 'is_active' => true]);
             $facility->update(['facility_code' => '9900000001', 'area_category_code' => '01']);
 
             $staff = [];

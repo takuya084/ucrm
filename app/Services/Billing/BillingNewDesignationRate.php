@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Services\Billing;
+
+use App\Models\{BillingDetail, BillingReductionEvidence, Facility};
+
+final class BillingNewDesignationRate
+{
+    public const KIND = 'new_designation';
+    public const LABEL = '新規指定事業所の応急的な報酬単価';
+    public const FROM = '2026-06-01';
+    public const RATES = ['jidou' => 1.2, 'houday' => 1.8];
+    public const OFFICE_EXCEPTIONS = [
+        'none' => '配慮措置・継続扱いなし',
+        'severe' => '主として重症心身障害児を通わせる事業所',
+        'region' => '特別地域加算の対象地域',
+        'local_need' => '自治体が地域に必要と認めた設置',
+        'continuity' => '合併・事業譲渡等による継続扱い',
+        'former_medical' => '旧医療型児童発達支援からの変更',
+    ];
+    public const CHILD_EXCEPTIONS = [
+        'none' => '当月の配慮措置なし',
+        'medical' => '医療的ケア区分の基本報酬',
+        'behavior' => '強度行動障害児支援加算',
+        'cochlear' => '人工内耳装用児支援加算',
+        'sensory' => '視覚・聴覚・言語機能障害児支援加算',
+    ];
+    private const CHILD_ADDITIONS = [
+        'jidou' => [
+            'behavior' => ['616225', '615612'], 'cochlear' => ['615504', '615505', '615506', '615507', '615508'],
+            'sensory' => ['615705'],
+        ],
+        'houday' => ['behavior' => ['636225', '635611', '635612'], 'cochlear' => ['635501'], 'sensory' => ['635705']],
+    ];
+
+    public function office(int $facility, string $type, string $month): array
+    {
+        $record = BillingReductionEvidence::where(['facility_id' => $facility, 'service_type' => $type,
+            'kind' => self::KIND, 'scope_id' => 0])->where('review_month', '<=', $month)->latest('review_month')->first();
+        $fact = $record?->evidence;
+        $profile = !$fact ? Facility::find($facility, ['service_type', 'designated_date']) : null;
+        $configuredDate = $profile?->service_type === $type ? $profile->designated_date?->toDateString() : null;
+        $state = match (true) {
+            $configuredDate !== null && $configuredDate < self::FROM => 'excluded',
+            !$fact => 'unverified',
+            $fact['designated_on'] < self::FROM, $fact['opened_on'] < self::FROM, $fact['exception'] !== 'none' => 'excluded',
+            default => 'candidate',
+        };
+
+        return ['state' => $state, 'fact' => $fact, 'effective_month' => $record?->review_month,
+            'configured_date' => $configuredDate, 'revision' => app(BillingWorkflow::class)->hash([$record?->review_month, $fact, $configuredDate])];
+    }
+
+    public function assess(BillingDetail $detail, ?array $office = null): array
+    {
+        $period = $detail->billingPeriod;
+        $month = $period->year_month;
+        if (!BillingMonthlyReduction::covers($month) || !isset(self::RATES[$detail->service_type])) {
+            return ['state' => 'outside'];
+        }
+
+        $office ??= $this->office($period->facility_id, $detail->service_type, $month);
+        if ($office['state'] !== 'candidate') {
+            return ['state' => $office['state'], 'office_revision' => $office['revision'], 'office_fact' => $office['fact']];
+        }
+
+        $record = BillingReductionEvidence::where([
+            'facility_id' => $period->facility_id, 'service_type' => $detail->service_type, 'review_month' => $month,
+            'kind' => self::KIND, 'scope_id' => $detail->child_id,
+        ])->first();
+        $fact = $record?->evidence;
+        $workflow = app(BillingWorkflow::class);
+        $rows = $detail->dailyServiceRecords()->orderBy('usage_record_id')->orderBy('service_code')
+            ->get(['usage_record_id', 'service_code', 'units', 'calculation_snapshot'])
+            ->map(fn ($row) => [$row->usage_record_id, $row->service_code, $row->units, $row->calculation_snapshot['evidence_hash'] ?? null])->all();
+        $basis = $workflow->hash([
+            $period->facility_id, $detail->service_type, $month, $detail->child_id, $office['revision'], $rows,
+        ]);
+        $state = match (true) {
+            !$fact || !hash_equals($fact['basis'], $basis) => 'child_unverified',
+            $fact['exception'] !== 'none' => 'excluded',
+            default => 'applies',
+        };
+
+        return ['state' => $state, 'basis' => $basis, 'fact' => $fact, 'revision' => $workflow->hash($fact),
+            'office_revision' => $office['revision']];
+    }
+
+    public function supportsChildException(BillingDetail $detail, string $exception, ?string $code): bool
+    {
+        $additions = self::CHILD_ADDITIONS[$detail->service_type];
+        $claimed = $detail->dailyServiceRecords()->where('units', '>', 0);
+        if ($exception === 'none') {
+            return !$claimed->whereIn('service_code', array_merge(...array_values($additions)))->exists();
+        }
+        if ($exception === 'medical') {
+            // The authority reference must identify the medical-care classification of this billed base code.
+            return $claimed->where('service_code', $code)
+                ->whereHas('serviceCodeMaster', fn ($query) => $query->ofCategory('base'))->exists();
+        }
+
+        return in_array($code, $additions[$exception], true) && $claimed->where('service_code', $code)->exists();
+    }
+}

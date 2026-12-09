@@ -2,10 +2,11 @@
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import MonthlyReduction from './MonthlyReduction.vue'
+import NewDesignationRate from './NewDesignationRate.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
 
-const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object})
+const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object})
 const month = ref(props.month)
 const type = ref(props.serviceType)
 const child = ref(props.selected ?? '')
@@ -85,14 +86,18 @@ const source = {
         <h2 class="font-semibold">{{ monthlyCopy.open }}</h2>
         <ul class="mt-2 space-y-2 text-sm">
           <li v-for="item in monthlyOpen" :key="item.id">
-            <Link :href="route('billing.reductions.index',{month:props.month,service_type:serviceType,child_id:item.id})+'#monthly-reduction'" class="font-medium text-blue-800 underline">{{ item.name }}</Link>
+            <Link :href="route('billing.reductions.index',{month:props.month,service_type:serviceType,child_id:item.id})+(item.state === 'designation' ? '#new-designation-rate' : '#monthly-reduction')" class="font-medium text-blue-800 underline">{{ item.name }}</Link>
             <p class="text-slate-700">{{ monthlyCopy.states[item.state] }}</p>
           </li>
         </ul>
       </section>
-      <MonthlyReduction v-if="status && (status.monthly?.state && status.monthly.state !== 'none' || status.monthly_history.length)"
+      <NewDesignationRate v-if="review.new_designation"
+        :key="[month, serviceType, selected, review.new_designation.revision, status?.designation_rate?.revision, status?.designation_rate?.basis].join(':')"
+        :month="props.month" :service-type="serviceType" :child="selected" :office="review.new_designation"
+        :child-rate="status?.designation_rate" :options="designationOptions" :editable="editable" :child-editable="status?.editable" />
+      <MonthlyReduction v-if="status && (status.monthly?.state && !['none','designation'].includes(status.monthly.state) || status.monthly_history.length)"
         :key="month+'-'+serviceType+'-'+selected" :copy="monthlyCopy" :month="props.month" :service-type="serviceType" :child="selected"
-        :plan="status.monthly" :history="status.monthly_history" :editable="status.editable" :needs-recalculation="status.decision?.missing?.[props.month]?.state === 'recalculate'" />
+        :plan="status.monthly?.state === 'designation' ? null : status.monthly" :history="status.monthly_history" :editable="status.editable" :needs-recalculation="status.decision?.missing?.[props.month]?.state === 'recalculate'" />
 
       <section v-if="status" class="space-y-3 rounded-lg border bg-white p-4">
         <h2 class="font-semibold">{{ name(selected) }}の請求前確認</h2>
@@ -105,7 +110,8 @@ const source = {
         </ul>
         <ul v-if="status.decision?.missing && Object.keys(status.decision.missing).length" class="space-y-1 rounded bg-amber-50 p-3 text-sm text-amber-950">
           <li v-for="(item, date) in status.decision.missing" :key="date">
-            {{ date }}　{{ item.state === 'recalculate' ? '明細の再計算が必要です。'+(item.expected ? '対象コード '+item.expected : '') : item.state === 'monthly_review' ? monthlyCopy.monthly_pending : item.state === 'scope' ? '不足は確認されています。指定類型・提供単位に対応する減算と正式コードを確認するまで確定できません。' : 'この減算に対応する正式な請求コードを照合できません。確定は保留されます。' }}
+            {{ date }}　<a v-if="item.state === 'designation'" href="#new-designation-rate" class="underline">{{ monthlyCopy.states.designation }}</a>
+            <template v-else>{{ item.state === 'recalculate' ? '明細の再計算が必要です。'+(item.expected ? '対象コード '+item.expected : '') : item.state === 'monthly_review' ? monthlyCopy.monthly_pending : item.state === 'scope' ? '不足は確認されています。指定類型・提供単位に対応する減算と正式コードを確認するまで確定できません。' : 'この減算に対応する正式な請求コードを照合できません。確定は保留されます。' }}</template>
           </li>
         </ul>
         <form v-if="status.editable && Object.keys(status.unknowns).length && !status.valid" class="space-y-3 rounded border bg-slate-50 p-3" @submit.prevent="submitConfirmation">

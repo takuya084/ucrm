@@ -13,4 +13,7 @@ fi
 php artisan package:discover --ansi
 php browser-tests/fixture.php reset >/dev/null
 cd browser-tests
-node node_modules/@playwright/test/cli.js test
+if ! node node_modules/@playwright/test/cli.js test; then
+  tail -n 60 "$BROWSER_FIXTURE_DIR/php-server.log"
+  exit 1
+fi

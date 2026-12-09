@@ -2,6 +2,7 @@
 /** Synthetic fixture shared by PHP and isolated browser tests; never invoked by updates. */
 function guardianPrintFixture(\App\Models\Facility $facility, int $count = 2): array
 {
+    $facility->update(['service_type' => 'houday', 'designated_date' => '2020-04-01']);
     $master = \App\Models\ServiceCodeMaster::create(['revision_date'=>'2026-01-01','service_type'=>'houday',
         'service_code'=>'999902','service_name'=>'架空の印刷確認用基本報酬','unit_count'=>100,'category'=>'base','valid_from'=>'2026-01-01']);
     $children=[];

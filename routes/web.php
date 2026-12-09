@@ -338,6 +338,10 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::post('/reductions/finding', [\App\Http\Controllers\Billing\BillingReductionController::class, 'finding'])->name('billing.reductions.finding');
 
     Route::post('/reductions/confirmations', [\App\Http\Controllers\Billing\BillingReductionController::class, 'confirm'])->name('billing.reductions.confirm');
+    Route::post('/reductions/new-designation-rate', [\App\Http\Controllers\Billing\BillingReductionController::class, 'newDesignationRate'])
+        ->name('billing.reductions.new-designation-rate');
+    Route::post('/reductions/new-designation-office', [\App\Http\Controllers\Billing\BillingReductionController::class, 'newDesignationOffice'])
+        ->name('billing.reductions.new-designation-office');
     Route::post('/reductions/monthly-resolution', [\App\Http\Controllers\Billing\BillingReductionController::class, 'monthlyResolution'])
         ->name('billing.reductions.monthly-resolution');
 

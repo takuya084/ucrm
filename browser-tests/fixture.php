@@ -11,7 +11,7 @@ if ($command === 'reset') {
     // Guarded bootstrap forces this freshly allocated CI-only SQLite file.
     Artisan::call('migrate:fresh', ['--force'=>true]);
     foreach (['a','b'] as $tenant) {
-        $facility = Facility::create(['name'=>'架空事業所'.$tenant,'capacity_per_day'=>10,'billing_type'=>'free','is_active'=>true]);
+        $facility = Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name'=>'架空事業所'.$tenant,'capacity_per_day'=>10,'billing_type'=>'free','is_active'=>true]);
         foreach (['admin','leader','staff','inactive'] as $role) {
             $user = User::factory()->create([
                 'name'=>'架空職員'.$tenant.'-'.$role, 'email'=>$role.'-'.$tenant.'@example.test',
