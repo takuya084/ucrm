@@ -91,10 +91,11 @@ class BillingCalculationServiceTest extends TestCase
         return $master;
     }
 
-    private function createUsageRecord(string $date, string $status = 'attended', bool $pickup = false): UsageRecord
+    private function createUsageRecord(string $date, string $status = 'attended', bool $pickup = false, ?Child $child = null): UsageRecord
     {
+        $child ??= $this->child;
         $record = UsageRecord::create([
-            'child_id'       => $this->child->id,
+            'child_id'       => $child->id,
             'facility_id'    => $this->facility->id,
             'date'           => $date,
             'status'         => $status,
@@ -102,7 +103,7 @@ class BillingCalculationServiceTest extends TestCase
             'pickup_done'    => $pickup,
             'billing_target' => true,
         ]);
-        \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$this->facility->id,'child_id'=>$this->child->id,'date'=>$date,'is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
+        \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$this->facility->id,'child_id'=>$child->id,'date'=>$date,'is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
         if ($status === 'absent_notice') $this->confirmAbsence($record);
         return $record;
     }
@@ -375,6 +376,66 @@ class BillingCalculationServiceTest extends TestCase
         $this->postJson($path, $data)->assertStatus(423);
         app(BillingCompletenessGuard::class)->assertPeriod($period);
         $this->assertSame(1137, (int) $detail->fresh()->total_units);
+    }
+
+    public function test_monthly_reduction_overlapping_a_daily_reduction_requires_an_authority_answer(): void
+    {
+        $this->monthlyReductionEvidence(['bcp', 'plan']);
+        $this->createCode('63X001', 423, 'base', ['billing_reduction' => [
+            'ordinary_code' => '631000', 'rates' => ['plan' => 70], 'reference' => '架空のコードマスター',
+        ]]);
+        $date = '2026-12-04';
+        $month = '2026-12';
+        $type = 'houday';
+        $this->createUsageRecord($date);
+        $other = Child::create(['facility_id' => $this->facility->id, 'name' => '架空併利用児童', 'contract_status' => 'active']);
+        $other->supportPlans()->create(['plan_date' => '2026-04-01', 'planned_duration_minutes' => 120]);
+        $other->recipientCertificates()->create([
+            'certificate_number' => '1234567891', 'status' => 'active', 'valid_from' => '2026-04-01',
+            'monthly_limit' => 23, 'copayment_rate' => 10, 'copayment_cap_monthly' => 4600, 'service_type' => $type,
+        ]);
+        BillingReductionEvidence::create(['facility_id' => $this->facility->id, 'service_type' => $type,
+            'review_month' => $month, 'kind' => 'plan', 'scope_id' => $other->id,
+            'evidence' => ['state' => 'compliant', 'reference' => '架空確認資料']]);
+        $this->createUsageRecord($date, child: $other);
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空算定担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, $month);
+        $period = $calculate();
+        $detail = $period->billingDetails()->where('child_id', $this->child->id)->sole();
+        $reviewer = app(BillingReductionReview::class);
+        $review = $reviewer->forMonth($this->facility->id, $month, $type);
+        $monthly = app(BillingMonthlyReduction::class);
+        $plan = $monthly->assess($detail, $review);
+        $code = '63Z061';
+        $this->assertSame('ambiguous', $plan['state']);
+        $this->assertSame(['daily_overlap'], $plan['uncertainty']);
+        $this->assertSame(['min' => 4, 'max' => 4], $plan['differences'][$code]);
+        $this->assertSame('631000', $plan['days'][0]['ordinary_code']);
+        $this->assertSame('63X001', $plan['days'][0]['code']);
+        $this->assertFalse($detail->billingDetailLines()->where('service_code', $code)->exists());
+        $otherDetail = $period->billingDetails()->where('child_id', $other->id)->sole();
+        $this->assertSame('automatic', $monthly->assess($otherDetail, $review)['state']);
+        $this->assertSame(-6, (int) $otherDetail->billingDetailLines()->where('service_code', $code)->sole()->total_units);
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $this->get(route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $this->child->id]))
+            ->assertInertia(fn ($page) => $page->has('monthlyOpen', 1)
+                ->where('status.monthly.uncertainty.0', 'daily_overlap')
+                ->where('status.monthly.days.0.ordinary_code', '631000'));
+
+        $this->postJson(route('billing.reductions.monthly-resolution'), [
+            'month' => $month, 'service_type' => $type, 'child_id' => $this->child->id, 'basis' => $plan['basis'], 'revision' => 0,
+            'authority' => 'nhif', 'answer_date' => '2027-01-12', 'answered_by' => '架空県国保連',
+            'reference' => '架空照会票 令和9年1月12日', 'reason' => '架空の回答で明細に記載する単位数を確認しました。',
+            'amounts' => [$code => 4],
+        ])->assertRedirect();
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $period = $calculate();
+        $detail = $period->billingDetails()->where('child_id', $this->child->id)->sole();
+        $this->assertSame(-4, (int) $detail->billingDetailLines()->where('service_code', $code)->sole()->total_units);
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
     }
 
     public function test_monthly_reduction_zero_units_require_explicit_official_line_treatment(): void
