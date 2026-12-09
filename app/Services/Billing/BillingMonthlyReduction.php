@@ -150,6 +150,7 @@ final class BillingMonthlyReduction
         $result['revision'] = $manual?->id ?? 0;
         $result['stale'] = !$unique && $manual !== null && !$matchingBasis;
         $result['state'] = $unique ? 'automatic' : ($current ? 'manual' : 'ambiguous');
+        $result['zero_line_actions'] = $current ? $zeroActions : [];
         $amounts = $unique ? $result['candidates'][0]['amounts'] : ($current ? $recordedAmounts : []);
         foreach ($amounts as $code => $amount) {
             if ($amount > 0 || ($current && ($zeroActions[$code] ?? null) === 'include')) {

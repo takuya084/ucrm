@@ -3,8 +3,8 @@
 namespace Tests\Feature\Billing;
 
 use App\Exceptions\BillingPeriodLockedException;
-use App\Models\{BillingMonthlyReductionResolution, BillingPeriod, BillingReductionEvidence, Staff, User};
-use App\Services\Billing\{BillingCompletenessGuard, BillingMonthlyReduction, BillingReductionReview, BillingReductionRules, NhifCsvExportService};
+use App\Models\{BillingMonthlyReductionResolution, BillingPeriod, BillingPreflightRecord, BillingReductionEvidence, Staff, User};
+use App\Services\Billing\{BillingCompletenessGuard, BillingMonthlyReduction, BillingPreflight, BillingReductionReview, BillingReductionRules, NhifCsvExportService};
 use Illuminate\Support\Facades\Storage;
 use App\Models\Child;
 use App\Models\Facility;
@@ -419,6 +419,31 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertStringNotContainsString($code, $csv($period));
         app(BillingCompletenessGuard::class)->assertPeriod($period);
         $this->assertDatabaseCount('billing_monthly_reduction_resolutions', 3);
+
+        $preflight = app(BillingPreflight::class);
+        $preflightRow = fn () => $preflight->assess($this->facility, '2026-12', [$this->child->id])->get($this->child->id);
+        $reviewPath = route('billing.board.preflight.record', $this->child);
+        $recordReview = fn (array $row) => $this->postJson($reviewPath, ['month' => '2026-12', 'basis' => $row['basis']]);
+        $before = $preflightRow();
+        $recordReview($before)->assertRedirect();
+        $this->postJson($path, ['revision' => $before['monthly_reduction']['resolution_id'],
+            'reference' => '架空照会票 第2版', 'zero_line_actions' => [$code => 'omit']] + $data)->assertRedirect();
+        $after = $preflightRow();
+        $this->assertSame($before['checks'], $after['checks']);
+        $recordReview($before)->assertUnprocessable()->assertJsonValidationErrors('preflight');
+
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $history = BillingPreflightRecord::orderBy('id')->get()->keyBy('kind');
+        $this->assertSame($before['monthly_reduction'], $history['review']->result['monthly_reduction']);
+        $this->assertSame($after['monthly_reduction'], $history['finalize']->result['monthly_reduction']);
+        $this->assertNotSame($history['review']->basis_hash, $history['finalize']->basis_hash);
+        $this->assertStringNotContainsString($code, $history['finalize']->getRawOriginal('result'));
+        $this->get(route('billing.board.preflight', ['month' => '2026-12', 'child_id' => $this->child->id]))
+            ->assertInertia(fn ($page) => $page->where('selected.past', true)
+                ->where('selected.history.0.kind', 'finalize')
+                ->where('selected.history.0.monthly_reduction.status', '照会回答を適用')
+                ->where('selected.history.0.monthly_reduction.rows.0.code', $code)
+                ->where('selected.history.0.monthly_reduction.rows.0.zero_line_action', '明細行を省略する'));
     }
 
     private function monthlyReductionEvidence(array $active): void
