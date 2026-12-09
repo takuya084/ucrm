@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\{AuditLog, BillingMonthlyReductionResolution, BillingPeriod, BillingReductionConfirmation, BillingReductionEvidence, BusinessContinuityPlan, Child, Facility, PreventionCommittee, SelfEvaluation};
-use App\Services\Billing\{BillingClaimScope, BillingMonthlyReduction, BillingMonth, BillingReductionReview, BillingReductionRules};
+use App\Services\Billing\{BillingClaimScope, BillingMonthlyReduction, BillingMonth, BillingNewDesignationRate, BillingReductionReview, BillingReductionRules, BillingWorkflow};
 use App\Services\TransportEvidence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -29,7 +29,7 @@ final class BillingReductionController extends Controller
         $monthlyResults = [];
         if ($period && BillingMonthlyReduction::covers($month)) {
             $details = $period->billingDetails()->where('service_type', $type)
-                ->whereIn('child_id', array_keys($review['affected']))
+                ->whereIn('child_id', $review['coveredChildren'])
                 ->whereNotIn('status', ['confirmed', 'submitted', 'corrected'])->get();
             foreach ($details as $detail) {
                 if (TransportEvidence::paid($facility, $detail->child_id, $month)) {
@@ -37,7 +37,7 @@ final class BillingReductionController extends Controller
                 }
                 $result = $monthly->assess($detail, $review);
                 $monthlyResults[$detail->child_id] = $result;
-                if (in_array($result['state'], ['ambiguous', 'base', 'code'], true)) {
+                if (in_array($result['state'], ['ambiguous', 'base', 'code', 'designation'], true)) {
                     $openMonthly[$detail->child_id] = $result['state'];
                 }
             }
@@ -58,6 +58,7 @@ final class BillingReductionController extends Controller
             $status = [
                 'basis' => $basis, 'unknowns' => $unknowns,
                 'decision' => $detail ? $service->decision($detail, $review, $calculation) : null,
+                'designation_rate' => $detail ? app(BillingNewDesignationRate::class)->assess($detail, $review['new_designation']) : null,
                 'monthly' => $calculation ? $this->monthlyDisplay($calculation) : null, 'monthly_history' => $journal,
                 'valid' => $history->isNotEmpty() && hash_equals($history->first()->basis_hash, $basis),
                 'editable' => !BillingClaimScope::locked($facility, $month, $selected->id) && !TransportEvidence::paid($facility, $selected->id, $month),
@@ -83,8 +84,92 @@ final class BillingReductionController extends Controller
             'monthlyOpen' => $children->filter(fn ($child) => isset($openMonthly[$child->id]))
                 ->map(fn ($child) => ['id' => $child->id, 'name' => $child->name, 'state' => $openMonthly[$child->id]])->values(),
             'monthlyCopy' => \App\Services\Billing\BillingGuide::all()['ui']['monthly_reduction'],
+            'designationOptions' => ['office' => BillingNewDesignationRate::OFFICE_EXCEPTIONS, 'child' => BillingNewDesignationRate::CHILD_EXCEPTIONS],
             'scopeEditable' => BillingReductionRules::covers($month) && (!$period?->isLocked() || !$this->scopeExists($facility, $month)),
         ]);
+    }
+
+    public function newDesignationOffice(Request $request, BillingNewDesignationRate $service)
+    {
+        $data = $request->validate($this->context() + [
+            'revision' => ['required', 'string', 'size:64'],
+            'designated_on' => ['required', 'date_format:Y-m-d'],
+            'opened_on' => ['required', 'date_format:Y-m-d'],
+            'exception' => ['required', Rule::in(array_keys(BillingNewDesignationRate::OFFICE_EXCEPTIONS))],
+            'reference' => ['required', 'string', 'min:5', 'max:500'],
+            'reason' => ['required', 'string', 'min:12', 'max:1000', 'not_regex:/^(確認済み|確認した|問題なし)[。！\s]*$/u'],
+        ]);
+        $facility = $this->facilityId();
+        $month = $data['month'];
+        $type = $data['service_type'];
+        $monthEnd = Carbon::parse($month.'-01', 'Asia/Tokyo')->endOfMonth()->toDateString();
+        if ($data['opened_on'] > $monthEnd || $data['designated_on'] > $monthEnd) {
+            throw ValidationException::withMessages(['opened_on' => '指定年月日と事業開始年月日は、適用する利用月の末日以前を指定してください。']);
+        }
+        if ($data['exception'] === 'former_medical' && $type !== 'jidou') {
+            throw ValidationException::withMessages(['exception' => '旧医療型児童発達支援からの変更は、児童発達支援で選択してください。']);
+        }
+        abort_unless(BillingMonthlyReduction::covers($month), 422);
+        DB::transaction(function () use ($request, $service, $data, $facility, $month, $type) {
+            Facility::whereKey($facility)->lockForUpdate()->firstOrFail();
+            $period = BillingPeriod::where('facility_id', $facility)->where('year_month', $month)->first();
+            abort_if($period?->isLocked(), 423);
+            $current = $service->office($facility, $type, $month);
+            if (!hash_equals($current['revision'], $data['revision'])) {
+                throw ValidationException::withMessages(['revision' => '事業所台帳の確認記録が変わりました。画面を更新してください。']);
+            }
+            $this->saveDesignationFact($request, $facility, $type, $month, 0,
+                collect($data)->only(['designated_on', 'opened_on', 'exception', 'reference', 'reason'])->all());
+        }, 3);
+
+        return to_route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $request->integer('child_id') ?: null])
+            ->with(['message' => '事業所台帳と事業所単位の配慮措置の確認を記録しました。', 'status' => 'success']);
+    }
+
+    public function newDesignationRate(Request $request, BillingNewDesignationRate $service)
+    {
+        $data = $request->validate($this->context() + [
+            'child_id' => ['required', 'integer'],
+            'basis' => ['required', 'string', 'size:64'],
+            'revision' => ['required', 'string', 'size:64'],
+            'exception' => ['required', Rule::in(array_keys(BillingNewDesignationRate::CHILD_EXCEPTIONS))],
+            'claim_code' => ['nullable', 'required_unless:exception,none', 'prohibited_if:exception,none', 'regex:/^[A-Z0-9]{6}$/D'],
+            'reference' => ['required', 'string', 'min:5', 'max:500'],
+            'reason' => ['required', 'string', 'min:12', 'max:1000', 'not_regex:/^(確認済み|確認した|問題なし)[。！\s]*$/u'],
+        ]);
+        $facility = $this->facilityId();
+        $month = $data['month'];
+        $type = $data['service_type'];
+        $child = (int) $data['child_id'];
+        DB::transaction(function () use ($request, $service, $data, $facility, $month, $type, $child) {
+            Facility::whereKey($facility)->lockForUpdate()->firstOrFail();
+            Child::where('facility_id', $facility)->findOrFail($child);
+            abort_if(BillingClaimScope::locked($facility, $month, $child) || TransportEvidence::paid($facility, $child, $month), 423);
+            $period = BillingPeriod::where('facility_id', $facility)->where('year_month', $month)->firstOrFail();
+            $detail = $period->billingDetails()->where('child_id', $child)->where('service_type', $type)->firstOrFail();
+            $current = $service->assess($detail);
+            if (!isset($current['basis']) || !hash_equals($current['basis'], $data['basis'])
+                || !hash_equals($current['revision'], $data['revision'])) {
+                throw ValidationException::withMessages(['basis' => '照合に使う明細または事業所台帳の確認記録が変わりました。画面を更新してください。']);
+            }
+            if (!$service->supportsChildException($detail, $data['exception'], $data['claim_code'] ?? null)) {
+                throw ValidationException::withMessages(['claim_code' => '選択した配慮措置と、当月の明細に記載された報酬・加算のコードを照合してください。']);
+            }
+            $this->saveDesignationFact($request, $facility, $type, $month, $child,
+                collect($data)->only(['basis', 'exception', 'claim_code', 'reference', 'reason'])->all());
+        }, 3);
+
+        return to_route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $child])
+            ->with(['message' => '新規指定事業所の報酬特例の判定根拠を記録しました。', 'status' => 'success']);
+    }
+
+    private function saveDesignationFact(Request $request, int $facility, string $type, string $month, int $child, array $fact): void
+    {
+        $record = BillingReductionEvidence::updateOrCreate([
+            'facility_id' => $facility, 'service_type' => $type, 'review_month' => $month,
+            'kind' => BillingNewDesignationRate::KIND, 'scope_id' => $child,
+        ], ['evidence' => $fact + ['reviewer' => $request->user()->name, 'recorded_at' => now('Asia/Tokyo')->toDateTimeString()]]);
+        AuditLog::record('billing.new_designation_rate_reviewed', $record, null, ['child_id' => $child, 'month' => $month, 'service_type' => $type]);
     }
 
     public function scope(Request $request)
@@ -184,9 +269,9 @@ final class BillingReductionController extends Controller
             'answered_by' => ['required', 'string', 'min:3', 'max:200'],
             'reference' => ['required', 'string', 'min:5', 'max:500'],
             'reason' => ['required', 'string', 'min:12', 'max:1000', 'not_regex:/^(確認済み|確認した|問題なし)[。！\s]*$/u'],
-            'amounts' => ['required', 'array', 'min:1', 'max:4'],
+            'amounts' => ['required', 'array', 'min:1', 'max:5'],
             'amounts.*' => ['required', 'integer', 'min:0'],
-            'zero_line_actions' => ['sometimes', 'array', 'max:4'],
+            'zero_line_actions' => ['sometimes', 'array', 'max:5'],
             'zero_line_actions.*' => ['required', \Illuminate\Validation\Rule::in(BillingMonthlyReduction::ZERO_LINE_ACTIONS)],
         ]);
         $facility = $this->facilityId();

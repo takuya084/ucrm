@@ -17,7 +17,7 @@ class BillingRecalculationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->facility=Facility::create(['name'=>'架空再計算確認','facility_code'=>'1234567890','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
+        $this->facility=Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name'=>'架空再計算確認','facility_code'=>'1234567890','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
         $user=User::factory()->create();
         Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$user->id,'name'=>'架空確認担当','role'=>'admin','is_active'=>true]);
         $this->actingAs($user);

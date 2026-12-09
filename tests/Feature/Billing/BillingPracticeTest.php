@@ -48,7 +48,7 @@ class BillingPracticeTest extends TestCase
 
     private function facility(string $name = '架空の本番事業所'): Facility
     {
-        return Facility::create(['name' => $name, 'facility_code' => '1234567890', 'area_category_code' => '01', 'capacity_per_day' => 10, 'billing_type' => 'free', 'is_active' => true]);
+        return Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name' => $name, 'facility_code' => '1234567890', 'area_category_code' => '01', 'capacity_per_day' => 10, 'billing_type' => 'free', 'is_active' => true]);
     }
 
     public function test_practice_data_never_creates_service_codes_and_refuses_without_a_loaded_master(): void

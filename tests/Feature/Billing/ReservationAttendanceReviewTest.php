@@ -24,7 +24,7 @@ final class ReservationAttendanceReviewTest extends TestCase
         Bus::fake();
         config(['services.houkago_plus.base_url' => 'https://reservations.example.test']);
         $this->travelTo(Carbon::parse('2026-08-02 10:00', 'Asia/Tokyo'));
-        $this->facility = Facility::create(['name' => '架空事業所', 'facility_code' => '1234567890', 'capacity_per_day' => 10,
+        $this->facility = Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name' => '架空事業所', 'facility_code' => '1234567890', 'capacity_per_day' => 10,
             'area_unit_price' => 10, 'yoyaku_business_id' => 700, 'yoyaku_api_token' => 'fixture-token']);
         $this->actingAs($this->staff($this->facility));
         require_once base_path('tests/Fixtures/guardian-print.php');

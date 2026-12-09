@@ -30,6 +30,7 @@ class PageSmokeTest extends TestCase
         parent::setUp();
 
         $this->facility = Facility::create([
+            'designated_date' => '2020-04-01',
             'name'             => 'テスト事業所',
             'facility_code'    => '1310000001',
             'service_type'     => 'houday',

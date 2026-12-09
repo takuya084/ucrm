@@ -23,7 +23,7 @@ class ErrorClaimSubmissionTest extends TestCase
     {
         parent::setUp();
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-07 12:00', 'Asia/Tokyo'));
-        $facility = Facility::create(['name' => '【架空】申立施設', 'facility_code' => '1234567890',
+        $facility = Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name' => '【架空】申立施設', 'facility_code' => '1234567890',
             'area_category_code' => '01', 'capacity_per_day' => 10, 'area_unit_price' => 10,
             'billing_type' => 'free', 'is_active' => true]);
         $this->actor = User::factory()->create();

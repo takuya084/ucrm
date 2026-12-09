@@ -22,7 +22,8 @@ function reviewSamplesCount(string $kind, string $table): int
 
     // The migration installs official monthly reduction masters before sample
     // imports. Only exact migration rows are excluded from sample row counts.
-    foreach (\App\Services\Billing\BillingMonthlyReduction::masterRows() as $expected) {
+    $masters = \App\Services\Billing\BillingMonthlyReduction::class;
+    foreach ([...$masters::masterRows(), ...$masters::newDesignationMasterRows()] as $expected) {
         $conditions = json_decode($expected['conditions'], true, 512, JSON_THROW_ON_ERROR);
         unset($expected['conditions']);
         if (DB::table($table)->where($expected)->get(['conditions'])->contains(

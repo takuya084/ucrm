@@ -16,7 +16,7 @@ class PdfRuntimeTest extends TestCase
 
     private function facility(): Facility
     {
-        return Facility::create(['name'=>'架空PDF事業所','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
+        return Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name'=>'架空PDF事業所','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
     }
 
     public function test_both_cap_outputs_create_font_metrics_when_default_font_directory_is_missing(): void

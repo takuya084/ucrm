@@ -74,8 +74,12 @@ final class BillingReductionReview
             $gaps['rolling'] = '直近3か月の開所日数と延べ利用人数を確認してください。定員が変わった場合は指定権者に確認してください。';
         }
 
-        $coveredChildren = $records->where('billing_target', true)->pluck('child_id')->unique()->values()->all();
-        return compact('profile', 'supported', 'dayRows', 'rolling', 'findings', 'affected', 'gaps', 'coveredChildren');
+        $billingDates = $records->where('billing_target', true)->groupBy('child_id')
+            ->map(fn ($visits) => $visits->map(fn ($visit) => $visit->date->toDateString())->unique()->sort()->values()->all())->all();
+        $coveredChildren = array_keys($billingDates);
+        $newDesignation = BillingMonthlyReduction::covers($month) ? app(BillingNewDesignationRate::class)->office($facility, $type, $month) : null;
+        return ['billing_dates' => $billingDates, 'new_designation' => $newDesignation]
+            + compact('profile', 'supported', 'dayRows', 'rolling', 'findings', 'affected', 'gaps', 'coveredChildren');
     }
 
     public function unknowns(array $review, int $child): array
@@ -147,8 +151,13 @@ final class BillingReductionReview
         $monthly ??= $monthlyService->assess($detail, $review);
         $monthlyMissing = $monthlyService->missing($detail, $monthly);
         $missing = $monthlyMissing ? [$period->year_month => $monthlyMissing] : [];
+        $monthlyBlock = match ($monthly['state']) {
+            'designation' => 'reduction_new_designation_unverified',
+            'ambiguous' => 'reduction_monthly_confirmation_required',
+            default => 'reduction_claim_unmatched',
+        };
         if (!in_array($child, $review['coveredChildren'], true)) {
-            return ['blocking' => $missing ? 'reduction_claim_unmatched' : null, 'missing' => $missing,
+            return ['blocking' => $missing ? $monthlyBlock : null, 'missing' => $missing,
                 'status' => null, 'valid' => false, 'gaps' => []];
         }
         $known = $review['affected'][$child] ?? [];
@@ -169,15 +178,14 @@ final class BillingReductionReview
         }
         foreach ($review['findings'] as $finding) {
             if ($finding['unresolved_active'] && in_array($finding['scope_id'], [0, $child], true)) {
-                $missing[$period->year_month] = ['state' => 'scope', 'expected' => null];
+                $missing[$period->year_month] ??= ['state' => 'scope', 'expected' => null];
             }
         }
         $gaps = $this->unknowns($review, $child);
         $confirmation = $gaps ? $this->confirmation($period->facility_id, $period->year_month, $child, $detail->service_type) : null;
         $valid = $confirmation && hash_equals($confirmation->basis_hash,
             $this->basis($period->facility_id, $period->year_month, $child, $detail->service_type, $review));
-        $blocking = $missing ? ($monthlyMissing && $monthly['state'] === 'ambiguous'
-            ? 'reduction_monthly_confirmation_required' : 'reduction_claim_unmatched')
+        $blocking = $missing ? ($monthlyMissing ? $monthlyBlock : 'reduction_claim_unmatched')
             : ($this->requiresConfirmation($period->year_month, $gaps) && !$valid ? 'reduction_review_required' : null);
         return [
             'blocking' => $blocking, 'missing' => $missing,

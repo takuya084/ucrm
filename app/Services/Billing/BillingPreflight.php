@@ -75,7 +75,7 @@ final class BillingPreflight
                     if ($monthly && $monthly['state'] !== 'none') {
                         $monthlySnapshot = [
                             'state' => $monthly['state'],
-                            'basis' => $monthly['basis'],
+                            'basis' => $monthly['basis'] ?? null,
                             'resolution_id' => $monthly['state'] === 'manual' ? $monthly['revision'] : null,
                             'zero_line_actions' => $monthly['zero_line_actions'] ?? [],
                             'units' => array_map(fn ($row) => $row['units'], $monthly['rows']),
@@ -225,8 +225,11 @@ final class BillingPreflight
             }
         }
         foreach ($decision['missing'] ?? [] as $date => $finding) {
-            $checks[] = $this->finding('reduction', 'blocked', $finding['state'] === 'monthly_review'
-                ? 'reduction_monthly_confirmation_required' : 'reduction_claim_unmatched', $date, ['date' => $date]);
+            $checks[] = $this->finding('reduction', 'blocked', match ($finding['state']) {
+                'monthly_review' => 'reduction_monthly_confirmation_required',
+                'designation' => 'reduction_new_designation_unverified',
+                default => 'reduction_claim_unmatched',
+            }, $date, ['date' => $date]);
         }
         return $checks;
     }

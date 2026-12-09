@@ -5,6 +5,7 @@ namespace Tests\Feature\Billing;
 use App\Exceptions\BillingPeriodLockedException;
 use App\Models\{BillingMonthlyReductionResolution, BillingPeriod, BillingPreflightRecord, BillingReductionEvidence, Staff, User};
 use App\Services\Billing\{BillingCompletenessGuard, BillingMonthlyReduction, BillingPreflight, BillingReductionReview, BillingReductionRules, NhifCsvExportService};
+use App\Services\Billing\BillingNewDesignationRate;
 use Illuminate\Support\Facades\Storage;
 use App\Models\Child;
 use App\Models\Facility;
@@ -203,6 +204,7 @@ class BillingCalculationServiceTest extends TestCase
     public function test_reduction_requires_audited_review_invalidates_changed_basis_and_blocks_unmatched_rates(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2027-01-15 12:00', 'Asia/Tokyo'));
+        $this->facility->update(['designated_date' => '2020-04-01']);
         config(['billing_workflow.required' => false]);
         $user = \App\Models\User::factory()->create();
         \App\Models\Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空担当者', 'role' => 'admin', 'is_active' => true]);
@@ -278,7 +280,7 @@ class BillingCalculationServiceTest extends TestCase
         $this->monthlyReductionEvidence(['bcp']);
         $this->createUsageRecord('2026-12-04', pickup: true);
         $this->createUsageRecord('2026-12-05');
-        $this->assertSame(['61Z031', '61Z051', '61Z061', '61Z081', '63Z031', '63Z051', '63Z061', '63Z081'],
+        $this->assertSame(['61Z006', '61Z031', '61Z051', '61Z061', '61Z081', '63Z006', '63Z031', '63Z051', '63Z061', '63Z081'],
             ServiceCodeMaster::query()->where('unit_type', 'per_month')->whereIn('service_code', [
                 ...BillingMonthlyReduction::codesFor('jidou'), ...BillingMonthlyReduction::codesFor('houday'),
             ])->orderBy('service_code')->pluck('service_code')->all());
@@ -446,9 +448,90 @@ class BillingCalculationServiceTest extends TestCase
                 ->where('selected.history.0.monthly_reduction.rows.0.zero_line_action', '明細行を省略する'));
     }
 
+    public function test_new_designation_requires_office_and_child_evidence_and_verified_z006_units(): void
+    {
+        $this->monthlyReductionEvidence([]);
+        $this->facility->update(['designated_date' => null]);
+        $sensory = $this->createCode('635705', 100, 'addition', [], enable: true);
+        $this->createUsageRecord('2026-12-04');
+        $this->createUsageRecord('2026-12-05');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $type = 'houday';
+        $month = '2026-12';
+        $child = $this->child->id;
+        $designation = app(BillingNewDesignationRate::class);
+        $reviewer = app(BillingReductionReview::class);
+        $review = fn () => $reviewer->forMonth($this->facility->id, $month, $type);
+        $monthly = app(BillingMonthlyReduction::class);
+        $this->assertSame('reduction_new_designation_unverified', $reviewer->decision($detail, $review())['blocking']);
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $common = ['month' => $month, 'service_type' => $type, 'child_id' => $child,
+            'reference' => '架空の指定通知と事業所台帳', 'reason' => '架空事業所と架空児童の配慮措置を資料で照合しました。'];
+        $office = ['revision' => $designation->office($this->facility->id, $type, $month)['revision'],
+            'designated_on' => '2026-06-01', 'opened_on' => '2026-06-10', 'exception' => 'none'] + $common;
+        $officePath = route('billing.reductions.new-designation-office');
+        $this->postJson($officePath, ['opened_on' => '2027-01-01'] + $office)->assertUnprocessable();
+        $this->postJson($officePath, ['exception' => 'region'] + $office)->assertRedirect();
+        $this->assertSame('excluded', $designation->assess($detail)['state']);
+        $this->assertNull($reviewer->decision($detail, $review())['blocking']);
+        $this->postJson($officePath, $office)->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $office['revision'] = $designation->office($this->facility->id, $type, $month)['revision'];
+        $this->postJson($officePath, $office)->assertRedirect();
+        $this->assertSame('unverified', $designation->office($this->facility->id, 'jidou', $month)['state']);
+        $status = $designation->assess($detail);
+        $this->assertSame('child_unverified', $status['state']);
+        $this->assertSame('reduction_new_designation_unverified', $reviewer->decision($detail, $review())['blocking']);
+
+        $path = route('billing.reductions.new-designation-rate');
+        $evidence = ['basis' => $status['basis'], 'revision' => $status['revision'], 'exception' => 'sensory', 'claim_code' => '635705'] + $common;
+        $this->postJson($path, ['claim_code' => '631000'] + $evidence)->assertUnprocessable()->assertJsonValidationErrors('claim_code');
+        $this->postJson($path, ['exception' => 'none', 'claim_code' => null] + $evidence)->assertUnprocessable()->assertJsonValidationErrors('claim_code');
+        $this->postJson($path, $evidence)->assertRedirect();
+        $this->assertSame('excluded', $designation->assess($detail)['state']);
+        FacilityServiceSetting::where('service_code_master_id', $sensory->id)->sole()->update(['is_enabled' => false]);
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $status = $designation->assess($detail);
+        $this->assertSame('child_unverified', $status['state']);
+        $this->postJson($path, $evidence)->assertUnprocessable()->assertJsonValidationErrors('basis');
+        $proof = ['basis' => $status['basis'], 'revision' => $status['revision'], 'exception' => 'none'] + $common;
+        $this->postJson($path, $proof)->assertRedirect();
+        $plan = $monthly->assess($detail, $review());
+        $this->assertSame('ambiguous', $plan['state']);
+        $this->assertSame(1.8, $plan['codes']['63Z006']['percent']);
+        $this->assertContains('designation_units', $plan['uncertainty']);
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+
+        $this->postJson(route('billing.reductions.monthly-resolution'), [
+            'basis' => $plan['basis'], 'revision' => $plan['revision'], 'authority' => 'nhif', 'answer_date' => '2027-01-12',
+            'answered_by' => '架空県国保連', 'amounts' => ['63Z006' => 22],
+        ] + $common)->assertRedirect();
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame(1186, (int) $detail->total_units);
+        $line = $detail->billingDetailLines()->where('service_code', '63Z006')->sole();
+        $this->assertSame([1, -22, -22], [(int) $line->count, (int) $line->units_per_count, (int) $line->total_units]);
+        $this->assertSame('manual', $monthly->assess($detail, $review())['state']);
+        app(BillingCompletenessGuard::class)->assertPeriod($period);
+        Storage::fake('local');
+        $file = app(NhifCsvExportService::class)->generateBillingCsv($period);
+        $csv = mb_convert_encoding(Storage::disk('local')->get($file), 'UTF-8', 'SJIS-win');
+        $this->assertStringContainsString('63Z006,-22,1,-22', str_replace('"', '', $csv));
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $this->postJson($path, $evidence)->assertStatus(423);
+        $this->postJson($officePath, $office)->assertStatus(423);
+    }
+
     private function monthlyReductionEvidence(array $active): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2027-01-15 12:00', 'Asia/Tokyo'));
+        $this->facility->update(['designated_date' => '2020-04-01']);
         config(['billing_workflow.required' => false]);
         $keys = ['facility_id' => $this->facility->id, 'service_type' => 'houday'];
         foreach (['2026-09', '2026-10', '2026-11', '2026-12'] as $month) {

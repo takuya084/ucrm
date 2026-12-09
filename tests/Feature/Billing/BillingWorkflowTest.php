@@ -13,7 +13,7 @@ class BillingWorkflowTest extends TestCase
  private Facility $facility;private array $fixture;
  protected function setUp():void {
   parent::setUp();Bus::fake();$this->travelTo(Carbon::parse('2026-08-01 12:00:00','Asia/Tokyo'));
-  $this->facility=Facility::create(['name'=>'架空フロー事業所','facility_code'=>'1234567890','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
+  $this->facility=Facility::create(['designated_date' => '2020-04-01', 'service_type' => 'houday', 'name'=>'架空フロー事業所','facility_code'=>'1234567890','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
   $user=User::factory()->create();Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$user->id,'name'=>'架空確認担当','role'=>'admin','is_active'=>true]);$this->actingAs($user);
   require_once base_path('tests/Fixtures/guardian-print.php');$this->fixture=guardianPrintFixture($this->facility);
   $this->fixture['period']->update(['status'=>'draft']);$this->fixture['period']->billingDetails()->update(['status'=>'draft']);

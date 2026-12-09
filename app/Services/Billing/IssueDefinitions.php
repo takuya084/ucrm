@@ -5,6 +5,14 @@ namespace App\Services\Billing;
 final class IssueDefinitions
 {
  public static function all():array {return [
+    'reduction_new_designation_unverified' => [
+        'text' => '{date}の新規指定事業所の報酬特例について、当該児童への適用を確認してください。',
+        'category' => 'workflow', 'title' => '新規指定事業所の報酬特例を確認',
+        'why' => '事業開始日と事業所・児童ごとの配慮措置で、請求に使う単価が変わるためです。',
+        'fix_label' => '事業所台帳と配慮措置の確認を記録', 'fix' => 'billing_new_designation',
+        'after' => '事業所台帳、指定権者の記録、対象月の算定内容を照合し、適用の有無と根拠を記録してください。',
+        'prevent' => '事業開始年月日と配慮措置の適用を利用月ごとに確認してください。', 'blocks' => 'submission',
+    ],
     'reduction_claim_unmatched' => [
         'text' => '{date}の確認済み減算が正式な請求コードで明細に反映されていません。',
         'category' => 'workflow', 'title' => '減算の反映を確認', 'why' => '減算の反映漏れを防ぐためです。',
