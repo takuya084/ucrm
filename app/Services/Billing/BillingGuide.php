@@ -91,6 +91,21 @@ final class BillingGuide
             'actor_missing' => '確認者情報なし',
             'findings_empty' => '確認事項なし',
             'monthly_reduction' => '月単位減算',
+            'designation' => [
+                'title' => '新規指定事業所の報酬特例',
+                'states' => [
+                    'unverified' => '事業所台帳の確認待ち', 'child_unverified' => '児童単位の配慮措置の確認待ち',
+                    'excluded' => '適用対象外', 'applies' => '適用対象',
+                ],
+                'configured_date' => '施設設定の指定年月日',
+                'office_month' => '事業所の確認を適用する利用月',
+                'scopes' => ['office' => '事業所の確認', 'child' => '児童の確認'],
+                'fields' => [
+                    'designated_on' => '指定年月日', 'opened_on' => '事業開始年月日', 'exception' => '配慮措置・継続扱い',
+                    'claim_code' => '当月の明細コード', 'reference' => '参照資料', 'reason' => '判断根拠',
+                    'reviewer' => '確認者', 'recorded_at' => '確認日時',
+                ],
+            ],
             'unit' => '単位',
             'monthly_reduction_states' => [
                 'automatic' => '自動判定',

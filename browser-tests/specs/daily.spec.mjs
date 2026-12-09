@@ -271,6 +271,20 @@ test('designation review shows both versions of the office evidence', async ({pa
   await expect(versions.nth(1)).toContainText('架空事業所台帳 第1版')
 })
 
+test('preflight history identifies the office evidence for the designation exemption', async ({page}) => {
+  fixture('billing-workflow')
+  fixture('billing-designation-history')
+  await login(page)
+  await visit(page, '/billing/workflow/preflight?month=2026-07', '請求前の総合チェック')
+  await page.getByRole('link', {name: /架空配布児童 02/}).click()
+  await page.getByRole('button', {name: 'この確認結果を記録'}).click()
+  const entry = page.locator('details').filter({has: page.getByText(/架空職員a-admin.*担当者が確認/)})
+  await entry.locator('summary').click()
+  await expect(entry.getByText(/新規指定事業所の報酬特例.*適用対象外/)).toBeVisible()
+  await expect(entry.getByText('架空事業所台帳 第2版', {exact: true})).toBeVisible()
+  await expect(entry.getByText('2020-04-02', {exact: true})).toBeVisible()
+})
+
 test('preflight from the billing board shows dated reasons and records who reviewed', async ({page}) => {
   fixture('billing-workflow')
   await login(page)

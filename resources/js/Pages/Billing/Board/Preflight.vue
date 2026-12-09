@@ -113,6 +113,26 @@ const groups = computed(() => [
                   </li>
                 </ul>
               </div>
+              <div v-if="entry.new_designation" class="space-y-2">
+                <p class="font-medium">{{ copy.designation.title }}　{{ entry.new_designation.status }}</p>
+                <p v-if="entry.new_designation.configured_date">
+                  {{ copy.designation.configured_date }}　{{ entry.new_designation.configured_date }}
+                </p>
+                <p v-if="entry.new_designation.office_month">
+                  {{ copy.designation.office_month }}　{{ entry.new_designation.office_month }}
+                </p>
+                <template v-for="(evidence, scope) in entry.new_designation.evidence" :key="scope">
+                  <p class="font-medium">{{ copy.designation.scopes[scope] }}</p>
+                  <dl class="space-y-1">
+                    <template v-for="(label, field) in copy.designation.fields" :key="field">
+                      <div v-if="evidence[field]" class="flex flex-wrap gap-x-2">
+                        <dt>{{ label }}</dt>
+                        <dd class="break-all">{{ evidence[field] }}</dd>
+                      </div>
+                    </template>
+                  </dl>
+                </template>
+              </div>
               <ul v-if="entry.findings.length" class="space-y-2">
                 <li v-for="(finding, i) in entry.findings" :key="i">
                   <p class="font-medium">{{ finding.date ?? copy.monthly }}　{{ finding.area }}　{{ copy.statuses[finding.level] }}</p>

@@ -78,7 +78,7 @@ final class BillingMonthlyReduction
         return $rows;
     }
 
-    public function assess(BillingDetail $detail, array $review): array
+    public function assess(BillingDetail $detail, array $review, ?array $designation = null): array
     {
         $month = $detail->billingPeriod->year_month;
         $known = $review['affected'][$detail->child_id] ?? [];
@@ -90,7 +90,7 @@ final class BillingMonthlyReduction
             return ['state' => 'none', 'rows' => []];
         }
 
-        $designation = in_array($detail->child_id, $review['coveredChildren'], true)
+        $designation ??= in_array($detail->child_id, $review['coveredChildren'], true)
             ? app(BillingNewDesignationRate::class)->assess($detail, $review['new_designation'])
             : ['state' => 'outside'];
         if (in_array($designation['state'], ['unverified', 'child_unverified'], true)) {
