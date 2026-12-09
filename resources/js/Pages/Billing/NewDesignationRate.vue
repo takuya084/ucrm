@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/vue3'
 
 const props = defineProps({
   office: Object, childRate: Object, options: Object, month: String, serviceType: String, child: Number,
-  editable: Boolean, childEditable: Boolean,
+  editable: Boolean, childEditable: Boolean, history: Object,
 })
 const officeForm = useForm({
   revision: props.office.revision, designated_on: props.office.fact?.designated_on ?? props.office.configured_date ?? '',
@@ -39,9 +39,12 @@ const button = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white dis
       <form class="mt-2 grid gap-3 sm:grid-cols-2" @submit.prevent="saveOffice">
         <label>指定年月日<input v-model="officeForm.designated_on" type="date" required :class="input" /></label>
         <label>事業開始年月日<input v-model="officeForm.opened_on" type="date" required :class="input" /></label>
-        <label>事業所単位の配慮措置<select v-model="officeForm.exception" required :class="input">
-          <option value="" disabled>選択してください</option><option v-for="(label, key) in options.office" :key="key" :value="key">{{ label }}</option>
-        </select></label>
+        <div>
+          <label for="designation-office-exception">事業所単位の配慮措置</label>
+          <select id="designation-office-exception" v-model="officeForm.exception" required :class="input">
+            <option value="" disabled>選択してください</option><option v-for="(label, key) in options.office" :key="key" :value="key">{{ label }}</option>
+          </select>
+        </div>
         <label>参照資料（指定通知・台帳・指定権者の確認等）<input v-model="officeForm.reference" required minlength="5" maxlength="500" :class="input" /></label>
         <label class="sm:col-span-2">適用の根拠<textarea v-model="officeForm.reason" required minlength="12" maxlength="1000" rows="2" :class="input" /></label>
         <ul v-if="officeForm.hasErrors" role="alert" class="text-red-800 sm:col-span-2"><li v-for="error in officeForm.errors" :key="error">{{ error }}</li></ul>
@@ -58,9 +61,12 @@ const button = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white dis
         <details v-if="childEditable" :open="childRate.state === 'child_unverified'" class="rounded border p-3">
           <summary class="cursor-pointer font-medium">児童単位の配慮措置を記録</summary>
           <form class="mt-2 space-y-2" @submit.prevent="saveChild">
-            <label class="block">当月に算定した配慮対象の報酬・加算<select v-model="childForm.exception" required :class="input">
-              <option value="" disabled>選択してください</option><option v-for="(label, key) in options.child" :key="key" :value="key">{{ label }}</option>
-            </select></label>
+            <div>
+              <label for="designation-child-exception">当月に算定した配慮対象の報酬・加算</label>
+              <select id="designation-child-exception" v-model="childForm.exception" required :class="input">
+                <option value="" disabled>選択してください</option><option v-for="(label, key) in options.child" :key="key" :value="key">{{ label }}</option>
+              </select>
+            </div>
             <template v-if="childForm.exception && childForm.exception !== 'none'">
               <label class="block">当月の明細にある対象サービスコード
                 <input v-model="childForm.claim_code" list="designation-eligible-codes" required pattern="[A-Z0-9]{6}" maxlength="6" :class="input" />
@@ -77,6 +83,20 @@ const button = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white dis
           </form>
         </details>
       </template>
+    </template>
+    <template v-for="kind in ['office', 'child']" :key="kind">
+      <details v-if="history?.[kind]?.length" class="rounded border p-3">
+        <summary class="cursor-pointer font-medium">{{ kind === 'office' ? '事業所' : '児童' }}の確認履歴（直近20件）</summary>
+        <ol class="mt-2 divide-y">
+          <li v-for="entry in history[kind]" :key="entry.id" class="space-y-1 py-2">
+            <p>{{ entry.month }} ／ {{ options[kind][entry.fact.exception] }} ／ {{ entry.fact.recorded_at ?? '記録日時なし' }} ／ {{ entry.fact.reviewer ?? '確認者情報なし' }}</p>
+            <p v-if="kind === 'office'">指定年月日 {{ entry.fact.designated_on }} ／ 事業開始年月日 {{ entry.fact.opened_on }}</p>
+            <p v-if="entry.fact.claim_code">請求コード {{ entry.fact.claim_code }}</p>
+            <p class="whitespace-pre-wrap">参照資料 {{ entry.fact.reference }}</p>
+            <p class="whitespace-pre-wrap">判断根拠 {{ entry.fact.reason }}</p>
+          </li>
+        </ol>
+      </details>
     </template>
   </section>
 </template>

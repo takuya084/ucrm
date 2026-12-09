@@ -2,7 +2,7 @@
 
 namespace App\Services\Billing;
 
-use App\Models\{BillingDetail, BillingReductionEvidence, Facility};
+use App\Models\{AuditLog, BillingDetail, BillingNewDesignationRecord, BillingReductionEvidence, Facility, User};
 use Illuminate\Support\Collection;
 
 final class BillingNewDesignationRate
@@ -96,6 +96,37 @@ final class BillingNewDesignationRate
             ->get(['service_code', 'units', 'service_code_master_id']);
 
         return $this->matchesException($this->matchingChildCodes($detail, $records), $exception, $code);
+    }
+
+    public function history(int $facility, string $type, string $month, int $scope): array
+    {
+        return BillingNewDesignationRecord::where(['facility_id' => $facility, 'service_type' => $type, 'scope_id' => $scope])
+            ->where('review_month', $scope === 0 ? '<=' : '=', $month)
+            ->orderByDesc('review_month')->latest('id')->limit(20)->get()
+            ->map(fn (BillingNewDesignationRecord $row) => [
+                'id' => $row->id, 'month' => $row->review_month,
+                'fact' => array_intersect_key($row->evidence, array_flip([
+                    'designated_on', 'opened_on', 'exception', 'claim_code', 'reference', 'reason', 'reviewer', 'recorded_at',
+                ])),
+            ])->all();
+    }
+
+    /** The caller holds the facility lock for the current projection and its history. */
+    public function record(int $facility, string $type, string $month, int $scope, User $actor, array $fact): void
+    {
+        $key = ['facility_id' => $facility, 'service_type' => $type, 'review_month' => $month, 'scope_id' => $scope];
+        $current = BillingReductionEvidence::firstOrNew($key + ['kind' => self::KIND]);
+
+        if ($current->exists && !BillingNewDesignationRecord::where($key)->exists()) {
+            BillingNewDesignationRecord::create($key + ['evidence' => $current->evidence]);
+        }
+
+        $evidence = $fact + ['reviewer' => $actor->name, 'recorded_at' => now('Asia/Tokyo')->toDateTimeString()];
+        $revision = BillingNewDesignationRecord::create($key + ['actor_id' => $actor->id, 'evidence' => $evidence]);
+        // The dedicated audit event references the encrypted, append-only record.
+        $current->fill(['evidence' => $evidence])->saveQuietly();
+        AuditLog::record('billing.new_designation_rate_reviewed', $revision, null,
+            ['child_id' => $scope, 'month' => $month, 'service_type' => $type], $facility);
     }
 
     private function matchingChildCodes(BillingDetail $detail, Collection $records): array

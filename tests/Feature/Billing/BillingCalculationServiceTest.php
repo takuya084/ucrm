@@ -3,7 +3,7 @@
 namespace Tests\Feature\Billing;
 
 use App\Exceptions\BillingPeriodLockedException;
-use App\Models\{BillingMonthlyReductionResolution, BillingPeriod, BillingPreflightRecord, BillingReductionEvidence, Staff, User};
+use App\Models\{AuditLog, BillingMonthlyReductionResolution, BillingNewDesignationRecord, BillingPeriod, BillingPreflightRecord, BillingReductionEvidence, Staff, User};
 use App\Services\Billing\{BillingCompletenessGuard, BillingMonthlyReduction, BillingPreflight, BillingReductionReview, BillingReductionRules, NhifCsvExportService};
 use App\Services\Billing\BillingNewDesignationRate;
 use App\Services\Billing\BillingMedicalCareBaseCode;
@@ -482,7 +482,7 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertNull($reviewer->decision($detail, $review())['blocking']);
         $this->postJson($officePath, $office)->assertUnprocessable()->assertJsonValidationErrors('revision');
         $office['revision'] = $designation->office($this->facility->id, $type, $month)['revision'];
-        $this->postJson($officePath, $office)->assertRedirect();
+        $this->postJson($officePath, ['reference' => '架空の事業所台帳・改訂版'] + $office)->assertRedirect();
         $this->assertSame('unverified', $designation->office($this->facility->id, 'jidou', $month)['state']);
         $status = $designation->assess($detail);
         $this->assertSame('child_unverified', $status['state']);
@@ -502,6 +502,18 @@ class BillingCalculationServiceTest extends TestCase
         $this->postJson($path, $evidence)->assertUnprocessable()->assertJsonValidationErrors('basis');
         $proof = ['basis' => $status['basis'], 'revision' => $status['revision'], 'exception' => 'none'] + $common;
         $this->postJson($path, $proof)->assertRedirect();
+        $childUrl = route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $child]);
+        $this->get($childUrl)->assertInertia(fn ($page) => $page
+            ->has('designationHistory.office', 2)->has('designationHistory.child', 2)
+            ->where('designationHistory.office.0.fact.reference', '架空の事業所台帳・改訂版')
+            ->where('designationHistory.office.1.fact.exception', 'region')
+            ->where('designationHistory.child.0.fact.exception', 'none')
+            ->where('designationHistory.child.1.fact.claim_code', '635705')
+            ->missing('designationHistory.child.1.fact.basis'));
+        $this->assertSame([], $designation->history($this->facility->id, 'jidou', $month, 0));
+        $this->assertSame([], $designation->history($this->facility->id, $type, '2026-11', $child));
+        $foreign = Facility::create(['name' => '架空の別施設']);
+        $this->assertSame([], $designation->history($foreign->id, $type, $month, $child));
         $plan = $monthly->assess($detail, $review());
         $this->assertSame('ambiguous', $plan['state']);
         $this->assertSame(1.8, $plan['codes']['63Z006']['percent']);
@@ -527,6 +539,9 @@ class BillingCalculationServiceTest extends TestCase
         $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
         $this->postJson($path, $evidence)->assertStatus(423);
         $this->postJson($officePath, $office)->assertStatus(423);
+        $this->assertDatabaseCount('billing_new_designation_records', 4);
+        $this->assertCount(4, AuditLog::where('action', 'billing.new_designation_rate_reviewed')
+            ->where('auditable_type', BillingNewDesignationRecord::class)->get());
     }
 
     public function test_new_designation_medical_exception_requires_an_official_billed_base_code(): void
@@ -577,6 +592,30 @@ class BillingCalculationServiceTest extends TestCase
         $this->postJson($path, $proof + $common)->assertRedirect();
         $this->assertSame('63L365', $legacy->fresh()->evidence['claim_code']);
         $this->assertSame('excluded', $designation->assess($detail)['state']);
+        $versions = BillingNewDesignationRecord::where('scope_id', $this->child->id)->orderBy('id')->get();
+        $this->assertCount(2, $versions);
+        $this->assertNull($versions[0]->actor_id);
+        $this->assertSame('631000', $versions[0]->evidence['claim_code']);
+        $this->assertSame($user->id, $versions[1]->actor_id);
+        $this->assertStringNotContainsString('架空の算定記録', $versions[1]->getRawOriginal('evidence'));
+        $this->assertDatabaseMissing('audit_logs', ['auditable_type' => BillingReductionEvidence::class,
+            'auditable_id' => $legacy->id, 'action' => 'updated']);
+        $this->expectException(\LogicException::class);
+        $versions[0]->update(['evidence' => ['reference' => '改ざん試験']]);
+    }
+
+    public function test_reduction_evidence_updates_keep_previous_values_encrypted_in_the_audit_log(): void
+    {
+        $record = BillingReductionEvidence::create(['facility_id' => $this->facility->id, 'service_type' => 'houday',
+            'review_month' => '2026-12', 'kind' => 'bcp', 'scope_id' => 0,
+            'evidence' => ['reference' => '架空資料・以前の根拠']]);
+        $before = $record->getRawOriginal('evidence');
+        $record->update(['evidence' => ['reference' => '架空資料・変更後の根拠']]);
+        $audit = AuditLog::where(['auditable_type' => BillingReductionEvidence::class, 'auditable_id' => $record->id,
+            'action' => 'updated'])->sole();
+        $this->assertSame($before, $audit->old_values['evidence']);
+        $this->assertSame($record->getRawOriginal('evidence'), $audit->new_values['evidence']);
+        $this->assertStringNotContainsString('以前の根拠', $audit->getRawOriginal('old_values'));
     }
 
     private function monthlyReductionEvidence(array $active): void

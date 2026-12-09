@@ -258,6 +258,19 @@ test('monthly reduction shows rounding differences and records an authority answ
   await expect(monthly.getByText(/架空県国保連 請求担当/)).toBeVisible()
 })
 
+test('designation review shows both versions of the office evidence', async ({page}) => {
+  fixture('billing-designation-history')
+  await login(page)
+  await visit(page, '/billing/reductions?month=2026-07', '減算の確認')
+  const designation = page.locator('#new-designation-rate')
+  const historyHeading = designation.getByText('事業所の確認履歴（直近20件）', {exact:true})
+  await historyHeading.click()
+  const versions = historyHeading.locator('..').getByRole('listitem')
+  await expect(versions).toHaveCount(2)
+  await expect(versions.nth(0)).toContainText('架空事業所台帳 第2版')
+  await expect(versions.nth(1)).toContainText('架空事業所台帳 第1版')
+})
+
 test('preflight from the billing board shows dated reasons and records who reviewed', async ({page}) => {
   fixture('billing-workflow')
   await login(page)

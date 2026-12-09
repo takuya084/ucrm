@@ -39,6 +39,19 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
+ } elseif ($command === 'billing-designation-history') {
+    $facility = Facility::where('name', '架空事業所a')->sole();
+    $actor = User::where('email', 'admin-a@example.test')->sole();
+    \Illuminate\Support\Facades\DB::transaction(function () use ($facility, $actor) {
+        Facility::whereKey($facility->id)->lockForUpdate()->firstOrFail();
+        $review = app(\App\Services\Billing\BillingNewDesignationRate::class);
+        foreach ([1, 2] as $version) {
+            $review->record($facility->id, 'houday', '2026-07', 0, $actor, [
+                'designated_on' => '2020-04-01', 'opened_on' => '2020-04-02', 'exception' => 'none',
+                'reference' => '架空事業所台帳 第'.$version.'版', 'reason' => '架空の台帳で指定日と事業開始日を照合しました。',
+            ]);
+        }
+    });
  } elseif (in_array($command,['billing-board','billing-workflow','billing-workflow-no-bill','billing-workflow-issues','billing-recalculate','billing-paperwork','billing-paperwork-waiver','billing-paperwork-other','billing-reservation-review','billing-extension-review','billing-monthly-reduction'],true)) {
     require_once base_path('tests/Fixtures/guardian-print.php');
     $flowFixture=guardianPrintFixture(Facility::where('name','架空事業所a')->firstOrFail(),$command==='billing-board'?3:2);
