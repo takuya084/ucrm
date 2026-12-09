@@ -158,7 +158,7 @@ final class BillingMonthlyReduction
             $facility, $month, $detail->child_id, $detail->service_type, $codes, $result['days'], $known, $review['profile'], $facts,
         ];
         if (isset($designation['fact']) || isset($designation['office_fact'])) {
-            $basis[] = $designation;
+            $basis[] = array_diff_key($designation, ['eligible_codes' => true]);
         }
         $result['basis'] = app(BillingWorkflow::class)->hash($basis);
         $result['days'] = array_values($result['days']);

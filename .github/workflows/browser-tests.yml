@@ -32,7 +32,9 @@ jobs:
           node-version: '22'
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          # The PHP 8.3 built-in server has intermittently exited with SIGSEGV in this suite.
+          # The separate Laravel workflow continues to test PHP 8.3.
+          php-version: '8.4'
           extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo_sqlite, sqlite3, tokenizer, xml, xmlwriter, zip
           coverage: none
           tools: composer:v2

@@ -6,6 +6,7 @@ use App\Exceptions\BillingPeriodLockedException;
 use App\Models\{BillingMonthlyReductionResolution, BillingPeriod, BillingPreflightRecord, BillingReductionEvidence, Staff, User};
 use App\Services\Billing\{BillingCompletenessGuard, BillingMonthlyReduction, BillingPreflight, BillingReductionReview, BillingReductionRules, NhifCsvExportService};
 use App\Services\Billing\BillingNewDesignationRate;
+use App\Services\Billing\BillingMedicalCareBaseCode;
 use Illuminate\Support\Facades\Storage;
 use App\Models\Child;
 use App\Models\Facility;
@@ -526,6 +527,56 @@ class BillingCalculationServiceTest extends TestCase
         $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
         $this->postJson($path, $evidence)->assertStatus(423);
         $this->postJson($officePath, $office)->assertStatus(423);
+    }
+
+    public function test_new_designation_medical_exception_requires_an_official_billed_base_code(): void
+    {
+        foreach ([
+            ['61D001', 'jidou', true], ['61DE51', 'jidou', true], ['61PY31', 'jidou', true],
+            ['61D757', 'jidou', false], ['61DC99', 'houday', false], ['61C9ZZ', 'jidou', false],
+            ['63G301', 'houday', true], ['63L365', 'houday', true], ['63P655', 'houday', true],
+            ['63H574', 'houday', false], ['63M000', 'houday', false], ['636241', 'houday', false],
+        ] as [$code, $type, $expected]) {
+            $this->assertSame($expected, BillingMedicalCareBaseCode::matches($code, '2026-12', $type), $code);
+        }
+        $this->assertFalse(BillingMedicalCareBaseCode::matches('63G301', '2026-05', 'houday'));
+        $this->assertFalse(BillingMedicalCareBaseCode::matches('63G301', '2027-04', 'houday'));
+
+        $this->monthlyReductionEvidence([]);
+        $this->facility->update(['designated_date' => null]);
+        $this->createUsageRecord('2026-12-04');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
+        $detail = $period->billingDetails()->sole();
+        $designation = app(BillingNewDesignationRate::class);
+        $key = ['facility_id' => $this->facility->id, 'service_type' => 'houday', 'review_month' => '2026-12',
+            'kind' => BillingNewDesignationRate::KIND];
+        BillingReductionEvidence::create($key + ['scope_id' => 0, 'evidence' => [
+            'designated_on' => '2026-06-01', 'opened_on' => '2026-06-10', 'exception' => 'none',
+        ]]);
+        $status = $designation->assess($detail);
+        $path = route('billing.reductions.new-designation-rate');
+        $common = ['month' => '2026-12', 'service_type' => 'houday', 'child_id' => $this->child->id,
+            'reference' => '架空の算定記録', 'reason' => '当月の基本報酬のコードを架空の資料と照合しました。'];
+        $ordinary = ['basis' => $status['basis'], 'revision' => $status['revision'], 'exception' => 'medical', 'claim_code' => '631000'];
+        $this->postJson($path, $ordinary + $common)->assertUnprocessable()->assertJsonValidationErrors('claim_code');
+        $legacy = BillingReductionEvidence::create($key + ['scope_id' => $this->child->id, 'evidence' => $ordinary]);
+        $this->assertSame('child_unverified', $designation->assess($detail)['state']);
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+
+        // Replace the synthetic daily line with a combined medical-care base code from the official table.
+        $master = $this->createCode('63L365', 1814, 'base', []);
+        $detail->dailyServiceRecords()->sole()->update(['service_code' => $master->service_code, 'service_code_master_id' => $master->id, 'units' => 1814]);
+        $status = $designation->assess($detail);
+        $this->assertSame(['63L365'], $status['eligible_codes']['medical']);
+        $proof = ['basis' => $status['basis'], 'revision' => $status['revision'], 'exception' => 'medical', 'claim_code' => '63L365'];
+        $this->postJson($path, ['exception' => 'none', 'claim_code' => null] + $proof + $common)
+            ->assertUnprocessable()->assertJsonValidationErrors('claim_code');
+        $this->postJson($path, $proof + $common)->assertRedirect();
+        $this->assertSame('63L365', $legacy->fresh()->evidence['claim_code']);
+        $this->assertSame('excluded', $designation->assess($detail)['state']);
     }
 
     private function monthlyReductionEvidence(array $active): void

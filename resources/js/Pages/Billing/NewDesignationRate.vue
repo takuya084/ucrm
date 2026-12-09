@@ -61,7 +61,15 @@ const button = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white dis
             <label class="block">当月に算定した配慮対象の報酬・加算<select v-model="childForm.exception" required :class="input">
               <option value="" disabled>選択してください</option><option v-for="(label, key) in options.child" :key="key" :value="key">{{ label }}</option>
             </select></label>
-            <label v-if="childForm.exception && childForm.exception !== 'none'" class="block">当月の明細にある対象サービスコード<input v-model="childForm.claim_code" required pattern="[A-Z0-9]{6}" maxlength="6" :class="input" /></label>
+            <template v-if="childForm.exception && childForm.exception !== 'none'">
+              <label class="block">当月の明細にある対象サービスコード
+                <input v-model="childForm.claim_code" list="designation-eligible-codes" required pattern="[A-Z0-9]{6}" maxlength="6" :class="input" />
+              </label>
+              <datalist id="designation-eligible-codes">
+                <option v-for="code in childRate.eligible_codes?.[childForm.exception] ?? []" :key="code" :value="code" />
+              </datalist>
+              <p v-if="!childRate.eligible_codes?.[childForm.exception]?.length">当月の明細に該当するサービスコードがありません。報酬・加算の算定内容を確認してください。</p>
+            </template>
             <label class="block">参照資料（当月の算定記録等）<input v-model="childForm.reference" required minlength="5" maxlength="500" :class="input" /></label>
             <label class="block">適用の根拠<textarea v-model="childForm.reason" required minlength="12" maxlength="1000" rows="2" :class="input" /></label>
             <ul v-if="childForm.hasErrors" role="alert" class="text-red-800"><li v-for="error in childForm.errors" :key="error">{{ error }}</li></ul>
