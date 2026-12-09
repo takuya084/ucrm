@@ -58,6 +58,7 @@ final class IssueCatalog
   if($kind==='actual'&&!empty($context['date']))return $fix+['href'=>route('usage-records.index',['date'=>$context['date'],'billing_month'=>$month])];
   if($kind==='guardian_confirmation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'guardian'=>'pending']).'#guardian-confirmations'];
   if($kind==='billing_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null])];
+  if($kind==='billing_calculation')return $fix+['href'=>route('billing.workflow.index',['month'=>$month,'child_id'=>$child])];
   if($kind==='billing_monthly_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null]).'#monthly-reduction'];
   if($kind==='billing_new_designation')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null]).'#new-designation-rate'];
   if($kind==='professional_support')return $fix+['href'=>route('billing.professional-support.index',['month'=>$month,'child_id'=>$child])];

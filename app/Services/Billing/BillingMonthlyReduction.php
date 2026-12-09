@@ -238,20 +238,28 @@ final class BillingMonthlyReduction
         }
         $actual = $detail->billingDetailLines()->whereIn('service_code', self::codesFor($detail->service_type))->get()->groupBy('service_code');
         $expected = $assessment['rows'];
-        if ($actual->count() !== count($expected)) {
-            return ['state' => 'recalculate', 'expected' => null];
-        }
-        foreach ($expected as $code => $entry) {
+        $differences = [];
+        foreach (array_unique([...array_keys($expected), ...$actual->keys()->all()]) as $code) {
+            $entry = $expected[$code] ?? null;
             $lines = $actual->get($code, collect());
             $line = $lines->first();
-            if ($lines->count() !== 1 || (int) $line->service_code_master_id !== $entry['id']
-                || (int) $line->units_per_count !== $entry['units'] || (int) $line->total_units !== $entry['units']
-                || (int) $line->count !== 1) {
-                return ['state' => 'recalculate', 'expected' => $code];
+            $wrongMaster = $entry && $line && (int) $line->service_code_master_id !== $entry['id'];
+            if ($entry && $lines->count() === 1 && !$wrongMaster && (int) $line->count === 1
+                && (int) $line->units_per_count === $entry['units'] && (int) $line->total_units === $entry['units']) {
+                continue;
             }
+            $differences[$code] = [
+                'units_if_recalculated' => $entry['units'] ?? null,
+                'saved_rows' => $lines->map(fn ($row) => [
+                    'units' => (int) $row->units_per_count, 'count' => (int) $row->count, 'total' => (int) $row->total_units,
+                ])->all(),
+                'wrong_master' => $wrongMaster,
+            ];
         }
 
-        return null;
+        return $differences ? ['state' => 'recalculate',
+            'expected' => $actual->count() === count($expected) ? array_key_first($differences) : null,
+            'monthly_lines' => $differences] : null;
     }
 
     /**

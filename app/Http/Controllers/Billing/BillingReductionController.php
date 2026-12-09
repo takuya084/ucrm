@@ -39,6 +39,9 @@ final class BillingReductionController extends Controller
                 $monthlyResults[$detail->child_id] = $result;
                 if (in_array($result['state'], ['ambiguous', 'base', 'code', 'designation'], true)) {
                     $openMonthly[$detail->child_id] = $result['state'];
+                } elseif ((!$period->isLocked() || !BillingClaimScope::locked($facility, $month, $detail->child_id))
+                    && $monthly->missing($detail, $result)) {
+                    $openMonthly[$detail->child_id] = 'recalculate';
                 }
             }
         }

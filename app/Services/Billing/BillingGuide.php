@@ -34,6 +34,7 @@ final class BillingGuide
                 'base' => '日別の基本報酬コードと単位数が確定していません。日別の減算と明細を先に照合してください。',
                 'code' => '当月に有効な正式コードを一意に照合できません。サービスコードマスターと有効期間を確認してください。',
                 'designation' => '新規指定事業所の報酬特例の適用を確認するまで、請求確定を保留しています。',
+                'recalculate' => '保存済みの明細が確認済みの月単位減算と一致していません。請求ボードで再計算してください。',
             ],
             'uncertainty' => [
                 'different_units' => '端数処理や適用順の違いで、同じ請求コードでも単位数が異なります。',
@@ -65,6 +66,10 @@ final class BillingGuide
             'invalid_zero_line_actions' => '0単位のコードごとに、回答で確認した明細の扱いを選択してください。',
             'history' => '照会結果の履歴', 'previous' => '以前の確認記録', 'current' => '現在の前提に対する回答',
             'recalculate' => '請求ボードで明細を再計算',
+            'saved_lines' => '保存済みの明細', 'expected_line' => '確認済みの結果',
+            'line_missing' => '明細行なし', 'line_omitted' => '明細行は不要',
+            'line_total' => 'サービス単位数', 'count_unit' => '回',
+            'wrong_master' => 'コードマスターの参照先も異なります。',
             'monthly_pending' => '月単位減算の候補と保留理由を確認してください。',
         ],
         'preflight' => [
