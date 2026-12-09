@@ -360,6 +360,67 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame(1137, (int) $detail->fresh()->total_units);
     }
 
+    public function test_monthly_reduction_zero_units_require_explicit_official_line_treatment(): void
+    {
+        $this->monthlyReductionEvidence(['bcp']);
+        ServiceCodeMaster::where('service_code', '631000')->sole()->update(['unit_count' => 40]);
+        $this->createUsageRecord('2026-12-04');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空算定担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $reviewer = app(BillingReductionReview::class);
+        $monthly = app(BillingMonthlyReduction::class);
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $review = $reviewer->forMonth($this->facility->id, '2026-12', 'houday');
+        $pending = $monthly->assess($detail, $review);
+        $code = '63Z061';
+        $this->assertSame(['zero_line'], $pending['uncertainty']);
+        $this->assertSame([$code => 0], $pending['candidates'][0]['amounts']);
+        $path = route('billing.reductions.monthly-resolution');
+        $answer = ['authority' => 'nhif', 'answer_date' => '2027-01-12', 'answered_by' => '架空県国保連',
+            'reference' => '架空照会票 第1版', 'reason' => '架空の回答で0単位と請求明細の記載方法を確認しました。',
+            'amounts' => [$code => 0]];
+        $data = ['month' => '2026-12', 'service_type' => 'houday', 'child_id' => $this->child->id,
+            'basis' => $pending['basis'], 'revision' => 0] + $answer;
+        $this->postJson($path, $data)->assertUnprocessable()->assertJsonValidationErrors('zero_line_actions');
+        $this->postJson($path, ['zero_line_actions' => ['63Z031' => 'omit']] + $data)
+            ->assertUnprocessable()->assertJsonValidationErrors('zero_line_actions');
+
+        $legacy = BillingMonthlyReductionResolution::create([
+            'facility_id' => $this->facility->id, 'year_month' => '2026-12', 'child_id' => $this->child->id,
+            'service_type' => 'houday', 'actor_id' => $user->id, 'basis_hash' => $pending['basis'],
+            'evidence' => $answer + ['reviewer' => $user->name],
+        ]);
+        $this->assertContains('zero_line_unrecorded', $monthly->assess($detail, $review)['uncertainty']);
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $this->postJson($path, ['revision' => $legacy->id, 'zero_line_actions' => [$code => 'include']] + $data)->assertRedirect();
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $line = $detail->billingDetailLines()->where('service_code', $code)->sole();
+        $this->assertSame([1, 0, 0], [(int) $line->count, (int) $line->units_per_count, (int) $line->total_units]);
+        $this->assertSame(40, (int) $detail->total_units);
+        app(BillingCompletenessGuard::class)->assertPeriod($period);
+        Storage::fake('local');
+        $csv = function (BillingPeriod $billingPeriod): string {
+            $filename = app(NhifCsvExportService::class)->generateBillingCsv($billingPeriod);
+            return str_replace('"', '', mb_convert_encoding(Storage::disk('local')->get($filename), 'UTF-8', 'SJIS-win'));
+        };
+        $this->assertStringContainsString("$code,0,1,0", $csv($period));
+
+        $this->postJson($path, ['revision' => $monthly->history($detail)->firstOrFail()->id,
+            'zero_line_actions' => [$code => 'omit']] + $data)->assertRedirect();
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $period = $calculate();
+        $this->assertFalse($period->billingDetails()->sole()->billingDetailLines()->where('service_code', $code)->exists());
+        $this->assertStringNotContainsString($code, $csv($period));
+        app(BillingCompletenessGuard::class)->assertPeriod($period);
+        $this->assertDatabaseCount('billing_monthly_reduction_resolutions', 3);
+    }
+
     private function monthlyReductionEvidence(array $active): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2027-01-15 12:00', 'Asia/Tokyo'));

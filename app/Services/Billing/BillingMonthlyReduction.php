@@ -9,6 +9,7 @@ final class BillingMonthlyReduction
 {
     public const FROM = '2026-06-01';
     public const THROUGH = '2027-03-31';
+    public const ZERO_LINE_ACTIONS = ['omit', 'include'];
 
     // MHLW R8 June service-code table, PDF pages 118 and 462.
     private const TABLE = 'https://www.mhlw.go.jp/content/12200000/001696435.pdf';
@@ -135,13 +136,23 @@ final class BillingMonthlyReduction
             $result['uncertainty'][] = 'zero_line';
         }
         $unique = $result['uncertainty'] === [];
-        $current = !$unique && $manual && hash_equals($manual->basis_hash, $result['basis']);
+        $matchingBasis = !$unique && $manual && hash_equals($manual->basis_hash, $result['basis']);
+        $recordedAmounts = $manual?->evidence['amounts'] ?? [];
+        $zeroActions = $manual?->evidence['zero_line_actions'] ?? [];
+        $current = $matchingBasis;
+        foreach ($recordedAmounts as $code => $amount) {
+            if ($matchingBasis && $amount === 0 && !in_array($zeroActions[$code] ?? null, self::ZERO_LINE_ACTIONS, true)) {
+                $current = false;
+                $result['uncertainty'][] = 'zero_line_unrecorded';
+                break;
+            }
+        }
         $result['revision'] = $manual?->id ?? 0;
-        $result['stale'] = !$unique && $manual !== null && !$current;
+        $result['stale'] = !$unique && $manual !== null && !$matchingBasis;
         $result['state'] = $unique ? 'automatic' : ($current ? 'manual' : 'ambiguous');
-        $amounts = $unique ? $result['candidates'][0]['amounts'] : ($current ? $manual->evidence['amounts'] : []);
+        $amounts = $unique ? $result['candidates'][0]['amounts'] : ($current ? $recordedAmounts : []);
         foreach ($amounts as $code => $amount) {
-            if ($amount > 0) {
+            if ($amount > 0 || ($current && ($zeroActions[$code] ?? null) === 'include')) {
                 $result['rows'][$code] = ['id' => $codes[$code]['ids'][0], 'name' => $masters->get($code)->firstWhere('id', $codes[$code]['ids'][0])->service_name, 'units' => -$amount];
             }
         }
