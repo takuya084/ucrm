@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Models\{BillingDetail, BillingReductionEvidence, Facility};
+use Illuminate\Support\Collection;
 
 final class BillingNewDesignationRate
 {
@@ -70,35 +71,48 @@ final class BillingNewDesignationRate
         ])->first();
         $fact = $record?->evidence;
         $workflow = app(BillingWorkflow::class);
-        $rows = $detail->dailyServiceRecords()->orderBy('usage_record_id')->orderBy('service_code')
-            ->get(['usage_record_id', 'service_code', 'units', 'calculation_snapshot'])
-            ->map(fn ($row) => [$row->usage_record_id, $row->service_code, $row->units, $row->calculation_snapshot['evidence_hash'] ?? null])->all();
+        $records = $detail->dailyServiceRecords()->with('serviceCodeMaster:id,category')->orderBy('usage_record_id')->orderBy('service_code')
+            ->get(['usage_record_id', 'service_code', 'units', 'calculation_snapshot', 'service_code_master_id']);
+        $rows = $records->map(fn ($row) => [$row->usage_record_id, $row->service_code, $row->units, $row->calculation_snapshot['evidence_hash'] ?? null])->all();
         $basis = $workflow->hash([
             $period->facility_id, $detail->service_type, $month, $detail->child_id, $office['revision'], $rows,
         ]);
+        $eligibleCodes = $this->matchingChildCodes($detail, $records);
+        $current = $fact && hash_equals($fact['basis'], $basis)
+            && $this->matchesException($eligibleCodes, $fact['exception'], $fact['claim_code'] ?? null);
         $state = match (true) {
-            !$fact || !hash_equals($fact['basis'], $basis) => 'child_unverified',
+            !$current => 'child_unverified',
             $fact['exception'] !== 'none' => 'excluded',
             default => 'applies',
         };
 
         return ['state' => $state, 'basis' => $basis, 'fact' => $fact, 'revision' => $workflow->hash($fact),
-            'office_revision' => $office['revision']];
+            'office_revision' => $office['revision'], 'eligible_codes' => $eligibleCodes];
     }
 
     public function supportsChildException(BillingDetail $detail, string $exception, ?string $code): bool
     {
-        $additions = self::CHILD_ADDITIONS[$detail->service_type];
-        $claimed = $detail->dailyServiceRecords()->where('units', '>', 0);
-        if ($exception === 'none') {
-            return !$claimed->whereIn('service_code', array_merge(...array_values($additions)))->exists();
-        }
-        if ($exception === 'medical') {
-            // The authority reference must identify the medical-care classification of this billed base code.
-            return $claimed->where('service_code', $code)
-                ->whereHas('serviceCodeMaster', fn ($query) => $query->ofCategory('base'))->exists();
-        }
+        $records = $detail->dailyServiceRecords()->with('serviceCodeMaster:id,category')
+            ->get(['service_code', 'units', 'service_code_master_id']);
 
-        return in_array($code, $additions[$exception], true) && $claimed->where('service_code', $code)->exists();
+        return $this->matchesException($this->matchingChildCodes($detail, $records), $exception, $code);
+    }
+
+    private function matchingChildCodes(BillingDetail $detail, Collection $records): array
+    {
+        $positive = $records->where('units', '>', 0);
+        $codes = $positive->pluck('service_code')->all();
+        $matching = array_map(fn ($options) => array_values(array_intersect($options, $codes)),
+            self::CHILD_ADDITIONS[$detail->service_type]);
+        $matching['medical'] = $positive->filter(fn ($row) => $row->serviceCodeMaster?->category === 'base'
+            && BillingMedicalCareBaseCode::matches($row->service_code, $detail->billingPeriod->year_month, $detail->service_type))
+            ->pluck('service_code')->unique()->sort()->values()->all();
+
+        return $matching;
+    }
+
+    private function matchesException(array $matching, string $exception, ?string $code): bool
+    {
+        return $exception === 'none' ? !array_filter($matching) : in_array($code, $matching[$exception] ?? [], true);
     }
 }
