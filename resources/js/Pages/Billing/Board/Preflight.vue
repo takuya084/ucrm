@@ -103,6 +103,16 @@ const groups = computed(() => [
             </summary>
             <div class="mt-2 space-y-2">
               <p>{{ count(copy.checked_days, entry.days) }}　{{ entry.findings.length ? count(copy.count, entry.findings.length) : copy.findings_empty }}</p>
+              <div v-if="entry.monthly_reduction">
+                <p class="font-medium">{{ copy.monthly_reduction }}　{{ entry.monthly_reduction.status }}</p>
+                <ul v-if="entry.monthly_reduction.rows.length" class="tabular-nums">
+                  <li v-for="row in entry.monthly_reduction.rows" :key="row.code">
+                    {{ row.code }}
+                    <span v-if="row.zero_line_action">{{ row.zero_line_action }}</span>
+                    <span v-else>{{ row.units }}{{ copy.unit }}</span>
+                  </li>
+                </ul>
+              </div>
               <ul v-if="entry.findings.length" class="space-y-2">
                 <li v-for="(finding, i) in entry.findings" :key="i">
                   <p class="font-medium">{{ finding.date ?? copy.monthly }}　{{ finding.area }}　{{ copy.statuses[finding.level] }}</p>

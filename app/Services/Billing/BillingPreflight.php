@@ -52,6 +52,7 @@ final class BillingPreflight
                 ->merge($guardian->get($id, collect())->pluck('date'))->filter()->unique()->sort()->values();
             $checks = [];
             $type = $detail?->service_type;
+            $monthlySnapshot = null;
             if (!$past) {
                 $childTasks = $tasks->get($id, collect());
                 array_push($checks,
@@ -69,18 +70,31 @@ final class BillingPreflight
                     $type ??= ChildServiceType::fromCertificates($child->recipientCertificates, $billable->min('date'))['type'];
                     $service = app(BillingReductionReview::class);
                     $review = $type ? ($reductions[$type] ??= $service->forMonth($facilityId, $month, $type)) : null;
-                    array_push($checks, ...$this->reduction($id, $month, $type, $review, $detail));
+                    $monthly = $detail && $review ? app(BillingMonthlyReduction::class)->assess($detail, $review) : null;
+                    array_push($checks, ...$this->reduction($id, $month, $type, $review, $detail, $monthly));
+                    if ($monthly && $monthly['state'] !== 'none') {
+                        $monthlySnapshot = [
+                            'state' => $monthly['state'],
+                            'basis' => $monthly['basis'],
+                            'resolution_id' => $monthly['state'] === 'manual' ? $monthly['revision'] : null,
+                            'zero_line_actions' => $monthly['zero_line_actions'] ?? [],
+                            'units' => array_map(fn ($row) => $row['units'], $monthly['rows']),
+                        ];
+                    }
                 }
             }
             $days = $days->merge(array_column($checks, 'date'))->filter()->unique()->sort()->values()->all();
-            $basis = $this->workflow->hash([
+            $inputs = [
                 $id, $month, $actual->get($id)['hash'] ?? null, $roles->get($id)['token'] ?? null,
                 $tasks->get($id, collect())->map(fn ($task) => [$task['token'], $task['done']])->all(),
                 $bookings->get($id, collect())->pluck('basis')->all(), $case?->revision, $past, $checks, $days,
-            ]);
+            ];
+            if ($monthlySnapshot !== null) {
+                $inputs[] = $monthlySnapshot;
+            }
 
-            return [$id => ['id' => $id, 'name' => $child->name, 'past' => $past, 'basis' => $basis,
-                'service_type' => $type, 'days' => $days, 'checks' => $checks]];
+            return [$id => ['id' => $id, 'name' => $child->name, 'past' => $past, 'basis' => $this->workflow->hash($inputs),
+                'service_type' => $type, 'days' => $days, 'checks' => $checks, 'monthly_reduction' => $monthlySnapshot]];
         });
     }
 
@@ -139,6 +153,7 @@ final class BillingPreflight
             'facility_id' => $facility, 'child_id' => $row['id'], 'year_month' => $month, 'actor_id' => $actor,
             'kind' => $kind, 'basis_hash' => $row['basis'], 'result' => [
                 'days' => $row['days'], 'checks' => $row['checks'], 'level' => self::level($row['checks']),
+                'monthly_reduction' => $row['monthly_reduction'],
             ],
         ]);
         AuditLog::record('billing.preflight_'.$kind, $entry, null, ['child_id' => $row['id'], 'year_month' => $month], $facility);
@@ -196,13 +211,13 @@ final class BillingPreflight
         return $checks;
     }
 
-    private function reduction(int $child, string $month, ?string $type, ?array $review, ?BillingDetail $detail): array
+    private function reduction(int $child, string $month, ?string $type, ?array $review, ?BillingDetail $detail, ?array $monthly): array
     {
         if (!$type) {
             return [$this->finding('reduction', 'unknown', 'reduction_service_unknown')];
         }
         $service = app(BillingReductionReview::class);
-        $decision = $detail ? $service->decision($detail, $review) : null;
+        $decision = $detail ? $service->decision($detail, $review, $monthly) : null;
         $checks = [];
         if (!($decision['valid'] ?? false)) {
             foreach ($service->unknowns($review, $child) as $reason) {
