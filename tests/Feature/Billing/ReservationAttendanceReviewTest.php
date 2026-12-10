@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Billing;
 
-use App\Models\{BillingReservationReason, BillingReservationSnapshot, Child, Facility, Staff, UsageRecord, User};
-use App\Services\Billing\{BillingBoard, ReservationAttendanceDifference, ReservationAttendanceReview};
+use App\Models\{BillingPreflightRecord, BillingReservationReason, BillingReservationSnapshot, Child, Facility, Staff, UsageRecord, User};
+use App\Services\Billing\{BillingBoard, BillingPreflight, ReservationAttendanceDifference, ReservationAttendanceReview};
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Bus, Http};
@@ -192,5 +192,45 @@ final class ReservationAttendanceReviewTest extends TestCase
         $this->actingAs($this->staff($foreign))->postJson($url, $data)->assertNotFound();
         $this->get(route('billing.reservation-review.index', ['month' => self::MONTH, 'child_id' => $this->child->id]))
             ->assertInertia(fn ($page) => $page->has('review.rows', 0));
+    }
+
+    public function test_preflight_consistently_uses_current_reservation_reasons_for_single_and_batched_children(): void
+    {
+        $child = $this->fixture['children'][1];
+        $child->update(['yoyaku_user_id' => 124]);
+        $period = $this->fixture['period'];
+        $period->update(['status' => 'draft']);
+        $period->billingDetails()->update(['status' => 'draft']);
+        $date = '2026-07-01';
+        $book = fn (string $start, string $end) => $this->snapshot([$date => [
+            'status' => 'loaded', 'bookings' => [124 => [['start' => $start, 'end' => $end]]], 'verified_accounts' => [124],
+        ]]);
+        $book('15:00', '17:00');
+        $preflight = app(BillingPreflight::class);
+        $check = fn (?array $ids = null) => $preflight->assess($this->facility, self::MONTH, $ids)->get($child->id);
+        $reservation = fn (array $row) => collect($row['checks'])->where('area', 'reservation')->pluck('code')->values()->all();
+        $reason = function () use ($child, $date) {
+            $row = collect(app(ReservationAttendanceReview::class)->forMonth($this->facility, self::MONTH, focus: $child->id)['rows'])
+                ->where('child_id', $child->id)->firstWhere('date', $date);
+            $this->postJson(route('billing.reservation-review.reason'), [
+                'month' => self::MONTH, 'child_id' => $child->id, 'date' => $date, 'basis' => $row['basis'],
+                'revision' => $row['revision'], 'reason' => '架空の送り迎えの都合による時刻変更',
+            ])->assertRedirect();
+        };
+        $this->assertSame(['time_difference'], $reservation($check()));
+        $reason();
+        $this->assertSame([], $reservation($check()));
+        $this->assertSame($check([$child->id])['basis'], $check()['basis']);
+        $preflight->recordFinalization($period, (int) auth()->id());
+        $record = BillingPreflightRecord::where('child_id', $child->id)->where('kind', 'finalize')->sole();
+        $this->assertSame([], $reservation($record->result));
+
+        $book('15:01', '17:01');
+        $this->assertSame(['time_difference'], $reservation($check()));
+        $this->assertSame($reservation($check([$child->id])), $reservation($check()));
+        $book('15:01', '17:02');
+        $reason();
+        $this->assertSame(['time_difference'], $reservation($check()));
+        $this->assertSame($reservation($check([$child->id])), $reservation($check()));
     }
 }
