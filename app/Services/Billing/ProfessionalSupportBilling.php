@@ -190,10 +190,18 @@ final class ProfessionalSupportBilling
             ->filter(fn ($line) => $line->serviceCodeMaster && (self::currentCode($line->serviceCodeMaster)
                 || ($month >= '2026-04' && self::legacyCode($line->serviceCodeMaster))));
         $summaries = $daily->groupBy('service_code_master_id');
-        if ($aggregate->count() !== $summaries->count() || $aggregate->contains(fn ($line) =>
-            (int) $line->count !== $summaries->get($line->service_code_master_id, collect())->count()
-            || (int) $line->total_units !== (int) $summaries->get($line->service_code_master_id, collect())->sum('units'))) {
-            $issues[$month] = 'unmatched_claim';
+        $linesByMaster = $aggregate->groupBy('service_code_master_id');
+        if ($aggregate->count() !== $summaries->count() || $summaries->contains(function ($records, $masterId) use ($linesByMaster) {
+            $lines = $linesByMaster->get($masterId, collect());
+            $line = $lines->first();
+            $code = $records->first()->serviceCodeMaster;
+
+            return $lines->count() !== 1 || $line->service_code !== $code->service_code
+                || (int) $line->units_per_count !== (int) $code->unit_count
+                || (int) $line->count !== $records->count()
+                || (int) $line->total_units !== (int) $records->sum('units');
+        })) {
+            $issues[$month] = 'unmatched_aggregate';
         }
 
         return $issues;
