@@ -7,6 +7,7 @@ use App\Models\BillingDetail;
 use App\Models\BillingPeriod;
 use App\Models\Facility;
 use App\Models\ServiceCodeMaster;
+use App\Models\TreatmentImprovementSetting;
 use App\Models\UsageRecord;
 use App\Services\TransportEvidence;
 use Illuminate\Support\Collection;
@@ -214,8 +215,50 @@ class BillingCompletenessGuard
             }
             $this->assertAbsenceAggregation($detail, $dailyAdditions, $all->pluck('id'));
         }
+        $this->assertOtherDailyAdditions($detail, $dailyAdditions);
         $this->assertRateAdditions($detail);
         $this->assertClaimAmounts($detail);
+    }
+
+    public function assertOtherDailyAdditions(BillingDetail $detail, ?Collection $dailyAdditions = null): void
+    {
+        if (in_array($detail->status, ['confirmed', 'submitted', 'corrected'], true)) {
+            return;
+        }
+
+        $period = $detail->billingPeriod;
+        $dailyAdditions ??= $detail->dailyServiceRecords()
+            ->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'addition'))
+            ->with(['serviceCodeMaster', 'usageRecord'])->get();
+        $isOtherDaily = fn ($row) => $this->isOtherDailyAddition($row->serviceCodeMaster, $period->year_month);
+        $daily = $dailyAdditions->filter($isOtherDaily);
+        $lines = $detail->billingDetailLines()
+            ->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'addition'))
+            ->with('serviceCodeMaster')->get()->filter($isOtherDaily);
+        $dailyIds = $daily->pluck('service_code_master_id');
+        if ($lines->contains(fn ($line) => !$dailyIds->contains($line->service_code_master_id))) {
+            $rateIds = TreatmentImprovementSetting::where('facility_id', $period->facility_id)->pluck('service_code_master_id');
+            $lines = $lines->reject(fn ($line) => $rateIds->contains($line->service_code_master_id)
+                && !$dailyIds->contains($line->service_code_master_id));
+        }
+
+        $unlinked = $daily->contains(function ($line) use ($detail, $period) {
+            $usage = $line->usageRecord;
+            return !$usage || $usage->facility_id !== $period->facility_id || $usage->child_id !== $detail->child_id
+                || $usage->date->format('Y-m') !== $period->year_month || !$usage->billing_target || $usage->status !== 'attended';
+        });
+        if (($unlinked || !DailyClaimAggregation::matches($daily, $lines))
+            && !TransportEvidence::paid($period->facility_id, $detail->child_id, $period->year_month)) {
+            IssueCatalog::raise('daily_addition_aggregate_mismatch', ['date' => $period->year_month]);
+        }
+    }
+
+    private function isOtherDailyAddition(ServiceCodeMaster $master, string $month): bool
+    {
+        return empty($master->conditions['rate_based']) && empty($master->conditions['absent_with_notice'])
+            && TransportEvidence::additionDirection($master) === null && !ServiceCodeResolver::isExtensionCode($master)
+            && !ProfessionalSupportBilling::currentCode($master)
+            && !($month >= '2026-04' && ProfessionalSupportBilling::legacyCode($master));
     }
 
     public function assertClaimAmounts(BillingDetail $detail): void
