@@ -181,6 +181,43 @@ class BillingCalculationServiceTest extends TestCase
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
     }
 
+    public function test_transport_claims_without_a_matching_child_and_month_appear_in_billing_checks(): void
+    {
+        $this->createUsageRecord('2026-05-07', pickup: true);
+        $this->createUsageRecord('2026-05-08', pickup: true);
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $detail = $period->billingDetails()->sole();
+        $prior = $this->createUsageRecord('2026-04-30', pickup: true);
+        $foreign = Facility::create(['name' => '架空の別施設']);
+        $foreignChild = Child::create(['facility_id' => $foreign->id, 'name' => '架空の別施設児童', 'contract_status' => 'active']);
+        $other = UsageRecord::create(['facility_id' => $foreign->id, 'child_id' => $foreignChild->id,
+            'date' => '2026-05-09', 'status' => 'attended', 'pickup_done' => true]);
+        $claims = $detail->dailyServiceRecords()->where('service_code', '636100')->orderBy('id')->get();
+        $claims[0]->update(['usage_record_id' => $prior->id]);
+        $claims[1]->update(['usage_record_id' => $other->id]);
+
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空照合担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $params = ['month' => self::YEAR_MONTH, 'child_id' => $this->child->id];
+        $url = route('billing.daily-records.index', $params + ['transport' => 'alerts']);
+        $this->get($url)->assertInertia(fn ($page) => $page
+            ->has('transportRows', 3)
+            ->where('transportRows.2.child_id', $this->child->id)
+            ->where('transportRows.2.child_name', $this->child->name)
+            ->where('transportRows.2.date', null)->where('transportRows.2.direction', 'pickup')
+            ->where('transportRows.2.actual', 'unlinked_record')->where('transportRows.2.claimed', 2)
+            ->where('transportRows.2.alerts', ['unmatched_usage']));
+        $this->get(route('billing.board.preflight', $params))->assertInertia(fn ($page) => $page
+            ->where('selected.monthly', fn ($findings) => $findings->contains(fn ($finding) =>
+                $finding['area'] === '送迎実績と送迎加算' && $finding['level'] === 'blocked'
+                && $finding['message'] === '迎えの加算が、この児童・利用月の利用実績に結び付いていません。')));
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+
+        $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $this->get($url)->assertInertia(fn ($page) => $page->has('transportRows', 0));
+    }
+
     public function test_reduction_thresholds_periods_and_official_overlap(): void
     {
         $rules = \App\Services\Billing\BillingReductionRules::class;

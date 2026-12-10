@@ -144,6 +144,7 @@ final class BillingGuide
                     'operation_conflict' => '{direction}の運行記録と「送迎なし」の入力が一致しません。',
                     'unplanned' => '{direction}の実施記録があり、送迎予定を確認できません。',
                     'unsupported_claim' => '{direction}の請求に対応する運行実績を確認できません。',
+                    'unmatched_usage' => '{direction}の加算が、この児童・利用月の利用実績に結び付いていません。',
                     'missing_claim' => '{direction}の実施記録に対応する加算が明細にありません。',
                     'multiple_claims' => '{direction}の片道に複数の加算が入っています。',
                 ],

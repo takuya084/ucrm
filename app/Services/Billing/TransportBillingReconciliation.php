@@ -13,16 +13,20 @@ final class TransportBillingReconciliation
 {
     public function forMonth(Facility $facility, string $month, ?BillingPeriod $period, ?int $child = null): Collection
     {
-        $detailChildren = $period?->billingDetails()->when($child !== null, fn ($query) => $query->where('child_id', $child))
-            ->pluck('child_id', 'id') ?? collect();
+        $details = $period?->billingDetails()->when($child !== null, fn ($query) => $query->where('child_id', $child))
+            ->whereHas('child', fn ($query) => $query->withTrashed()->where('facility_id', $facility->id))
+            ->with(['child' => fn ($query) => $query->withTrashed()->select('id', 'name')])
+            ->get(['id', 'child_id'])->keyBy('id') ?? collect();
+        $detailChildren = $details->pluck('child_id', 'id');
         $calculated = $detailChildren->flip();
-        $claims = DailyServiceRecord::whereIn('billing_detail_id', $detailChildren->keys())->with('serviceCodeMaster')
-            ->get()->groupBy('usage_record_id');
+        $transportClaims = DailyServiceRecord::whereIn('billing_detail_id', $detailChildren->keys())->with('serviceCodeMaster')
+            ->get()->filter(fn ($line) => TransportEvidence::additionDirection($line->serviceCodeMaster) !== null);
+        $claims = $transportClaims->groupBy('usage_record_id');
         $records = UsageRecord::withTrashed()->where('facility_id', $facility->id)->where('date', 'like', $month.'%')
             ->when($child !== null, fn ($query) => $query->where('child_id', $child))
             ->with('child:id,name,yoyaku_user_id')->orderBy('date')->orderBy('child_id')->get();
 
-        return $records->flatMap(function (UsageRecord $record) use ($facility, $claims, $detailChildren, $calculated) {
+        $reconciled = $records->flatMap(function (UsageRecord $record) use ($facility, $claims, $detailChildren, $calculated) {
             $linked = $facility->yoyaku_business_id && $record->child?->yoyaku_user_id;
             $directions = $claims->get($record->id, collect())->filter(
                 fn (DailyServiceRecord $daily) => $detailChildren->get($daily->billing_detail_id) === $record->child_id
@@ -78,6 +82,24 @@ final class TransportBillingReconciliation
                     'alerts' => $alerts,
                 ];
             })->filter();
-        })->values();
+        });
+
+        $recordChildren = $records->pluck('child_id', 'id');
+        $unmatched = $transportClaims->reject(fn ($line) =>
+            $recordChildren->get($line->usage_record_id) === $detailChildren->get($line->billing_detail_id))
+            ->groupBy([
+                fn ($line) => $detailChildren->get($line->billing_detail_id),
+                fn ($line) => TransportEvidence::additionDirection($line->serviceCodeMaster),
+            ])->flatMap(fn ($directions) => $directions->map(function ($lines, $direction) use ($details) {
+                $detail = $details->get($lines->first()->billing_detail_id);
+
+                return [
+                    'child_id' => $detail->child_id, 'child_name' => $detail->child?->name, 'date' => null,
+                    'direction' => $direction, 'plan' => 'unavailable', 'recorded_at' => null, 'actual' => 'unlinked_record',
+                    'claimed' => $lines->count(), 'alerts' => ['unmatched_usage'],
+                ];
+            })->values());
+
+        return $reconciled->concat($unmatched)->values();
     }
 }

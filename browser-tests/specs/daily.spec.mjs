@@ -305,6 +305,19 @@ test('preflight history identifies the office evidence for the designation exemp
   await expect(entry.getByText('2020-04-02', {exact: true})).toBeVisible()
 })
 
+test('transport reconciliation shows unmatched claims on the billed child', async ({page}) => {
+  fixture('billing-workflow')
+  fixture('billing-unmatched-transport')
+  await login(page)
+  await visit(page, '/billing/daily-records?month=2026-07&transport=alerts', '月別の利用実績・請求確認')
+  const row = page.locator('#transport-reconciliation').getByRole('row').filter({hasText:'利用日を特定できません'})
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('架空配布児童 02')
+  await expect(row).toContainText('迎え')
+  await expect(row).toContainText('対応する利用実績なし')
+  await expect(row.getByRole('link', {name:'請求ボードを開く'})).toHaveAttribute('href', /\/billing\/workflow\?/)
+})
+
 test('preflight from the billing board shows dated reasons and records who reviewed', async ({page}) => {
   fixture('billing-workflow')
   await login(page)
