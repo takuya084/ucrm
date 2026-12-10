@@ -881,6 +881,14 @@ final class IssueDefinitions
         'after' => '記録とコードを確認し、対象児童を再計算してください。',
         'prevent' => '延長記録の修正後は再計算します。', 'blocks' => 'submission',
     ],
+    'extension_aggregate_mismatch' => [
+        'text' => '{date}の延長支援加算の提出明細が日別の算定記録と一致しません。',
+        'category' => 'time', 'title' => '延長支援加算の提出明細を照合',
+        'why' => '提出明細のサービスコード・単位数・回数が日別の算定記録と一致しないためです。',
+        'fix_label' => '延長支援を照合', 'fix' => 'extension_support',
+        'after' => '請求ボードで対象児童を再計算し、延長支援の提出明細を確認してください。',
+        'prevent' => '記録を修正したら対象児童の請求を再計算します。', 'blocks' => 'submission',
+    ],
     'extension_staffing_actual_missing' => [
         'text' => '{date}の延長支援時間帯の実配置を確認できません。出勤簿と支援記録を確認してください。',
         'category' => 'time', 'title' => '延長支援の実配置を記録',
