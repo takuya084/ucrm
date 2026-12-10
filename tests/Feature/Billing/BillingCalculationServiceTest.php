@@ -1168,6 +1168,59 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame('confirmed', $detail->fresh()->status);
     }
 
+    public function test_confirmation_reconciles_other_daily_additions_with_submitted_lines(): void
+    {
+        $master = $this->createCode('639801', 25, 'addition', [], enable: true);
+        $this->createUsageRecord('2026-05-07');
+        $otherUsage = $this->createUsageRecord('2026-05-08');
+        $otherUsage->update(['billing_target' => false]);
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空請求担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $line = fn () => $detail->billingDetailLines()->where('service_code_master_id', $master->id)->sole();
+        $this->assertSame(25, (int) $line()->total_units);
+        $reject = fn () => $this->patchJson(route('billing.confirm', $period))->assertUnprocessable()
+            ->assertJsonPath('errors.billing.0', '2026-05の日別加算の算定記録と提出明細が一致しません。');
+
+        $line()->update(['service_code' => '999999', 'units_per_count' => 24]);
+        $reject();
+        $line()->delete();
+        $detail->update(['total_units' => 604, 'total_amount' => 6040, 'insurance_amount' => 5411]);
+        $reject();
+
+        $calculate();
+        $unexpected = $this->createCode('639802', 25, 'addition', []);
+        $extraLine = $detail->billingDetailLines()->create([
+            'service_code_master_id' => $unexpected->id, 'service_code' => $unexpected->service_code,
+            'service_name' => $unexpected->service_name, 'count' => 1, 'units_per_count' => 25, 'total_units' => 25,
+        ]);
+        $detail->update(['total_units' => 654, 'total_amount' => 6540, 'insurance_amount' => 5911]);
+        $reject();
+        $extraLine->delete();
+
+        $daily = $detail->dailyServiceRecords()->where('service_code_master_id', $master->id)->sole()->replicate();
+        $daily->usage_record_id = $otherUsage->id;
+        $daily->save();
+        $line()->update(['count' => 2, 'total_units' => 50]);
+        $reject();
+        $this->assertTrue($period->fresh()->isDraft());
+
+        $unmarkedRate = $this->createCode('639803', 0, 'addition', []);
+        \App\Models\TreatmentImprovementSetting::create([
+            'facility_id' => $this->facility->id, 'service_code_master_id' => $unmarkedRate->id,
+            'rate' => 10, 'effective_from' => '2026-05-01',
+        ]);
+        $calculate();
+        $this->assertSame(25, (int) $line()->total_units);
+        $this->assertSame(63, (int) $detail->billingDetailLines()->where('service_code_master_id', $unmarkedRate->id)->sole()->total_units);
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $detail->fresh()->status);
+    }
+
     public function test_利用者負担は月額上限でカットされる(): void
     {
         // 8日出席 → 基本報酬 604×8 = 4832単位 = 48320円 → 1割 4832円 > 上限4600円

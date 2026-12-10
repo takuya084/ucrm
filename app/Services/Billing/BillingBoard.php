@@ -78,6 +78,7 @@ final class BillingBoard
        $guard->assertDetail($detail);
       } else {
        $guard->assertBaseAggregation($detail);
+       $guard->assertOtherDailyAdditions($detail);
        $guard->assertRateAdditions($detail);
        $guard->assertClaimAmounts($detail);
       }

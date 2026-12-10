@@ -51,6 +51,15 @@ final class IssueDefinitions
         'prevent' => '実施記録を日ごとに残し、請求前に対象日と上限を確認してください。',
         'blocks' => 'submission',
     ],
+    'daily_addition_aggregate_mismatch' => [
+        'text' => '{date}の日別加算の算定記録と提出明細が一致しません。',
+        'category' => 'guard', 'title' => '日別加算の明細を照合',
+        'why' => '提出明細のコード・単位数・回数、または利用日にひも付く算定記録を照合できないためです。',
+        'fix_label' => '請求ボードで明細を再計算', 'fix' => 'billing_calculation',
+        'after' => '対象児童の利用実績と加算設定を確認し、請求ボードで明細を再計算してください。',
+        'prevent' => '利用実績や加算設定を更新したら、提出前に明細を再計算してください。',
+        'blocks' => 'submission',
+    ],
     'claim_amounts_mismatch' => [
         'text' => '{date}の給付単位数または請求額の内訳が提出明細と一致しません。',
         'category' => 'guard', 'title' => '請求額の内訳を照合',
