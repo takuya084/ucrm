@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\BillingDetail;
+use App\Services\Billing\BillingAmount;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -93,11 +94,19 @@ class BillingDetailController extends Controller
 
             // 合計再計算
             $totalUnits = $billingDetail->billingDetailLines()->sum('total_units');
-            $totalAmount = (int) floor($totalUnits * $billingDetail->unit_price_yen);
+            $totalAmount = BillingAmount::fromUnits((int) $totalUnits, $billingDetail->unit_price_yen);
             $copaymentRate = $billingDetail->recipientCertificate?->copayment_rate ?? 10;
             $copaymentAmount = (int) floor($totalAmount * $copaymentRate / 100);
+            if ($billingDetail->recipientCertificate?->is_free_of_charge) {
+                $copaymentAmount = 0;
+            }
             $cap = $billingDetail->copayment_cap;
             $capApplied = $cap > 0 ? min($copaymentAmount, $cap) : $copaymentAmount;
+            if ($billingDetail->cap_result_amount !== null
+                && $totalAmount === (int) $billingDetail->total_amount
+                && $copaymentAmount === (int) $billingDetail->copayment_amount) {
+                $capApplied = (int) $billingDetail->cap_result_amount;
+            }
 
             $billingDetail->update([
                 'total_units'           => $totalUnits,
