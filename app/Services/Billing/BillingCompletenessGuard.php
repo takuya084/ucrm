@@ -9,6 +9,7 @@ use App\Models\Facility;
 use App\Models\ServiceCodeMaster;
 use App\Models\UsageRecord;
 use App\Services\TransportEvidence;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /** Read-only gate shared by calculation, confirmation and output (including legacy data). */
@@ -106,7 +107,7 @@ class BillingCompletenessGuard
     {
         $period = $detail->billingPeriod;
         $records = $this->attendances($period)->where('child_id', $detail->child_id)->get();
-        $dailyBase = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($q) => $q->where('category', 'base'))->with('serviceCodeMaster')->get();
+        $dailyBase = $this->baseDailyRecords($detail);
         foreach ($records as $record) {
             $master = $this->resolve($record, $period->facility, $detail->service_type, $period->year_month);
             $daily = $dailyBase->where('usage_record_id', $record->id);
@@ -125,6 +126,7 @@ class BillingCompletenessGuard
                 $this->fail($record, 'base_line_incomplete');
             }
         }
+        $this->assertBaseAggregation($detail, $dailyBase);
         $professional = app(ProfessionalSupportBilling::class);
         $historical = in_array($detail->status, ['confirmed', 'submitted', 'corrected'], true);
         if (!$historical) {
@@ -191,6 +193,26 @@ class BillingCompletenessGuard
                     'direction' => BillingGuide::text('preflight.directions.'.$transport['direction'])]);
             }
         }
+    }
+
+    public function assertBaseAggregation(BillingDetail $detail, ?Collection $dailyBase = null): void
+    {
+        if (in_array($detail->status, ['confirmed', 'submitted', 'corrected'], true)) {
+            return;
+        }
+        $lines = $detail->billingDetailLines()->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'base'))->get();
+        if (!DailyClaimAggregation::matches($dailyBase ?? $this->baseDailyRecords($detail), $lines)) {
+            $period = $detail->billingPeriod;
+            if (!TransportEvidence::paid($period->facility_id, $detail->child_id, $period->year_month)) {
+                IssueCatalog::raise('base_aggregate_mismatch', ['date' => $period->year_month]);
+            }
+        }
+    }
+
+    private function baseDailyRecords(BillingDetail $detail): Collection
+    {
+        return $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($query) => $query->where('category', 'base'))
+            ->with('serviceCodeMaster')->get();
     }
 
     private function attendances(BillingPeriod $period)
