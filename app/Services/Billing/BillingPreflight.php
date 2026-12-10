@@ -31,7 +31,7 @@ final class BillingPreflight
         $transport = app(TransportBillingReconciliation::class)->forMonth($facility, $month, $period, $focus)->groupBy('child_id');
         $extension = app(ExtensionSupportReview::class)->forMonth($facility, $month, $focus, $period)->groupBy('child_id');
         $partners = app(InterofficeBillingReview::class)->forMonth($facilityId, $month, $overview, $focus);
-        $reservation = app(ReservationAttendanceReview::class)->forMonth($facility, $month, $overview, $focus);
+        $reservation = app(ReservationAttendanceReview::class)->forMonth($facility, $month, $overview, $focus, includeCurrentReasons: true);
         $bookings = collect($reservation['rows'])->groupBy('child_id');
         $childIds = $actual->keys()->merge($bookings->keys())->merge($guardian->keys())->merge($partners->keys())->unique();
         $children = Child::where('facility_id', $facilityId)->whereIn('id', $selected ?? $childIds)

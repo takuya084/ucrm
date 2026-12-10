@@ -120,7 +120,7 @@ final class ReservationAttendanceReview
         }, 3);
     }
 
-    public function forMonth(Facility $facility, string $month, ?array $overview = null, ?int $focus = null): array
+    public function forMonth(Facility $facility, string $month, ?array $overview = null, ?int $focus = null, bool $includeCurrentReasons = false): array
     {
         $scope = $this->scope($facility);
         if (($overview !== null && $scope === null) || !Schema::hasTable('billing_reservation_snapshots')) {
@@ -138,14 +138,14 @@ final class ReservationAttendanceReview
             ->where(fn ($query) => $query->whereIn('id', $actual->keys())->orWhereNotNull('yoyaku_user_id'))
             ->get(['id', 'name', 'name_kana', 'yoyaku_user_id']);
         $linked = $children->whereNotNull('yoyaku_user_id')->countBy('yoyaku_user_id');
-        $reasons = $this->reasons($facility->id, $month, $focus);
-        $rows = $children->flatMap(function (Child $child) use ($scope, $linked, $days, $actual, $reasons) {
+        $reasons = $this->reasons($facility->id, $month, $focus, $includeCurrentReasons);
+        $rows = $children->flatMap(function (Child $child) use ($scope, $linked, $days, $actual, $reasons, $focus) {
             $account = $child->yoyaku_user_id;
             $unique = $account && $linked->get($account) === 1;
             $records = $actual->get($child->id, collect())->groupBy('date');
             $dates = $records->keys()->merge(array_keys(array_filter($days, fn ($day) => $unique && isset($day['bookings'][$account]))))->unique()->sort();
 
-            return $dates->map(function (string $date) use ($scope, $child, $account, $unique, $days, $records, $reasons) {
+            return $dates->map(function (string $date) use ($scope, $child, $account, $unique, $days, $records, $reasons, $focus) {
                 $day = $days[$date] ?? null;
                 $matches = $day['bookings'][$account] ?? [];
                 $entries = $records->get($date, collect());
@@ -176,9 +176,9 @@ final class ReservationAttendanceReview
                     'date' => $date, 'child_id' => $child->id, 'name' => $child->name, 'name_kana' => $child->name_kana,
                     'reason' => $current ? $reason->evidence['reason'] : null,
                     'reason_stale' => $reason !== null && !$current, 'revision' => $reason?->id ?? 0,
-                    'basis' => $basis, 'history' => $history->map(fn ($entry) => [
+                    'basis' => $basis, 'history' => $focus === $child->id ? $history->map(fn ($entry) => [
                         'id' => $entry->id, 'actor' => $entry->actor?->name, 'at' => $entry->created_at->timezone('Asia/Tokyo')->format('Y/m/d H:i'),
-                    ] + $entry->evidence)->values()->all(),
+                    ] + $entry->evidence)->values()->all() : [],
                 ];
             });
         })->filter(fn ($row) => $row['status'] !== 'no_usage')->sortBy(['date', 'name_kana', 'child_id'])->values()->all();
@@ -208,13 +208,21 @@ final class ReservationAttendanceReview
         }, 3);
     }
 
-    private function reasons(int $facility, string $month, ?int $focus): Collection
+    private function reasons(int $facility, string $month, ?int $focus, bool $includeCurrentReasons): Collection
     {
-        if (!$focus) return collect();
+        if ($focus === null && !$includeCurrentReasons) {
+            return collect();
+        }
         $last = CarbonImmutable::parse($month.'-01')->endOfMonth()->toDateString();
+        $query = BillingReservationReason::where('facility_id', $facility)
+            ->whereBetween('service_date', [$month.'-01', $last]);
+        if ($focus !== null) {
+            $query->where('child_id', $focus)->with('actor:id,name');
+        } else {
+            $latest = (clone $query)->selectRaw('MAX(id)')->groupBy('child_id', 'service_date');
+            $query->whereIn('id', $latest);
+        }
 
-        return BillingReservationReason::where('facility_id', $facility)->where('child_id', $focus)
-            ->whereBetween('service_date', [$month.'-01', $last])->with('actor:id,name')->latest('id')->get()
-            ->groupBy(fn ($entry) => $entry->child_id.'|'.$entry->service_date);
+        return $query->latest('id')->get()->groupBy(fn ($entry) => $entry->child_id.'|'.$entry->service_date);
     }
 }
