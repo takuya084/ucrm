@@ -72,7 +72,16 @@ final class BillingBoard
     if($pending&&!$finalized){$state='cap_wait';$label=($pending['waiting']??false)?\App\Services\Billing\BillingGuide::text('php_e585632c01'):\App\Services\Billing\BillingGuide::text('php_13cc69703f');$action='detail';$reason=isset($pending['allocation_issue'])?$pending['reason']:$pending['label'].(!empty($pending['party_name'])?'（'.$pending['party_name'].'）':'');}
     elseif($role['role']==='unknown'&&!$finalized){$state='certificate';$label=\App\Services\Billing\BillingGuide::text('php_3b111ade15');$action='detail';$reason=\App\Services\Billing\BillingGuide::text('php_2741baeb88');}
     elseif(!$finalized){
-     try{if($case===null)app(BillingCompletenessGuard::class)->assertDetail($detail);}catch(ValidationException $e){$state='calculation_error';$label=\App\Services\Billing\BillingGuide::text('php_861c2ecbec');$action='calculate';$reason=IssueCatalog::pack($e);}
+     try {
+      $guard = app(BillingCompletenessGuard::class);
+      if ($case === null) {
+       $guard->assertDetail($detail);
+      } else {
+       $guard->assertBaseAggregation($detail);
+      }
+     } catch (ValidationException $e) {
+      $state='calculation_error';$label=BillingGuide::text('php_861c2ecbec');$action='calculate';$reason=IssueCatalog::pack($e);
+     }
     }elseif(!$submitted){$state='prepared';$label=\App\Services\Billing\BillingGuide::text('php_6a13aa2fb9');$action='send';}
     elseif(($case?->receipt_status??null)==='rejected'){$state='rejected';$label=\App\Services\Billing\BillingGuide::text('php_dde860ac57');$action='correction';$reason=\App\Services\Billing\BillingGuide::text('php_6692b4cb86');}
     elseif(!$invoice){$state='submitted';$label=\App\Services\Billing\BillingGuide::text('php_1a90cbe84f');$action='invoice';}

@@ -31,6 +31,40 @@ class BillingBoardTest extends TestCase {
  }
  private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->act('calculate',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
 
+ public function test_base_claim_aggregation_is_checked_and_repairable_from_the_billing_board(): void
+ {
+  [$first, $second] = $this->ids();
+  $this->closeAll();
+  $detail = BillingDetail::where('child_id', $first)->sole();
+  $line = $detail->billingDetailLines()->sole();
+  $originalCode = $line->service_code;
+  $originalUnits = $line->units_per_count;
+  $row = fn (int $child) => collect($this->state()['rows'])->firstWhere('child_id', $child);
+  $check = function () use ($row, $first, $second) {
+   $this->assertSame('calculate', $row($first)['action']);
+   $this->assertSame('base_aggregate_mismatch', $row($first)['issue']['code']);
+   $this->assertSame('prepare', $row($second)['action']);
+  };
+  $line->update(['units_per_count' => $originalUnits - 1]);
+  $check();
+  $line->update(['units_per_count' => $originalUnits, 'service_code' => '999999']);
+  $check();
+  $this->act('prepare', [$first])->assertUnprocessable();
+  $detail->dailyServiceRecords()->sole()->update(['service_code' => '999999']);
+  $check(); // Matching text between two stored rows cannot override the code in the master.
+
+  $this->act('calculate', [$first])->assertRedirect()->assertSessionHasNoErrors();
+  $detail = BillingDetail::where('child_id', $first)->sole();
+  $this->assertSame($originalCode, $detail->billingDetailLines()->sole()->service_code);
+  $this->assertSame($originalUnits, $detail->billingDetailLines()->sole()->units_per_count);
+  $this->assertSame('prepare', $row($first)['action']);
+  $this->act('prepare', $this->ids())->assertRedirect()->assertSessionHasNoErrors();
+
+  $detail->billingDetailLines()->sole()->update(['units_per_count' => $originalUnits - 1]);
+  app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail->fresh());
+  $this->assertTrue($row($first)['finalized']);
+ }
+
  public function test_preflight_explains_daily_and_monthly_findings_and_keeps_warnings_advisory(): void
  {
   [$first,$second,$third]=$this->ids();

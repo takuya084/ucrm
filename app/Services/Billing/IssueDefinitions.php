@@ -1133,6 +1133,14 @@ final class IssueDefinitions
         'prevent' => '来所・退所と送迎完了を実際の記録と照らして確認しましょう。',
         'blocks' => 'submission',
     ],
+    'base_aggregate_mismatch' => [
+        'text' => '{date}の基本報酬の提出明細が日別の算定記録と一致しません。',
+        'category' => 'guard', 'title' => '基本報酬の提出明細を照合',
+        'why' => 'サービスコード・単位数・回数が日別の算定記録と一致しないか、明細行が不足・重複しています。',
+        'fix_label' => '請求ボードで明細を再計算', 'fix' => 'billing_calculation',
+        'after' => '請求ボードで対象児童を再計算し、基本報酬の提出明細を確認してください。',
+        'prevent' => '請求に使う実績を更新したら、対象児童の明細を再計算します。', 'blocks' => 'submission',
+    ],
     'addition_record_stale' => [
         'text' => '{date}：加算の保存済み明細が現在の条件と一致しません。',
         'category' => 'guard',
