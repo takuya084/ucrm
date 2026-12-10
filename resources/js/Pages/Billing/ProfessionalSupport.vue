@@ -62,6 +62,7 @@ const reasons = {
   over_limit: '選んだ請求日が月の上限を超えています。対象日を選び直してください。',
   selection: '実施日が上限を超えています。各実施日に「請求する」か「対象外」を選んでください。',
   unmatched_claim: '明細上の加算が確認済みの実施内容・上限と一致していません。請求を再計算してください。',
+  unmatched_aggregate: '提出明細の加算コード・単位数・回数が日別の算定記録と一致しません。',
   missing_claim: '算定対象日の加算が明細にありません。請求を再計算してください。',
 }
 const choices = { auto: '自動判定', include: '請求する', exclude: '対象外' }
@@ -104,7 +105,10 @@ const buttonClass = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-whit
               {{ date }}　{{ reasons[reason] }}
               <Link v-if="reason === 'code'" :href="route('billing.settings.service-codes')" class="ml-2 text-blue-800 underline">算定設定を開く</Link>
             </li>
-            <li v-for="(reason, date) in data.differences" :key="'diff'+date">{{ date }}　{{ reasons[reason] }}</li>
+            <li v-for="(reason, date) in data.differences" :key="'diff'+date">
+              {{ date }}　{{ reasons[reason] }}
+              <Link v-if="reason === 'unmatched_aggregate'" :href="route('billing.workflow.index', {month, child_id: childId})" class="ml-2 text-blue-800 underline">請求ボードで再計算</Link>
+            </li>
           </ul>
           <div class="overflow-x-auto" v-if="data.usage.length">
             <table class="w-full text-left text-sm">

@@ -887,6 +887,27 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame(0, $detail->dailyServiceRecords()->where('service_code_master_id', $old->id)->count());
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
 
+        $line = $detail->billingDetailLines()->where('service_code_master_id', $code->id)->sole();
+        $line->update(['units_per_count' => 149]);
+        $this->assertSame([self::YEAR_MONTH => 'unmatched_aggregate'], $billing->differences($detail, $review()['charges']));
+        $line->update(['units_per_count' => 150, 'service_code' => '999999']);
+        $this->assertSame([self::YEAR_MONTH => 'unmatched_aggregate'], $billing->differences($detail, $review()['charges']));
+        $this->get(route('billing.professional-support.index', $context))
+            ->assertInertia(fn ($page) => $page->where('data.differences.'.self::YEAR_MONTH, 'unmatched_aggregate'));
+        $this->get(route('billing.board.preflight', $context))->assertInertia(fn ($page) => $page
+            ->where('selected.monthly', fn ($findings) => $findings->contains(fn ($finding) =>
+                $finding['area'] === '専門的支援実施加算' && $finding['level'] === 'blocked'
+                && $finding['message'] === '提出明細の加算コード・単位数・回数が日別の算定記録と一致しません。')));
+        try {
+            app(BillingCompletenessGuard::class)->assertDetail($detail);
+            $this->fail('Invalid professional support aggregate code should block confirmation.');
+        } catch (\App\Exceptions\BillingIssueException $error) {
+            $this->assertSame('professional_support_claim_mismatch', $error->issueCode);
+        }
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame([], $billing->differences($detail, $review()['charges']));
+
         $missed = $detail->dailyServiceRecords()->where('service_code_master_id', $code->id)->where('usage_record_id', $values[$dates[2]]['usage_record_id'])->sole();
         $missed->delete();
         $this->assertSame('missing_claim', $billing->differences($detail, $review()['charges'])[$dates[2]]);
@@ -909,6 +930,31 @@ class BillingCalculationServiceTest extends TestCase
         $detail->update(['status' => 'confirmed']);
         $this->postJson('/billing/professional-support/month', $context + ['planned_days' => 3])->assertStatus(423);
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertDetail($detail);
+    }
+
+    public function test_professional_support_rejects_a_duplicate_aggregate_replacing_another_code(): void
+    {
+        $first = $this->createUsageRecord('2026-05-07');
+        $second = $this->createUsageRecord('2026-05-08');
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $detail = $period->billingDetails()->sole();
+        $expected = [$first->id => $this->createCode('639991', 150, 'addition', ['professional_support_implementation' => true]),
+            $second->id => $this->createCode('639992', 150, 'addition', ['professional_support_implementation' => true])];
+        foreach ($expected as $usage => $code) {
+            $detail->dailyServiceRecords()->create([
+                'usage_record_id' => $usage, 'service_code_master_id' => $code->id, 'service_code' => $code->service_code, 'units' => 150,
+            ]);
+            $detail->billingDetailLines()->create([
+                'service_code_master_id' => $code->id, 'service_code' => $code->service_code, 'service_name' => $code->service_name,
+                'count' => 1, 'units_per_count' => 150, 'total_units' => 150,
+            ]);
+        }
+        $billing = app(\App\Services\Billing\ProfessionalSupportBilling::class);
+        $this->assertSame([], $billing->differences($detail, $expected));
+        $detail->billingDetailLines()->where('service_code_master_id', $expected[$second->id]->id)->sole()->update([
+            'service_code_master_id' => $expected[$first->id]->id, 'service_code' => $expected[$first->id]->service_code,
+        ]);
+        $this->assertSame([self::YEAR_MONTH => 'unmatched_aggregate'], $billing->differences($detail, $expected));
     }
 
     public function test_professional_support_2026_rules_use_service_specific_boundaries(): void

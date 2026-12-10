@@ -162,6 +162,7 @@ final class BillingGuide
                     'over_limit' => '選んだ請求日が月の上限を超えています。',
                     'selection' => '実施日が上限を超えています。請求する日を選んでください。',
                     'unmatched_claim' => '明細の加算と確認済みの実施内容・上限が一致しません。',
+                    'unmatched_aggregate' => '提出明細の加算コード・単位数・回数が日別の算定記録と一致しません。',
                     'missing_claim' => '算定対象日の加算が明細にありません。',
                 ],
                 'reduction' => ['reduction_service_unknown' => '対象日の受給者証から請求サービス種別を確認できません。'],
