@@ -1261,6 +1261,50 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame(1208 + 158, (int) $detail->total_units);
     }
 
+    public function test_confirmation_rejects_missing_malformed_and_stale_monthly_rate_additions(): void
+    {
+        $master = $this->createCode('636800', 0, 'addition', ['rate_based' => true], enable: true);
+        $setting = \App\Models\TreatmentImprovementSetting::create([
+            'facility_id' => $this->facility->id,
+            'service_code_master_id' => $master->id,
+            'rate' => 13.10,
+            'effective_from' => '2024-06-01',
+        ]);
+        $this->createUsageRecord('2026-05-07');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空請求担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $line = $detail->billingDetailLines()->where('service_code', '636800')->sole();
+        $this->assertSame(79, (int) $line->total_units);
+
+        $reject = fn () => $this->patchJson(route('billing.confirm', $period))->assertUnprocessable()
+            ->assertJsonPath('errors.billing.0', '2026-05の処遇改善加算など、率で算定する加算の提出明細が現在の計算結果と一致しません。');
+        $line->update(['service_code' => '999999', 'count' => 2]);
+        $reject();
+        $line->delete();
+        $detail->update(['total_units' => 604]);
+        $reject();
+
+        $calculate();
+        $setting->update(['rate' => 10]);
+        $reject();
+        $calculate();
+        $this->assertSame(60, (int) $detail->billingDetailLines()->where('service_code', '636800')->sole()->total_units);
+        $setting->update(['effective_to' => '2026-04-30']);
+        $reject();
+        $this->assertTrue($period->fresh()->isDraft());
+
+        $calculate();
+        $this->assertFalse($detail->billingDetailLines()->where('service_code', '636800')->exists());
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $setting->update(['effective_to' => null]);
+        app(BillingCompletenessGuard::class)->assertDetail($detail->fresh());
+        $this->assertSame('confirmed', $detail->fresh()->status);
+    }
+
     public function test_下書きの請求期間は再計算で明細が再生成される(): void
     {
         $this->createUsageRecord('2026-05-07');

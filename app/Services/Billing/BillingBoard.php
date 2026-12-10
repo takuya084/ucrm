@@ -78,6 +78,7 @@ final class BillingBoard
        $guard->assertDetail($detail);
       } else {
        $guard->assertBaseAggregation($detail);
+       $guard->assertRateAdditions($detail);
       }
      } catch (ValidationException $e) {
       $state='calculation_error';$label=BillingGuide::text('php_861c2ecbec');$action='calculate';$reason=IssueCatalog::pack($e);

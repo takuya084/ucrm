@@ -51,6 +51,15 @@ final class IssueDefinitions
         'prevent' => '実施記録を日ごとに残し、請求前に対象日と上限を確認してください。',
         'blocks' => 'submission',
     ],
+    'rate_addition_aggregate_mismatch' => [
+        'text' => '{date}の処遇改善加算など、率で算定する加算の提出明細が現在の計算結果と一致しません。',
+        'category' => 'guard', 'title' => '率で算定する加算の明細を照合',
+        'why' => '対象月の加算設定と、提出明細のサービスコード・単位数・回数を照合できないためです。',
+        'fix_label' => '請求ボードで明細を再計算', 'fix' => 'billing_calculation',
+        'after' => '対象月の加算設定を確認し、請求ボードで対象児童の明細を再計算してください。',
+        'prevent' => '加算の設定や算定元の明細を更新したら、対象児童の請求を再計算してください。',
+        'blocks' => 'submission',
+    ],
     'absence_aggregation_mismatch' => [
         'text' => '{date}の欠席時対応加算の提出明細を日別の算定記録と照合できません。',
         'category' => 'guard', 'title' => '欠席時対応加算の明細を照合',
