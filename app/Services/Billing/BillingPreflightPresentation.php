@@ -28,7 +28,9 @@ final class BillingPreflightPresentation
                 'id' => $entry['id'], 'kind' => $entry['kind'], 'actor' => $entry['actor'], 'at' => $entry['at'],
                 'level' => $entry['result']['level'], 'days' => count($entry['result']['days']),
                 'findings' => array_map($format, $entry['result']['checks']),
-                'monthly_reduction' => self::monthlyReduction($entry['result']['monthly_reduction'] ?? null),
+                'monthly_reduction' => self::monthlyReduction($entry['result']['monthly_reduction'] ?? null,
+                    $entry['id'] === ($final['id'] ?? null) && $row['past'] && $row['service_type']
+                        ? self::href('reduction', $row['id'], $month, $row['service_type']) : null),
                 'new_designation' => self::designation($entry['result']['new_designation'] ?? null),
             ], $history),
         ];
@@ -57,7 +59,7 @@ final class BillingPreflightPresentation
         ];
     }
 
-    private static function monthlyReduction(?array $snapshot): ?array
+    private static function monthlyReduction(?array $snapshot, ?string $confirmationHref): ?array
     {
         if ($snapshot === null) {
             return null;
@@ -65,6 +67,8 @@ final class BillingPreflightPresentation
 
         return [
             'status' => BillingGuide::text('preflight.monthly_reduction_states.'.$snapshot['state']),
+            'answer_href' => $confirmationHref && $snapshot['state'] === 'manual' && !empty($snapshot['resolution_id'])
+                ? $confirmationHref.'#monthly-answer-'.$snapshot['resolution_id'] : null,
             'rows' => collect($snapshot['units'] + $snapshot['zero_line_actions'])->keys()->sort()->values()
                 ->map(fn ($code) => [
                     'code' => $code,

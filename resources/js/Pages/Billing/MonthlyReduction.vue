@@ -105,11 +105,14 @@ const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
         <button class="justify-self-start rounded bg-blue-800 px-4 py-2 font-semibold text-white disabled:opacity-50" :disabled="form.processing">{{ copy.record }}</button>
       </form>
     </template>
-    <details v-if="history.length" class="rounded border p-3">
+    <details v-if="history.length" :open="history.some(entry => entry.used_at_confirmation)" class="rounded border p-3">
       <summary class="cursor-pointer font-medium">{{ copy.history }}（{{ history.length }}件）</summary>
+      <p v-if="!editable && !history.some(entry => entry.used_at_confirmation)" class="mt-2 text-slate-600">
+        {{ copy.historical_answer_missing }}
+      </p>
       <ol class="mt-2 divide-y">
-        <li v-for="entry in history" :key="entry.id" class="space-y-1 py-2">
-          <p>{{ entry.at }} ／ {{ entry.reviewer }} ／ {{ entry.current ? copy.current : copy.previous }}</p>
+        <li v-for="entry in history" :id="'monthly-answer-'+entry.id" :key="entry.id" class="scroll-mt-24 space-y-1 py-2">
+          <p>{{ entry.at }} ／ {{ entry.reviewer }} ／ {{ entry.used_at_confirmation ? copy.used_at_confirmation : entry.current ? copy.current : copy.previous }}</p>
           <p>{{ entry.answer_date }}　{{ copy.authorities[entry.authority] }}　{{ entry.answered_by }}</p>
           <p class="whitespace-pre-wrap">{{ entry.reference }}</p>
           <p class="whitespace-pre-wrap">{{ entry.reason }}</p>

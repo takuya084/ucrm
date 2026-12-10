@@ -112,6 +112,9 @@ const groups = computed(() => [
                     <span v-else>{{ row.units }}{{ copy.unit }}</span>
                   </li>
                 </ul>
+                <a v-if="entry.monthly_reduction.answer_href" :href="entry.monthly_reduction.answer_href" class="text-blue-800 underline">
+                  {{ copy.open_confirmed_reduction_answer }}
+                </a>
               </div>
               <div v-if="entry.new_designation" class="space-y-2">
                 <p class="font-medium">{{ copy.designation.title }}　{{ entry.new_designation.status }}</p>

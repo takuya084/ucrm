@@ -67,6 +67,8 @@ final class BillingGuide
             'zero_line_actions' => ['omit' => '明細行を省略する', 'include' => '0単位・回数1で記載する', 'unrecorded' => '明細の扱いの記録なし'],
             'invalid_zero_line_actions' => '0単位のコードごとに、回答で確認した明細の扱いを選択してください。',
             'history' => '照会結果の履歴', 'previous' => '以前の確認記録', 'current' => '現在の前提に対する回答',
+            'used_at_confirmation' => '請求確定時に使用した照会回答',
+            'historical_answer_missing' => 'この履歴には請求確定時に使用した照会回答の記録がありません。',
             'recalculate' => '請求ボードで明細を再計算',
             'saved_lines' => '保存済みの明細', 'expected_line' => '確認済みの結果',
             'line_missing' => '明細行なし', 'line_omitted' => '明細行は不要',
@@ -98,6 +100,7 @@ final class BillingGuide
             'actor_missing' => '確認者情報なし',
             'findings_empty' => '確認事項なし',
             'monthly_reduction' => '月単位減算',
+            'open_confirmed_reduction_answer' => '請求確定時の照会回答を開く',
             'designation' => [
                 'title' => '新規指定事業所の報酬特例',
                 'states' => [

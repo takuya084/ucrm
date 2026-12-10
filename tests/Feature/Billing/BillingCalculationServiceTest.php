@@ -376,6 +376,8 @@ class BillingCalculationServiceTest extends TestCase
         $this->postJson($path, $data)->assertStatus(423);
         app(BillingCompletenessGuard::class)->assertPeriod($period);
         $this->assertSame(1137, (int) $detail->fresh()->total_units);
+        $this->get($query)->assertInertia(fn ($page) => $page->where('status.editable', false)
+            ->where('status.monthly_history.0.used_at_confirmation', false));
     }
 
     public function test_monthly_reduction_overlapping_a_daily_reduction_requires_an_authority_answer(): void
@@ -520,10 +522,19 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame($after['monthly_reduction'], $history['finalize']->result['monthly_reduction']);
         $this->assertNotSame($history['review']->basis_hash, $history['finalize']->basis_hash);
         $this->assertStringNotContainsString($code, $history['finalize']->getRawOriginal('result'));
+        $reductionUrl = route('billing.reductions.index', ['month' => '2026-12', 'child_id' => $this->child->id, 'service_type' => 'houday']);
+        $answerId = $after['monthly_reduction']['resolution_id'];
+        $this->get($reductionUrl)->assertInertia(fn ($page) => $page->where('status.editable', false)
+            ->where('status.monthly_history.0.id', $answerId)
+            ->where('status.monthly_history.0.used_at_confirmation', true)
+            ->where('status.monthly_history.0.reference', '架空照会票 第2版')
+            ->where('status.monthly_history.1.used_at_confirmation', false));
         $this->get(route('billing.board.preflight', ['month' => '2026-12', 'child_id' => $this->child->id]))
             ->assertInertia(fn ($page) => $page->where('selected.past', true)
                 ->where('selected.history.0.kind', 'finalize')
                 ->where('selected.history.0.monthly_reduction.status', '照会回答を適用')
+                ->where('selected.history.0.monthly_reduction.answer_href', $reductionUrl.'#monthly-answer-'.$answerId)
+                ->where('selected.history.1.monthly_reduction.answer_href', null)
                 ->where('selected.history.0.monthly_reduction.rows.0.code', $code)
                 ->where('selected.history.0.monthly_reduction.rows.0.zero_line_action', '明細行を省略する'));
     }

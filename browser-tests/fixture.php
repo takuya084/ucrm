@@ -39,6 +39,28 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
+ } elseif ($command === 'billing-confirmed-monthly-answer') {
+    $facility = Facility::where('name', '架空事業所a')->sole();
+    $child = Child::where('facility_id', $facility->id)->where('name', '架空配布児童 02')->sole();
+    $actor = User::where('email', 'admin-a@example.test')->sole();
+    $month = '2026-07';
+    $keys = ['facility_id' => $facility->id, 'child_id' => $child->id, 'year_month' => $month,
+        'actor_id' => $actor->id, 'basis_hash' => str_repeat('a', 64)];
+    foreach ([1, 2] as $version) {
+        $answer = \App\Models\BillingMonthlyReductionResolution::create($keys + ['service_type' => 'houday', 'evidence' => [
+            'authority' => 'nhif', 'answered_by' => '架空県国保連', 'answer_date' => '2026-08-01',
+            'reviewer' => $actor->name, 'reference' => '架空照会回答 第'.$version.'版',
+            'reason' => '架空の回答で明細に記載する単位数を確認しました。', 'amounts' => ['63Z061' => 6],
+        ]]);
+    }
+    \App\Models\BillingPreflightRecord::create($keys + ['kind' => 'finalize', 'result' => [
+        'checks' => [], 'days' => ['2026-07-01'], 'level' => 'clear', 'monthly_reduction' => [
+            'state' => 'manual', 'resolution_id' => $answer->id, 'units' => ['63Z061' => -6], 'zero_line_actions' => [],
+        ],
+    ]]);
+    $period = \App\Models\BillingPeriod::where('facility_id', $facility->id)->where('year_month', $month)->sole();
+    $period->billingDetails()->where('child_id', $child->id)->update(['status' => 'confirmed']);
+    $period->update(['status' => 'confirmed']);
  } elseif ($command === 'billing-designation-history') {
     $facility = Facility::where('name', '架空事業所a')->sole();
     $actor = User::where('email', 'admin-a@example.test')->sole();
