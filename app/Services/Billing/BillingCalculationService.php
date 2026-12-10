@@ -231,7 +231,7 @@ class BillingCalculationService
         app(BillingMonthlyReduction::class)->apply($detail, $reductionReview);
 
         // 処遇改善加算等の率ベース加算（基本+加算の合計単位数 × 加算率）
-        $this->applyRateBasedAdditions($detail, $facility, $yearMonth);
+        app(MonthlyRateAdditions::class)->apply($detail);
 
         // 合計計算
         $totalUnits = $detail->billingDetailLines()->sum('total_units');
@@ -341,55 +341,6 @@ class BillingCalculationService
                 'count'                 => $row->count,
                 'units_per_count'       => $master?->unit_count ?? 0,
                 'total_units'           => $row->total_units,
-            ]);
-        }
-    }
-
-    /**
-     * 率ベース加算（福祉・介護職員等処遇改善加算等）を明細行に追加
-     *
-     * 単位数 = 基本報酬+各加算の合計単位数 × 加算率（1単位未満四捨五入）
-     * ※端数処理は告示・自治体の取扱いを確認のうえ運用すること
-     */
-    private function applyRateBasedAdditions(BillingDetail $detail, Facility $facility, string $yearMonth): void
-    {
-        $settings = \App\Models\TreatmentImprovementSetting::where('facility_id', $facility->id)
-            ->where('effective_from', '<=', $yearMonth . '-01')
-            ->where(function ($q) use ($yearMonth) {
-                $q->whereNull('effective_to')->orWhere('effective_to', '>=', $yearMonth . '-01');
-            })
-            ->with('serviceCodeMaster')
-            ->get();
-
-        if ($settings->isEmpty()) {
-            return;
-        }
-
-        $baseUnits = (int) $detail->billingDetailLines()->sum('total_units');
-        if ($baseUnits <= 0) {
-            return;
-        }
-
-        foreach ($settings as $setting) {
-            $master = $setting->serviceCodeMaster;
-            if (!$master || $master->service_type !== $detail->service_type || ProfessionalSupportBilling::currentCode($master)
-                || ($yearMonth >= '2026-04' && ProfessionalSupportBilling::legacyCode($master))) {
-                continue;
-            }
-
-            $units = (int) round($baseUnits * (float) $setting->rate / 100);
-            if ($units <= 0) {
-                continue;
-            }
-
-            BillingDetailLine::create([
-                'billing_detail_id'      => $detail->id,
-                'service_code_master_id' => $master->id,
-                'service_code'           => $master->service_code,
-                'service_name'           => $master->service_name,
-                'count'                  => 1,
-                'units_per_count'        => $units,
-                'total_units'            => $units,
             ]);
         }
     }

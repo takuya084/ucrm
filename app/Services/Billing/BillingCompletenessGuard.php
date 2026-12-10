@@ -214,6 +214,19 @@ class BillingCompletenessGuard
             }
             $this->assertAbsenceAggregation($detail, $dailyAdditions, $all->pluck('id'));
         }
+        $this->assertRateAdditions($detail);
+    }
+
+    public function assertRateAdditions(BillingDetail $detail): void
+    {
+        if (in_array($detail->status, ['confirmed', 'submitted', 'corrected'], true)) {
+            return;
+        }
+        $period = $detail->billingPeriod;
+        if (!app(MonthlyRateAdditions::class)->matches($detail)
+            && !TransportEvidence::paid($period->facility_id, $detail->child_id, $period->year_month)) {
+            IssueCatalog::raise('rate_addition_aggregate_mismatch', ['date' => $period->year_month]);
+        }
     }
 
     public function assertBaseAggregation(BillingDetail $detail, ?Collection $dailyBase = null): void
