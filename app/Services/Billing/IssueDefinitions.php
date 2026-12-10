@@ -51,6 +51,15 @@ final class IssueDefinitions
         'prevent' => '実施記録を日ごとに残し、請求前に対象日と上限を確認してください。',
         'blocks' => 'submission',
     ],
+    'claim_amounts_mismatch' => [
+        'text' => '{date}の給付単位数または請求額の内訳が提出明細と一致しません。',
+        'category' => 'guard', 'title' => '請求額の内訳を照合',
+        'why' => '提出明細の単位数・単価から求める総費用額と、給付費および上限適用後の利用者負担額を照合できないためです。',
+        'fix_label' => '請求ボードで明細を再計算', 'fix' => 'billing_calculation',
+        'after' => '請求ボードで対象児童の明細を再計算し、上限管理結果がある場合は反映後の利用者負担額も確認してください。',
+        'prevent' => '明細を再計算した後は、総費用額・給付費・利用者負担額を提出前に確認してください。',
+        'blocks' => 'submission',
+    ],
     'rate_addition_aggregate_mismatch' => [
         'text' => '{date}の処遇改善加算など、率で算定する加算の提出明細が現在の計算結果と一致しません。',
         'category' => 'guard', 'title' => '率で算定する加算の明細を照合',

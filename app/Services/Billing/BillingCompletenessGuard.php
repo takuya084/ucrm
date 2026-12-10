@@ -215,6 +215,29 @@ class BillingCompletenessGuard
             $this->assertAbsenceAggregation($detail, $dailyAdditions, $all->pluck('id'));
         }
         $this->assertRateAdditions($detail);
+        $this->assertClaimAmounts($detail);
+    }
+
+    public function assertClaimAmounts(BillingDetail $detail): void
+    {
+        if (in_array($detail->status, ['confirmed', 'submitted', 'corrected'], true)) {
+            return;
+        }
+
+        $units = (int) $detail->billingDetailLines()->sum('total_units');
+        $total = BillingAmount::fromUnits($units, $detail->unit_price_yen);
+        $copayment = (int) $detail->copayment_cap_applied;
+        if ($units === (int) $detail->total_units && $total === (int) $detail->total_amount
+            && $copayment >= 0 && $copayment <= $total
+            && (int) $detail->insurance_amount === $total - $copayment
+            && ($detail->cap_result_amount === null || (int) $detail->cap_result_amount === $copayment)) {
+            return;
+        }
+
+        $period = $detail->billingPeriod;
+        if (!TransportEvidence::paid($period->facility_id, $detail->child_id, $period->year_month)) {
+            IssueCatalog::raise('claim_amounts_mismatch', ['date' => $period->year_month]);
+        }
     }
 
     public function assertRateAdditions(BillingDetail $detail): void

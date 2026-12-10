@@ -1124,6 +1124,50 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame([$other->id], $period->fresh()->billingDetails()->pluck('child_id')->all());
     }
 
+    public function test_confirmation_requires_consistent_claim_amounts_and_exact_yen_rounding(): void
+    {
+        $this->facility->update(['area_unit_price' => '10.70']);
+        ServiceCodeMaster::where('service_code', '631000')->sole()->update(['unit_count' => 650]);
+        $this->createUsageRecord('2026-05-07');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空請求担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame(650, (int) $detail->total_units);
+        $this->assertSame(6955, (int) $detail->total_amount);
+        $this->assertSame(695, (int) $detail->copayment_cap_applied);
+        $this->assertSame(6260, (int) $detail->insurance_amount);
+
+        $detail->update(['cap_result_amount' => 0, 'copayment_cap_applied' => 0, 'insurance_amount' => 6955]);
+        $line = $detail->billingDetailLines()->sole();
+        $this->patchJson(route('billing.details.update', $detail), [
+            'lines' => [$line->only(['id', 'count', 'units_per_count', 'total_units'])],
+            'adjustment_note' => '提出明細を確認',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(0, (int) $detail->fresh()->copayment_cap_applied);
+        $this->assertSame(6955, (int) $detail->fresh()->insurance_amount);
+        $detail->update(['cap_result_amount' => null, 'copayment_cap_applied' => 695, 'insurance_amount' => 6260]);
+
+        $reject = fn () => $this->patchJson(route('billing.confirm', $period))->assertUnprocessable()
+            ->assertJsonPath('errors.billing.0', '2026-05の給付単位数または請求額の内訳が提出明細と一致しません。');
+        $detail->update(['total_amount' => 6954, 'insurance_amount' => 6259]);
+        $reject();
+        $detail->update(['total_amount' => 6955]);
+        $reject();
+        $detail->update(['insurance_amount' => 6260, 'cap_result_amount' => 694]);
+        $reject();
+        $this->assertTrue($period->fresh()->isDraft());
+
+        $this->facility->update(['area_unit_price' => '10.71']);
+        $calculate();
+        $this->assertSame(6961, (int) $detail->fresh()->total_amount);
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $detail->fresh()->status);
+    }
+
     public function test_利用者負担は月額上限でカットされる(): void
     {
         // 8日出席 → 基本報酬 604×8 = 4832単位 = 48320円 → 1割 4832円 > 上限4600円

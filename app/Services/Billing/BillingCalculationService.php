@@ -235,7 +235,7 @@ class BillingCalculationService
 
         // 合計計算
         $totalUnits = $detail->billingDetailLines()->sum('total_units');
-        $totalAmount = (int) floor($totalUnits * $facility->area_unit_price);
+        $totalAmount = BillingAmount::fromUnits((int) $totalUnits, $detail->unit_price_yen);
         $copaymentRate = $certificate->copayment_rate ?? 10;
         $copaymentAmount = (int) floor($totalAmount * $copaymentRate / 100);
 
