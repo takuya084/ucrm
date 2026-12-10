@@ -222,7 +222,7 @@ final class BillingPreflight
         return $legs->flatMap(fn ($row) => array_map(fn ($code) => $this->finding('transport',
             match ($code) {
                 'unconfirmed' => 'unknown',
-                'unsupported_claim', 'multiple_claims', 'unmatched_usage' => 'blocked',
+                'unsupported_claim', 'multiple_claims', 'unmatched_usage', 'transport_aggregate_mismatch' => 'blocked',
                 default => 'review',
             }, $code, $row['date'], ['direction' => BillingGuide::text('preflight.directions.'.$row['direction'])]), $row['alerts']))->all();
     }

@@ -51,6 +51,14 @@ final class IssueDefinitions
         'prevent' => '実施記録を日ごとに残し、請求前に対象日と上限を確認してください。',
         'blocks' => 'submission',
     ],
+    'transport_aggregate_mismatch' => [
+        'text' => '{date}の送迎加算（{direction}）で、提出明細と日別の算定記録が一致しません。',
+        'category' => 'workflow', 'title' => '送迎加算の提出明細を照合',
+        'why' => '提出明細のサービスコード・単位数・回数が日別の算定記録と一致しないためです。',
+        'fix_label' => '送迎の照合を開く', 'fix' => 'transport_reconciliation',
+        'after' => '請求ボードで対象児童を再計算し、送迎加算の提出明細を確認してください。',
+        'prevent' => '送迎実績を修正したら対象児童の請求を再計算します。', 'blocks' => 'submission',
+    ],
     'transport_claim_without_actual' => [
         'text' => '{date}の{direction}に、確認できる事業所送迎がないまま送迎加算が残っています。',
         'category' => 'workflow', 'title' => '送迎実績と請求の回数が一致しません',

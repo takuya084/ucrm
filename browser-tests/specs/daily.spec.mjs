@@ -316,6 +316,9 @@ test('transport reconciliation shows unmatched claims on the billed child', asyn
   await expect(row).toContainText('迎え')
   await expect(row).toContainText('対応する利用実績なし')
   await expect(row.getByRole('link', {name:'請求ボードを開く'})).toHaveAttribute('href', /\/billing\/workflow\?/)
+  const aggregate = page.locator('#transport-reconciliation').getByRole('row').filter({hasText:'利用月全体'})
+  await expect(aggregate).toContainText('提出明細のサービスコード・単位数・回数が日別の算定記録と一致しません。')
+  await expect(aggregate).toContainText('架空配布児童 02')
 })
 
 test('preflight from the billing board shows dated reasons and records who reviewed', async ({page}) => {

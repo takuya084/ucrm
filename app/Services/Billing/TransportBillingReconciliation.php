@@ -2,6 +2,7 @@
 
 namespace App\Services\Billing;
 
+use App\Models\BillingDetailLine;
 use App\Models\BillingPeriod;
 use App\Models\DailyServiceRecord;
 use App\Models\Facility;
@@ -16,7 +17,7 @@ final class TransportBillingReconciliation
         $details = $period?->billingDetails()->when($child !== null, fn ($query) => $query->where('child_id', $child))
             ->whereHas('child', fn ($query) => $query->withTrashed()->where('facility_id', $facility->id))
             ->with(['child' => fn ($query) => $query->withTrashed()->select('id', 'name')])
-            ->get(['id', 'child_id'])->keyBy('id') ?? collect();
+            ->get(['id', 'child_id', 'status'])->keyBy('id') ?? collect();
         $detailChildren = $details->pluck('child_id', 'id');
         $calculated = $detailChildren->flip();
         $transportClaims = DailyServiceRecord::whereIn('billing_detail_id', $detailChildren->keys())->with('serviceCodeMaster')
@@ -100,6 +101,37 @@ final class TransportBillingReconciliation
                 ];
             })->values());
 
-        return $reconciled->concat($unmatched)->values();
+        return $reconciled->concat($unmatched)
+            ->concat($this->aggregateMismatches($details, $transportClaims, $facility->id, $month))->values();
+    }
+
+    public function aggregateMismatches(Collection $details, Collection $daily, int $facility, string $month): Collection
+    {
+        $drafts = $details->whereNotIn('status', ['confirmed', 'submitted', 'corrected']);
+        if ($drafts->isEmpty()) {
+            return collect();
+        }
+        $direction = fn ($line) => TransportEvidence::additionDirection($line->serviceCodeMaster);
+        $group = fn (Collection $lines) => $lines->filter(fn ($line) => $direction($line) !== null)
+            ->groupBy(['billing_detail_id', $direction]);
+        $byDetail = $group($daily);
+        $aggregate = $group(BillingDetailLine::whereIn('billing_detail_id', $drafts->pluck('id'))
+            ->with('serviceCodeMaster')->get());
+
+        return $drafts->flatMap(function ($detail) use ($byDetail, $aggregate, $facility, $month) {
+            $mismatches = collect(TransportEvidence::DIRECTIONS)->filter(fn ($direction) => !DailyClaimAggregation::matches(
+                $byDetail->get($detail->id, collect())->get($direction, collect()),
+                $aggregate->get($detail->id, collect())->get($direction, collect())));
+            if ($mismatches->isEmpty() || TransportEvidence::paid($facility, $detail->child_id, $month)) {
+                return [];
+            }
+
+            return $mismatches->map(fn ($direction) => [
+                'child_id' => $detail->child_id, 'child_name' => $detail->child?->name, 'date' => null,
+                'direction' => $direction, 'plan' => null, 'recorded_at' => null, 'actual' => null,
+                'claimed' => $aggregate->get($detail->id, collect())->get($direction, collect())->sum('count'),
+                'alerts' => ['transport_aggregate_mismatch'],
+            ])->values()->all();
+        })->values();
     }
 }

@@ -183,6 +183,14 @@ class BillingCompletenessGuard
             ->aggregateMismatches(collect([$detail]), $dailyAdditions, $period->facility_id, $period->year_month)->isNotEmpty()) {
             IssueCatalog::raise('extension_aggregate_mismatch', ['date' => $period->year_month]);
         }
+        if (!$historical) {
+            $transport = app(TransportBillingReconciliation::class)
+                ->aggregateMismatches(collect([$detail]), $dailyAdditions, $period->facility_id, $period->year_month)->first();
+            if ($transport) {
+                IssueCatalog::raise('transport_aggregate_mismatch', ['date' => $period->year_month,
+                    'direction' => BillingGuide::text('preflight.directions.'.$transport['direction'])]);
+            }
+        }
     }
 
     private function attendances(BillingPeriod $period)

@@ -218,6 +218,53 @@ class BillingCalculationServiceTest extends TestCase
         $this->get($url)->assertInertia(fn ($page) => $page->has('transportRows', 0));
     }
 
+    public function test_transport_aggregate_is_checked_by_direction_before_confirmation(): void
+    {
+        $dropoff = $this->createCode('636101', 54, 'addition', ['requires_dropoff' => true], enable: true);
+        $record = $this->createUsageRecord('2026-05-07', pickup: true);
+        $record->update(['dropoff_done' => true]);
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $guard = app(BillingCompletenessGuard::class);
+        $guard->assertDetail($detail);
+        $detail->billingDetailLines()->where('service_code', '636100')->sole()->update(['units_per_count' => 53]);
+        $this->assertSame(712, (int) $detail->total_units);
+
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空照合担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $params = ['month' => self::YEAR_MONTH, 'child_id' => $this->child->id];
+        $url = route('billing.daily-records.index', $params + ['transport' => 'alerts']);
+        $message = '2026-05の送迎加算（迎え）で、提出明細と日別の算定記録が一致しません。';
+        $this->get($url)->assertInertia(fn ($page) => $page->has('transportRows', 1)
+            ->where('transportRows.0.direction', 'pickup')->where('transportRows.0.date', null)
+            ->where('transportRows.0.alerts', ['transport_aggregate_mismatch']));
+        $this->get(route('billing.board.preflight', $params))->assertInertia(fn ($page) => $page
+            ->where('selected.monthly', fn ($findings) => $findings->contains(fn ($finding) =>
+                $finding['level'] === 'blocked'
+                && $finding['message'] === $message)));
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable()
+            ->assertJsonPath('errors.billing.0', $message);
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $this->get($url)->assertInertia(fn ($page) => $page->has('transportRows', 0));
+        $guard->assertDetail($detail);
+
+        $detail->billingDetailLines()->where('service_code_master_id', $dropoff->id)->sole()->delete();
+        $detail->update(['total_units' => 658]);
+        $this->get($url)->assertInertia(fn ($page) => $page->has('transportRows', 1)
+            ->where('transportRows.0.direction', 'dropoff')->where('transportRows.0.claimed', 0));
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $period->update(['status' => 'confirmed']);
+        $detail->update(['status' => 'confirmed']);
+        $detail->billingDetailLines()->where('service_code', '636100')->sole()->update(['units_per_count' => 53]);
+        $guard->assertDetail($detail);
+        $this->get($url)->assertInertia(fn ($page) => $page->has('transportRows', 0));
+    }
+
     public function test_reduction_thresholds_periods_and_official_overlap(): void
     {
         $rules = \App\Services\Billing\BillingReductionRules::class;
