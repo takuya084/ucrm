@@ -131,6 +131,7 @@ final class BillingMonthlyReduction
         $daily = $detail->dailyServiceRecords()->whereHas('serviceCodeMaster', fn ($query) => $query->ofCategory('base'))
             ->with(['serviceCodeMaster', 'usageRecord'])->orderBy('usage_record_id')->get();
         $dailyCodes = app(BillingReductionClaimCode::class);
+        $overlap = [];
         foreach ($daily as $line) {
             $usage = $line->usageRecord;
             $date = $usage?->date->toDateString();
@@ -147,6 +148,9 @@ final class BillingMonthlyReduction
             }
             $result['days'][$date] = ['date' => $date, 'code' => $line->service_code, 'units' => (int) $line->units,
                 'usage' => $usage->id, 'basis' => $line->calculation_snapshot['evidence_hash'] ?? null];
+            if ($dailyCodes::variant($line->serviceCodeMaster)) {
+                $overlap[$date] = $dailyCodes::ordinaryCode($line->serviceCodeMaster);
+            }
         }
         if ($daily->isEmpty() || $daily->count() !== count($known) || count($result['days']) !== count($known)) {
             return ['state' => 'base'] + $result;
@@ -161,6 +165,9 @@ final class BillingMonthlyReduction
             $basis[] = array_diff_key($designation, ['eligible_codes' => true]);
         }
         $result['basis'] = app(BillingWorkflow::class)->hash($basis);
+        foreach ($overlap as $date => $ordinaryCode) {
+            $result['days'][$date]['ordinary_code'] = $ordinaryCode;
+        }
         $result['days'] = array_values($result['days']);
         $units = array_column($result['days'], 'units');
         $result['base_units'] = array_sum($units);
@@ -174,6 +181,9 @@ final class BillingMonthlyReduction
         $result['uncertainty'] = [];
         if ($designationApplies) {
             $result['uncertainty'][] = 'designation_units';
+        }
+        if ($overlap) {
+            $result['uncertainty'][] = 'daily_overlap';
         }
         if (count($result['candidates']) > 1) {
             $result['uncertainty'][] = 'different_units';

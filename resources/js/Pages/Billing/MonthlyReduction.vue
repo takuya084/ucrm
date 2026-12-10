@@ -54,7 +54,16 @@ const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
           <summary class="cursor-pointer font-medium">{{ copy.base_sum }} {{ plan.base_units }}{{ copy.unit }}</summary>
           <table class="mt-2 w-full text-left tabular-nums">
             <thead><tr><th scope="col">{{ copy.date }}</th><th scope="col">{{ copy.code }}</th><th scope="col" class="text-right">{{ copy.base }}</th></tr></thead>
-            <tbody><tr v-for="day in plan.days" :key="day.date"><td>{{ day.date }}</td><td>{{ day.code }}</td><td class="text-right">{{ day.units }}{{ copy.unit }}</td></tr></tbody>
+            <tbody>
+              <tr v-for="day in plan.days" :key="day.date">
+                <td>{{ day.date }}</td>
+                <td>
+                  {{ day.code }}
+                  <span v-if="day.ordinary_code" class="block text-slate-600">{{ copy.ordinary_code }} {{ day.ordinary_code }}</span>
+                </td>
+                <td class="text-right">{{ day.units }}{{ copy.unit }}</td>
+              </tr>
+            </tbody>
           </table>
         </details>
         <div class="flex flex-wrap gap-x-5 gap-y-2">

@@ -319,7 +319,7 @@ final class BillingReductionController extends Controller
     {
         if (isset($calculation['codes'])) {
             $calculation['codes'] = array_map(fn ($code) => array_diff_key($code, ['ids' => true]), $calculation['codes']);
-            $calculation['days'] = array_map(fn ($day) => array_intersect_key($day, array_flip(['date', 'code', 'units'])), $calculation['days']);
+            $calculation['days'] = array_map(fn ($day) => array_intersect_key($day, array_flip(['date', 'code', 'units', 'ordinary_code'])), $calculation['days']);
             $calculation['rows'] = array_map(fn ($row) => array_diff_key($row, ['id' => true]), $calculation['rows']);
         }
         return $calculation;
