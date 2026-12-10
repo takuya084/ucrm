@@ -92,14 +92,34 @@ class BillingCompletenessGuard
 
     private function assertCalculatedRecords(BillingPeriod $period): void
     {
-        // Detect a completely omitted child's detail as well as incomplete existing details.
-        foreach ($this->attendances($period)->get() as $record) {
-            if (!$period->billingDetails()->where('child_id', $record->child_id)->exists()) {
-                $this->fail($record, 'billing_detail_missing');
-            }
+        $details = $period->billingDetails()->get();
+        $childIds = $details->pluck('child_id')->all();
+        $missingAttendance = $this->attendances($period)->whereIntegerNotInRaw('child_id', $childIds)->first();
+        if ($missingAttendance) {
+            $this->fail($missingAttendance, 'billing_detail_missing');
         }
-        foreach ($period->billingDetails()->get() as $detail) {
+        $this->assertAbsenceDetails($period, $childIds);
+        foreach ($details as $detail) {
             $this->assertDetail($detail);
+        }
+    }
+
+    private function assertAbsenceDetails(BillingPeriod $period, array $childIds): void
+    {
+        $records = $this->claimRecords($period)->where('status', 'absent_notice')
+            ->whereIntegerNotInRaw('child_id', $childIds)->get()->groupBy('child_id');
+        foreach ($records as $childId => $absences) {
+            if (($period->isLocked() && BillingClaimScope::locked($period->facility_id, $period->year_month, $childId))
+                || TransportEvidence::paid($period->facility_id, $childId, $period->year_month)) {
+                continue;
+            }
+            $counts = [];
+            foreach ($absences as $record) {
+                $additions = $this->resolver->limitedAdditions($record, $period->facility, $period->year_month, $counts);
+                if ($additions->contains(fn ($code) => !empty($code->conditions['absent_with_notice']))) {
+                    $this->fail($record, 'absence_detail_missing');
+                }
+            }
         }
     }
 
@@ -218,9 +238,14 @@ class BillingCompletenessGuard
 
     private function attendances(BillingPeriod $period)
     {
+        return $this->claimRecords($period)->where('status', 'attended');
+    }
+
+    private function claimRecords(BillingPeriod $period)
+    {
         return UsageRecord::where('facility_id', $period->facility_id)
             ->when($period->claimChildIds!==null,fn($q)=>$q->whereIn('child_id',$period->claimChildIds))->where('billing_target', true)
-            ->where('status', 'attended')->where('date', 'like', $period->year_month . '%')->orderBy('date')->orderBy('id');
+            ->where('date', 'like', $period->year_month . '%')->orderBy('date')->orderBy('id');
     }
 
     private function fail(UsageRecord $record, string $reason): never

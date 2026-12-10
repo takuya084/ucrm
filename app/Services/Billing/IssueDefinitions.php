@@ -1119,6 +1119,17 @@ final class IssueDefinitions
         'prevent' => '操作前に、対象の児童・利用月・画面の案内を確認しましょう。',
         'blocks' => 'submission',
     ],
+    'absence_detail_missing' => [
+        'text' => '{date}：欠席時対応加算の対象となる記録に対応する請求明細がありません。',
+        'category' => 'guard',
+        'title' => '欠席時対応加算の請求明細を作成',
+        'why' => '当月の欠席時対応に算定対象の記録がありますが、この児童の請求明細が作成されていません。',
+        'fix_label' => 'この児童の請求を確認',
+        'fix' => 'detail',
+        'after' => '欠席時対応の記録を確認し、この児童の請求を再計算してください。',
+        'prevent' => '出席がない月も、欠席時対応を記録した児童の請求明細を確認してください。',
+        'blocks' => 'submission',
+    ],
     'base_record_incomplete' => [
         'text' => '{date}：保存済み明細の基本報酬実績が不足または不一致です。',
         'category' => 'guard',

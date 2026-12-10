@@ -1070,6 +1070,60 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame('confirmed', $detail->fresh()->status);
     }
 
+    public function test_confirmation_blocks_a_missing_absence_only_detail_until_recalculated(): void
+    {
+        $record = $this->createUsageRecord('2026-05-07', 'absent_notice');
+        $period = BillingPeriod::create([
+            'facility_id' => $this->facility->id,
+            'year_month' => self::YEAR_MONTH,
+            'status' => 'draft',
+        ]);
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空請求担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+
+        $this->patchJson(route('billing.confirm', $period))->assertUnprocessable()
+            ->assertJsonPath('errors.billing.0', '2026-05-07：欠席時対応加算の対象となる記録に対応する請求明細がありません。');
+        $this->assertTrue($period->fresh()->isDraft());
+        $this->assertFalse($period->billingDetails()->exists());
+
+        $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame(0, (int) $detail->total_days);
+        $this->assertSame(94, (int) $detail->total_units);
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', $detail->fresh()->status);
+        $this->assertSame('absent_notice', $record->fresh()->status);
+    }
+
+    public function test_missing_absence_detail_check_respects_claim_scope_and_enabled_codes(): void
+    {
+        $this->createUsageRecord('2026-05-07', 'absent_notice');
+        $other = Child::create([
+            'facility_id' => $this->facility->id,
+            'name' => '別の児童',
+            'name_kana' => 'ベツノジドウ',
+            'contract_status' => 'active',
+        ]);
+        $other->supportPlans()->create(['plan_date' => '2026-04-01', 'planned_duration_minutes' => 120]);
+        $certificate = $this->child->recipientCertificates()->sole()->replicate(['certificate_number']);
+        $certificate->certificate_number = '1234567891';
+        $other->recipientCertificates()->save($certificate);
+        $this->createUsageRecord('2026-05-07', child: $other);
+
+        $period = $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH, [$other->id]);
+        $guard = app(BillingCompletenessGuard::class);
+        $guard->assertPeriod($period);
+        $this->assertSame([$other->id], $period->billingDetails()->pluck('child_id')->all());
+
+        $absenceCode = ServiceCodeMaster::where('service_code', '636300')->sole();
+        $setting = FacilityServiceSetting::where('facility_id', $this->facility->id)
+            ->where('service_code_master_id', $absenceCode->id)->sole();
+        $setting->update(['is_enabled' => false]);
+        $guard->assertPeriod($period->fresh());
+        $this->assertSame([$other->id], $period->fresh()->billingDetails()->pluck('child_id')->all());
+    }
+
     public function test_利用者負担は月額上限でカットされる(): void
     {
         // 8日出席 → 基本報酬 604×8 = 4832単位 = 48320円 → 1割 4832円 > 上限4600円
