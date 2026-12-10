@@ -261,6 +261,23 @@ test('monthly reduction shows rounding differences and records an authority answ
   await expect(monthly.getByText(/架空県国保連 請求担当/)).toBeVisible()
 })
 
+test('confirmed preflight opens the monthly reduction answer used at confirmation', async ({page}) => {
+  fixture('billing-workflow')
+  fixture('billing-confirmed-monthly-answer')
+  await login(page)
+  await visit(page, '/billing/workflow/preflight?month=2026-07', '請求前の総合チェック')
+  await page.getByRole('link', {name: /架空配布児童 02/}).click()
+  await page.getByText(/架空職員a-admin.*確定時に再判定/).click()
+  await page.getByRole('link', {name: '請求確定時の照会回答を開く'}).click()
+  await expect(page).toHaveURL(/#monthly-answer-\d+$/)
+  const history = page.locator('#monthly-reduction')
+  const used = history.getByRole('listitem').filter({has: page.getByText(/請求確定時に使用した照会回答/)})
+  await expect(used).toHaveCount(1)
+  await expect(used).toBeInViewport()
+  await expect(used.getByText('架空照会回答 第2版', {exact: true})).toBeVisible()
+  await expect(history.getByText(/以前の確認記録/)).toHaveCount(1)
+})
+
 test('designation review shows both versions of the office evidence', async ({page}) => {
   fixture('billing-designation-history')
   await login(page)

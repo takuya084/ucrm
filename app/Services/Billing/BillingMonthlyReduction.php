@@ -2,7 +2,7 @@
 
 namespace App\Services\Billing;
 
-use App\Models\{BillingDetail, BillingMonthlyReductionResolution, ServiceCodeMaster};
+use App\Models\{BillingDetail, BillingMonthlyReductionResolution, BillingPreflightRecord, ServiceCodeMaster};
 
 /** Separate monthly adjustment rows for standard R8 child development and after-school services. */
 final class BillingMonthlyReduction
@@ -222,6 +222,18 @@ final class BillingMonthlyReduction
         return BillingMonthlyReductionResolution::where(['facility_id' => $detail->billingPeriod->facility_id,
             'year_month' => $detail->billingPeriod->year_month, 'child_id' => $detail->child_id, 'service_type' => $detail->service_type])
             ->latest('id');
+    }
+
+    public function finalizedResolutionId(BillingDetail $detail): ?int
+    {
+        $period = $detail->billingPeriod;
+        $record = BillingPreflightRecord::where([
+            'facility_id' => $period->facility_id, 'child_id' => $detail->child_id,
+            'year_month' => $period->year_month, 'kind' => 'finalize',
+        ])->latest('id')->first(['result']);
+        $snapshot = $record?->result['monthly_reduction'] ?? [];
+
+        return ($snapshot['state'] ?? null) === 'manual' ? ($snapshot['resolution_id'] ?? null) : null;
     }
 
     public function apply(BillingDetail $detail, array $review): void

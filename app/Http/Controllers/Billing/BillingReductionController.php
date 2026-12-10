@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
-use App\Models\{AuditLog, BillingMonthlyReductionResolution, BillingPeriod, BillingReductionConfirmation, BillingReductionEvidence, BusinessContinuityPlan, Child, Facility, PreventionCommittee, SelfEvaluation};
+use App\Models\{AuditLog, BillingDetail, BillingMonthlyReductionResolution, BillingPeriod, BillingReductionConfirmation, BillingReductionEvidence, BusinessContinuityPlan, Child, Facility, PreventionCommittee, SelfEvaluation};
 use App\Services\Billing\{BillingClaimScope, BillingMonthlyReduction, BillingMonth, BillingNewDesignationRate, BillingReductionReview, BillingReductionRules, BillingWorkflow};
 use App\Services\TransportEvidence;
 use Illuminate\Http\Request;
@@ -54,17 +54,15 @@ final class BillingReductionController extends Controller
             $unknowns = $service->unknowns($review, $selected->id);
             $detail = $period?->billingDetails()->where('child_id', $selected->id)->where('service_type', $type)->first();
             $calculation = $monthlyResults[$selected->id] ?? null;
-            $journal = $detail ? $monthly->history($detail)->limit(20)->get()->map(fn ($entry) => $entry->evidence + [
-                'id' => $entry->id, 'at' => $entry->created_at->copy()->timezone('Asia/Tokyo')->format('Y-m-d H:i'),
-                'current' => ($calculation['state'] ?? null) === 'manual' && $entry->id === $calculation['revision'],
-            ])->all() : [];
+            $editable = !BillingClaimScope::locked($facility, $month, $selected->id) && !TransportEvidence::paid($facility, $selected->id, $month);
+            $journal = $detail ? $this->monthlyJournal($detail, $monthly, $calculation, $editable) : [];
             $status = [
                 'basis' => $basis, 'unknowns' => $unknowns,
                 'decision' => $detail ? $service->decision($detail, $review, $calculation) : null,
                 'designation_rate' => $detail ? $designation->assess($detail, $review['new_designation']) : null,
                 'monthly' => $calculation ? $this->monthlyDisplay($calculation) : null, 'monthly_history' => $journal,
                 'valid' => $history->isNotEmpty() && hash_equals($history->first()->basis_hash, $basis),
-                'editable' => !BillingClaimScope::locked($facility, $month, $selected->id) && !TransportEvidence::paid($facility, $selected->id, $month),
+                'editable' => $editable,
                 'history' => $history->map(fn ($entry) => $entry->evidence
                     + ['id' => $entry->id, 'at' => $entry->created_at->copy()->timezone('Asia/Tokyo')->format('Y-m-d H:i')]),
             ];
@@ -313,6 +311,27 @@ final class BillingReductionController extends Controller
 
         return to_route('billing.reductions.index', ['month' => $month, 'service_type' => $type, 'child_id' => $child])
             ->with(['message' => \App\Services\Billing\BillingGuide::text('monthly_reduction.saved'), 'status' => 'success']);
+    }
+
+    private function monthlyJournal(BillingDetail $detail, BillingMonthlyReduction $monthly, ?array $calculation, bool $editable): array
+    {
+        $entries = $monthly->history($detail)->limit(20)->get();
+        if ($entries->isEmpty()) {
+            return [];
+        }
+        $finalized = $editable ? null : $monthly->finalizedResolutionId($detail);
+        if ($finalized && !$entries->contains('id', $finalized)) {
+            $entry = $monthly->history($detail)->find($finalized);
+            if ($entry) {
+                $entries->push($entry);
+            }
+        }
+
+        return $entries->map(fn ($entry) => $entry->evidence + [
+            'id' => $entry->id, 'at' => $entry->created_at->copy()->timezone('Asia/Tokyo')->format('Y-m-d H:i'),
+            'current' => ($calculation['state'] ?? null) === 'manual' && $entry->id === $calculation['revision'],
+            'used_at_confirmation' => $entry->id === $finalized,
+        ])->all();
     }
 
     private function monthlyDisplay(array $calculation): array
