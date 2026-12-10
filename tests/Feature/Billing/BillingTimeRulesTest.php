@@ -122,6 +122,50 @@ class BillingTimeRulesTest extends TestCase {
   catch(\App\Exceptions\BillingIssueException $e){$this->assertSame('extension_staffing_actual_missing',$e->issueCode);}
   $this->assertDatabaseCount('daily_service_records',0);
  }
+ public function test_extension_aggregate_units_are_checked_for_drafts_and_historical_claims_remain_readable(): void
+ {
+  $month = '2026-11';
+  $this->travelTo(now('Asia/Tokyo')->setDate(2026, 12, 8));
+  $this->code('基本', 600, [], 'base');
+  $extension = $this->code('延長標準', 92, ['extension_tier' => 'standard']);
+  $record = $this->record(['billing_context' => $this->evidence()]);
+  $admin = $this->extensionStaff('hoikushi', 'admin');
+  $helper = $this->extensionStaff();
+  $this->actingAs($admin->user);
+  app(ExtensionStaffingReview::class)->record($this->facility->id, $record->id,
+   $this->coverage($record, [$this->segment($admin, required: true), $this->segment($helper)]), $admin->user_id);
+  $calculate = fn () => app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id, $month);
+  $period = $calculate();
+  $detail = $period->billingDetails()->sole();
+  $guard = app(BillingCompletenessGuard::class);
+  $guard->assertDetail($detail);
+  $line = $detail->billingDetailLines()->where('service_code_master_id', $extension->id)->sole();
+  $line->update(['units_per_count' => 91]);
+  $this->assertSame(692, (int) $detail->total_units);
+  $message = '2026-11の延長支援加算の提出明細が日別の算定記録と一致しません。';
+  $params = ['month' => $month, 'child_id' => $this->child->id];
+  $this->get(route('billing.extension-support.index', $params))->assertInertia(fn ($page) => $page
+   ->where('rows.0.status', 'aggregate_mismatch')->where('rows.0.issues.0', $message));
+  $this->get(route('billing.board.preflight', $params))->assertInertia(fn ($page) => $page
+   ->where('selected.monthly', fn ($findings) => $findings->contains(fn ($finding) =>
+    $finding['level'] === 'blocked' && $finding['message'] === $message)));
+  try {
+   $guard->assertDetail($detail);
+   $this->fail('An extension detail with stale aggregate units must block confirmation.');
+  } catch (\App\Exceptions\BillingIssueException $error) {
+   $this->assertSame('extension_aggregate_mismatch', $error->issueCode);
+  }
+
+  $period = $calculate();
+  $detail = $period->billingDetails()->sole();
+  $guard->assertDetail($detail);
+  $this->assertSame('matched', app(ExtensionSupportReview::class)->forMonth($this->facility, $month)->sole()['status']);
+  $detail->billingDetailLines()->where('service_code_master_id', $extension->id)->sole()->update(['units_per_count' => 91]);
+  $period->update(['status' => 'confirmed']);
+  $detail->update(['status' => 'confirmed']);
+  $guard->assertDetail($detail);
+  $this->assertTrue(app(ExtensionSupportReview::class)->forMonth($this->facility, $month)->sole()['historical']);
+ }
  public function test_other_designations_and_unplanned_extension_are_routed_to_individual_review():void {
   $this->travelTo(now('Asia/Tokyo')->setDate(2026,12,8));
   $r=$this->record(['billing_context'=>$this->evidence()]);

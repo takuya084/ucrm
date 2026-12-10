@@ -48,7 +48,7 @@ const qualificationsFor = id => person(id)?.qualifications.map(code => props.qua
       <p v-if="!rows.length" class="rounded-lg border bg-white p-4 text-sm text-slate-600">この利用月に確認対象の延長支援はありません。</p>
       <article v-for="(row, index) in rows" :key="row.usage_id ?? `claim-${index}`" class="space-y-3 rounded-lg border bg-white p-4 text-sm" :class="{'border-amber-300':row.issues.length}">
         <div class="flex flex-wrap justify-between gap-2">
-          <h2 class="font-semibold">{{ row.date ?? '利用日を確認' }}　{{ row.name ?? '児童名を確認' }}</h2>
+          <h2 class="font-semibold">{{ row.status === 'aggregate_mismatch' ? '利用月全体' : row.date ?? '利用日を確認' }}　{{ row.name ?? '児童名を確認' }}</h2>
           <span v-if="row.historical" class="text-slate-600">過去の請求記録</span>
         </div>
         <dl v-if="row.usage_id" class="grid grid-cols-2 gap-3 rounded bg-slate-50 p-3 sm:grid-cols-4">
@@ -68,6 +68,7 @@ const qualificationsFor = id => person(id)?.qualifications.map(code => props.qua
           <Link v-if="row.date" :href="route('usage-records.index',{date:row.date,billing_month:month})" class="underline">日別実績を開く</Link>
           <Link v-if="row.plan_id" :href="route('children.support-plans.show',[row.child_id,row.plan_id])" class="underline">有効な支援計画を確認</Link>
           <Link v-if="row.detail_id" :href="route('billing.details.show',row.detail_id)" class="underline">請求明細を開く</Link>
+          <Link v-if="row.status === 'aggregate_mismatch'" :href="route('billing.workflow.index',{month,child_id:row.child_id})" class="underline">請求ボードで再計算</Link>
           <Link v-if="row.usage_id && row.requested" :href="href(row.child_id,row.usage_id)" class="underline">実配置を確認</Link>
         </div>
       </article>

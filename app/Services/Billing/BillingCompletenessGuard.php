@@ -140,7 +140,8 @@ class BillingCompletenessGuard
             ->reject(fn ($row) => ProfessionalSupportBilling::currentCode($row->serviceCodeMaster)
                 || ($period->year_month >= '2026-04' && ProfessionalSupportBilling::legacyCode($row->serviceCodeMaster)))
             ->groupBy('usage_record_id');
-        foreach ($additions->flatten(1) as $daily) {
+        $dailyAdditions = $additions->flatten(1);
+        foreach ($dailyAdditions as $daily) {
             $direction = TransportEvidence::additionDirection($daily->serviceCodeMaster);
             $usage = $daily->usageRecord;
             if (!$historical && ($daily->is_extension || ServiceCodeResolver::isExtensionCode($daily->serviceCodeMaster))
@@ -177,6 +178,10 @@ class BillingCompletenessGuard
         }
         if ($records->count() !== (int) $detail->total_days || $dailyBase->count() !== $records->count()) {
             IssueCatalog::raise('attendance_count_mismatch',['month'=>$period->year_month]);
+        }
+        if (!$historical && app(ExtensionSupportReview::class)
+            ->aggregateMismatches(collect([$detail]), $dailyAdditions, $period->facility_id, $period->year_month)->isNotEmpty()) {
+            IssueCatalog::raise('extension_aggregate_mismatch', ['date' => $period->year_month]);
         }
     }
 

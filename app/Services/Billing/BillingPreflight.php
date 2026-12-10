@@ -33,7 +33,8 @@ final class BillingPreflight
         $partners = app(InterofficeBillingReview::class)->forMonth($facilityId, $month, $overview, $focus);
         $reservation = app(ReservationAttendanceReview::class)->forMonth($facility, $month, $overview, $focus, includeCurrentReasons: true);
         $bookings = collect($reservation['rows'])->groupBy('child_id');
-        $childIds = $actual->keys()->merge($bookings->keys())->merge($guardian->keys())->merge($partners->keys())->merge($transport->keys())->unique();
+        $childIds = $actual->keys()->merge($bookings->keys())->merge($guardian->keys())->merge($partners->keys())
+            ->merge($transport->keys())->merge($extension->keys())->unique();
         $children = Child::where('facility_id', $facilityId)->whereIn('id', $selected ?? $childIds)
             ->with('recipientCertificates')->get()->sortBy(fn (Child $child) => [$child->name_kana ?: $child->name, $child->id]);
 
@@ -322,6 +323,6 @@ final class BillingPreflight
                 'extension_model_unsupported', 'extension_side_unplanned', 'school_day_time_unknown', 'extension_staffing_actual_missing',
                 'extension_plan_missing', 'extension_actual_missing', 'billing_time_unconfirmed', 'certificate_service_type' => 'unknown',
                 default => 'blocked',
-            }, $code, $row['date'], ['date' => $row['date']]), $row['issues']))->all();
+            }, $code, $row['date'], $row['date'] ? ['date' => $row['date']] : []), $row['issues']))->all();
     }
 }

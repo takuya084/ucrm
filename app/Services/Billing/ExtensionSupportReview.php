@@ -3,8 +3,9 @@
 namespace App\Services\Billing;
 
 use App\Exceptions\BaseCodeResolutionException;
-use App\Models\{BillingPeriod, DailyServiceRecord, Facility, UsageRecord};
+use App\Models\{BillingDetailLine, BillingPeriod, DailyServiceRecord, Facility, UsageRecord};
 use App\Services\ChildServiceType;
+use App\Services\TransportEvidence;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -58,8 +59,28 @@ final class ExtensionSupportReview
                 'status'=>'claim_without_actual','issues'=>['extension_claim_without_actual'],'historical'=>$this->historical($detail),
                 'claimed_codes'=>[$line->service_code],'detail_id'=>$detail->id]);
         }
+        foreach ($this->aggregateMismatches($details, $claims, $facility->id, $month) as $detail) {
+            $results->push(['child_id' => $detail->child_id, 'name' => $detail->child?->name, 'date' => null, 'usage_id' => null,
+                'status' => 'aggregate_mismatch', 'issues' => ['extension_aggregate_mismatch'], 'historical' => false, 'detail_id' => $detail->id]);
+        }
 
         return $results->sortBy(['date', 'name', 'child_id'])->values();
+    }
+
+    public function aggregateMismatches(Collection $details, Collection $daily, int $facility, string $month): Collection
+    {
+        $drafts = $details->reject(fn ($detail) => $this->historical($detail));
+        if ($drafts->isEmpty()) {
+            return collect();
+        }
+        $byDetail = $daily->filter(fn ($line) => $line->is_extension || ServiceCodeResolver::isExtensionCode($line->serviceCodeMaster))
+            ->groupBy('billing_detail_id');
+        $aggregate = BillingDetailLine::whereIn('billing_detail_id', $drafts->pluck('id'))->with('serviceCodeMaster')->get()
+            ->filter(fn ($line) => ServiceCodeResolver::isExtensionCode($line->serviceCodeMaster))->groupBy('billing_detail_id');
+
+        return $drafts->filter(fn ($detail) => !DailyClaimAggregation::matches(
+            $byDetail->get($detail->id, collect()), $aggregate->get($detail->id, collect()))
+            && !TransportEvidence::paid($facility, $detail->child_id, $month));
     }
 
     private function visit(Facility $facility, string $month, UsageRecord $record, ?string $type, ?bool $school, ?array $rules, Collection $daily, $detail): ?array
