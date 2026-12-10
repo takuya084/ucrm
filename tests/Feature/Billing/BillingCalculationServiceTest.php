@@ -1032,6 +1032,44 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertNotContains('631000', $codes);
     }
 
+    public function test_absence_only_claim_requires_consistent_submitted_lines_and_totals(): void
+    {
+        $this->createUsageRecord('2026-05-07', 'absent_notice');
+        $user = User::factory()->create();
+        Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空請求担当', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, self::YEAR_MONTH);
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $line = $detail->billingDetailLines()->sole();
+        $this->assertSame(0, (int) $detail->total_days);
+        $this->assertSame(94, (int) $detail->total_units);
+        $guard = app(BillingCompletenessGuard::class);
+        $guard->assertDetail($detail);
+
+        $message = '2026-05の欠席時対応加算の提出明細を日別の算定記録と照合できません。';
+        $reject = fn () => $this->patchJson(route('billing.confirm', $period))->assertUnprocessable()
+            ->assertJsonPath('errors.billing.0', $message);
+        $line->update(['units_per_count' => 93]);
+        $reject();
+        $line->update(['units_per_count' => 94, 'service_code' => '999999']);
+        $reject();
+        $line->update(['service_code' => '636300']);
+        $detail->update(['total_units' => 93]);
+        $reject();
+        $line->delete();
+        $detail->update(['total_units' => 0]);
+        $reject();
+
+        $period = $calculate();
+        $detail = $period->billingDetails()->sole();
+        $this->assertSame(94, (int) $detail->billingDetailLines()->sole()->units_per_count);
+        $this->patchJson(route('billing.confirm', $period))->assertRedirect()->assertSessionHasNoErrors();
+        $detail->billingDetailLines()->sole()->update(['units_per_count' => 93]);
+        $guard->assertDetail($detail->fresh());
+        $this->assertSame('confirmed', $detail->fresh()->status);
+    }
+
     public function test_利用者負担は月額上限でカットされる(): void
     {
         // 8日出席 → 基本報酬 604×8 = 4832単位 = 48320円 → 1割 4832円 > 上限4600円
