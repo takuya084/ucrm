@@ -39,6 +39,20 @@ if ($command === 'reset') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();$child->update(['pickup_required'=>true]);
     $child->supportPlans()->create(['plan_date'=>'2026-04-01','planned_start_time'=>'14:00','planned_end_time'=>'17:00','planned_duration_minutes'=>180,
         'extension_plan'=>['enabled'=>true,'before_minutes'=>0,'after_minutes'=>60,'reason'=>'保護者の勤務','band'=>'ordinary','model'=>'standard']]);
+ } elseif ($command === 'billing-unmatched-transport') {
+    $facility = Facility::where('name', '架空事業所a')->sole();
+    $period = \App\Models\BillingPeriod::where('facility_id', $facility->id)->where('year_month', '2026-07')->sole();
+    $child = Child::where('facility_id', $facility->id)->where('name', '架空配布児童 02')->sole();
+    $other = Child::where('facility_id', $facility->id)->where('name', '架空配布児童 01')->sole();
+    $usage = UsageRecord::where('child_id', $other->id)->where('date', 'like', '2026-07%')->sole();
+    $master = \App\Models\ServiceCodeMaster::create([
+        'revision_date' => '2026-07-01', 'service_type' => 'houday', 'service_code' => '639981',
+        'service_name' => '架空の迎え加算', 'unit_count' => 54, 'category' => 'addition',
+        'valid_from' => '2026-07-01', 'conditions' => ['requires_pickup' => true],
+    ]);
+    $period->billingDetails()->where('child_id', $child->id)->sole()->dailyServiceRecords()->create([
+        'usage_record_id' => $usage->id, 'service_code_master_id' => $master->id, 'service_code' => $master->service_code, 'units' => 54,
+    ]);
  } elseif ($command === 'billing-confirmed-monthly-answer') {
     $facility = Facility::where('name', '架空事業所a')->sole();
     $child = Child::where('facility_id', $facility->id)->where('name', '架空配布児童 02')->sole();

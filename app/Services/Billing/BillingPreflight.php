@@ -33,7 +33,7 @@ final class BillingPreflight
         $partners = app(InterofficeBillingReview::class)->forMonth($facilityId, $month, $overview, $focus);
         $reservation = app(ReservationAttendanceReview::class)->forMonth($facility, $month, $overview, $focus, includeCurrentReasons: true);
         $bookings = collect($reservation['rows'])->groupBy('child_id');
-        $childIds = $actual->keys()->merge($bookings->keys())->merge($guardian->keys())->merge($partners->keys())->unique();
+        $childIds = $actual->keys()->merge($bookings->keys())->merge($guardian->keys())->merge($partners->keys())->merge($transport->keys())->unique();
         $children = Child::where('facility_id', $facilityId)->whereIn('id', $selected ?? $childIds)
             ->with('recipientCertificates')->get()->sortBy(fn (Child $child) => [$child->name_kana ?: $child->name, $child->id]);
 
@@ -221,7 +221,7 @@ final class BillingPreflight
         return $legs->flatMap(fn ($row) => array_map(fn ($code) => $this->finding('transport',
             match ($code) {
                 'unconfirmed' => 'unknown',
-                'unsupported_claim', 'multiple_claims' => 'blocked',
+                'unsupported_claim', 'multiple_claims', 'unmatched_usage' => 'blocked',
                 default => 'review',
             }, $code, $row['date'], ['direction' => BillingGuide::text('preflight.directions.'.$row['direction'])]), $row['alerts']))->all();
     }
