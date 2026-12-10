@@ -286,10 +286,11 @@ class BillingPeriodController extends Controller
     {
         $this->authorizeFacility($billingPeriod);
         $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
-        \App\Models\AuditLog::record('exported', $billingPeriod);
+        $this->assertCsvExportReady($billingPeriod);
 
         $billingCsvPath      = $this->csvExportService->generateBillingCsv($billingPeriod);
-        $performanceCsvPath  = $this->csvExportService->generatePerformanceRecordCsv($billingPeriod);
+        $this->csvExportService->generatePerformanceRecordCsv($billingPeriod);
+        \App\Models\AuditLog::record('exported', $billingPeriod);
 
         // 請求明細CSVをダウンロード（実績記録票は別途ダウンロードできるようにする）
         return $this->downloadNhifCsv($billingCsvPath);
@@ -302,10 +303,17 @@ class BillingPeriodController extends Controller
     {
         $this->authorizeFacility($billingPeriod);
         $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
-        \App\Models\AuditLog::record('exported', $billingPeriod);
+        $this->assertCsvExportReady($billingPeriod);
 
         $path = $this->csvExportService->generatePerformanceRecordCsv($billingPeriod);
+        \App\Models\AuditLog::record('exported', $billingPeriod);
         return $this->downloadNhifCsv($path);
+    }
+
+    private function assertCsvExportReady(BillingPeriod $billingPeriod): void
+    {
+        app(BillingCompletenessGuard::class)->assertPeriod($billingPeriod);
+        $this->bundleService->assertExportData($this->bundleService->validate($billingPeriod));
     }
 
     private function downloadNhifCsv(string $path)
@@ -337,9 +345,9 @@ class BillingPeriodController extends Controller
     {
         $this->authorizeFacility($billingPeriod);
         $billingPeriod=\App\Services\Billing\BillingClaimScope::eligible($billingPeriod);
-        \App\Models\AuditLog::record('exported', $billingPeriod);
 
         $export = $this->bundleService->generateBundle($billingPeriod, auth()->id());
+        \App\Models\AuditLog::record('exported', $billingPeriod);
 
         return Storage::disk('local')->download($export->file_path, $export->file_name);
     }

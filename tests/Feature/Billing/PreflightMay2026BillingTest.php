@@ -101,6 +101,7 @@ class PreflightMay2026BillingTest extends TestCase
     public function test_confirmed_billing_downloads_matching_cp932_csv_and_zip_on_sqlite(): void
     {
         $storage = \Illuminate\Support\Facades\Storage::fake('local');
+        $this->facility->update(['area_category_code' => '20']);
         $this->child->update(['name_kana' => 'カクウ']);
         $this->master();
         $this->plan();
@@ -132,6 +133,46 @@ class PreflightMay2026BillingTest extends TestCase
         } finally {
             $zip->close();
         }
+    }
+
+    public function test_direct_exports_stop_for_data_errors_before_creating_files_or_export_history(): void
+    {
+        $storage = \Illuminate\Support\Facades\Storage::fake('local');
+        $this->master();
+        $this->plan();
+        $detail = $this->calculate();
+        $this->loginAdmin();
+        $url = '/billing/'.$detail->billing_period_id;
+        $this->patch($url.'/confirm')->assertRedirect()->assertSessionHasNoErrors();
+
+        $check = fn () => collect($this->getJson($url.'/validate-export')->assertOk()->json('warnings'));
+        $this->assertSame('error', $check()->firstWhere('code', 'area_category_missing')['level']);
+        foreach (['/export', '/export-performance', '/export-bundle'] as $path) {
+            $this->getJson($url.$path)->assertUnprocessable()
+                ->assertJsonPath('errors.billing.0', '地域区分コードが未設定です。施設情報で確認してください。');
+        }
+        $this->assertSame([], $storage->allFiles());
+        $this->assertDatabaseCount('billing_exports', 0);
+        $this->assertDatabaseMissing('audit_logs', [
+            'auditable_type' => \App\Models\BillingPeriod::class,
+            'auditable_id' => $detail->billing_period_id,
+            'action' => 'exported',
+        ]);
+
+        $this->facility->update(['area_category_code' => '20', 'facility_code' => '1234']);
+        $this->assertSame('error', $check()->firstWhere('code', 'facility_code_invalid')['level']);
+        $this->getJson($url.'/export-bundle')->assertUnprocessable()
+            ->assertJsonPath('errors.billing.0', '事業所番号が10桁の数字ではありません（現在値：1234）。');
+        $this->assertSame([], $storage->allFiles());
+        $this->assertDatabaseCount('billing_exports', 0);
+
+        $this->facility->update(['facility_code' => '9999999999']);
+        $this->get($url.'/export-bundle')->assertOk()->assertDownload('JIG9999999999_202605.zip');
+        $export = \App\Models\BillingExport::sole();
+        $this->facility->update(['area_category_code' => null]);
+        $this->get(route('billing.exports.download', $export))->assertOk()->assertDownload($export->file_name);
+        $this->assertSame($export->content_sha256, hash_file('sha256', $storage->path($export->file_path)));
+        $this->assertSame('confirmed', $detail->fresh()->status);
     }
 
     public function test_staffing_check_matches_attendance_with_a_time_component_to_the_shift_day(): void
