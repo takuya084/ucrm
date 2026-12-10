@@ -9,6 +9,7 @@ use App\Models\Facility;
 use App\Models\ServiceCodeMaster;
 use App\Models\UsageRecord;
 use App\Services\TransportEvidence;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /** Read-only gate shared by calculation, confirmation and output (including legacy data). */
@@ -190,6 +191,7 @@ class BillingCompletenessGuard
                 IssueCatalog::raise('transport_aggregate_mismatch', ['date' => $period->year_month,
                     'direction' => BillingGuide::text('preflight.directions.'.$transport['direction'])]);
             }
+            $this->assertAbsenceAggregation($detail, $dailyAdditions, $all->pluck('id'));
         }
     }
 
@@ -203,5 +205,23 @@ class BillingCompletenessGuard
     private function fail(UsageRecord $record, string $reason): never
     {
         IssueCatalog::raise($reason,['date'=>$record->date->format('Y-m-d')]);
+    }
+
+    private function assertAbsenceAggregation(BillingDetail $detail, Collection $dailyAdditions, Collection $usageIds): void
+    {
+        $isAbsence = fn ($line) => !empty($line->serviceCodeMaster?->conditions['absent_with_notice']);
+        $daily = $dailyAdditions->filter($isAbsence);
+        $lines = $detail->billingDetailLines()->with('serviceCodeMaster')->get();
+        $aggregate = $lines->filter($isAbsence);
+        if ($daily->isEmpty() && $aggregate->isEmpty()) {
+            return;
+        }
+        $period = $detail->billingPeriod;
+        if ((!DailyClaimAggregation::matches($daily, $aggregate)
+            || $daily->contains(fn ($line) => !$usageIds->contains($line->usage_record_id))
+            || (int) $detail->total_units !== (int) $lines->sum('total_units'))
+            && !TransportEvidence::paid($period->facility_id, $detail->child_id, $period->year_month)) {
+            IssueCatalog::raise('absence_aggregation_mismatch', ['date' => $period->year_month]);
+        }
     }
 }

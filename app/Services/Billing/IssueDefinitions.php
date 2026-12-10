@@ -51,6 +51,14 @@ final class IssueDefinitions
         'prevent' => '実施記録を日ごとに残し、請求前に対象日と上限を確認してください。',
         'blocks' => 'submission',
     ],
+    'absence_aggregation_mismatch' => [
+        'text' => '{date}の欠席時対応加算の提出明細を日別の算定記録と照合できません。',
+        'category' => 'guard', 'title' => '欠席時対応加算の明細を照合',
+        'why' => '欠席時対応の算定記録と、提出明細のコード・単位数・回数・合計を照合できないためです。',
+        'fix_label' => '請求ボードで明細を再計算', 'fix' => 'billing_calculation',
+        'after' => '対象児童の欠席時対応の記録を確認し、請求ボードで明細を再計算してください。',
+        'prevent' => '欠席時の対応記録を更新したら、対象児童の請求を再計算します。', 'blocks' => 'submission',
+    ],
     'transport_aggregate_mismatch' => [
         'text' => '{date}の送迎加算（{direction}）で、提出明細と日別の算定記録が一致しません。',
         'category' => 'workflow', 'title' => '送迎加算の提出明細を照合',
