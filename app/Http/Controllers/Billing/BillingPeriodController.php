@@ -360,8 +360,11 @@ class BillingPeriodController extends Controller
         abort_if($billingExport->facility_id !== $this->facilityId(), 403);
         abort_unless($billingExport->billingPeriod, 422, "元の請求期間が存在しません。");
         if($billingExport->child_ids===null)app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
-        \App\Models\AuditLog::record('exported', $billingExport);
         abort_unless(Storage::disk('local')->exists($billingExport->file_path), 404);
+        if ($billingExport->content_sha256 !== null || $billingExport->child_ids !== null) {
+            abort_unless($billingExport->hasMatchingContents(), 409, \App\Services\Billing\BillingGuide::text('php_608fa2486e'));
+        }
+        \App\Models\AuditLog::record('exported', $billingExport);
 
         return Storage::disk('local')->download($billingExport->file_path, $billingExport->file_name);
     }
@@ -383,6 +386,9 @@ class BillingPeriodController extends Controller
             return back()->with(['message'=>'このZIPに含まれる児童の送信を記録しました。','status'=>'success']);
         }
         app(BillingCompletenessGuard::class)->assertPeriod($billingExport->billingPeriod);
+        if ($billingExport->content_sha256 !== null) {
+            abort_unless($billingExport->hasMatchingContents(), 409, \App\Services\Billing\BillingGuide::text('php_608fa2486e'));
+        }
 
         $billingExport->update([
             'is_submitted' => true,

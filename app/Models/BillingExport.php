@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 class BillingExport extends Model
 {
@@ -42,6 +43,16 @@ class BillingExport extends Model
     public function billingPeriod(): BelongsTo
     {
         return $this->belongsTo(BillingPeriod::class);
+    }
+
+    public function hasMatchingContents(): bool
+    {
+        if ($this->content_sha256 === null || !Storage::disk('local')->exists($this->file_path)) {
+            return false;
+        }
+
+        $digest = @hash_file('sha256', Storage::disk('local')->path($this->file_path));
+        return is_string($digest) && hash_equals($this->content_sha256, $digest);
     }
 
     public function facility(): BelongsTo

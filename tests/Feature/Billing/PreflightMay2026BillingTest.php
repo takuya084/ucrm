@@ -175,6 +175,47 @@ class PreflightMay2026BillingTest extends TestCase
         $this->assertSame('confirmed', $detail->fresh()->status);
     }
 
+    public function test_download_routes_reject_changed_batch_but_preserve_older_exports_without_a_digest(): void
+    {
+        $storage = \Illuminate\Support\Facades\Storage::fake('local');
+        $this->facility->update(['area_category_code' => '20']);
+        $this->master();
+        $this->plan();
+        $detail = $this->calculate();
+        $this->loginAdmin();
+        $this->get(route('billing.export-bundle', $detail->billingPeriod))->assertOk();
+        $export = \App\Models\BillingExport::sole();
+        $original = $storage->get($export->file_path);
+        $routes = ['billing.exports.download', 'billing.board.download'];
+        $storage->put($export->file_path, '内容が異なる架空のファイル');
+
+        foreach ($routes as $route) {
+            $this->getJson(route($route, $export))->assertConflict()
+                ->assertJsonPath('message', '出力ファイルの内容が一致しません。');
+        }
+        foreach (['exported', 'billing.batch_downloaded'] as $action) {
+            $this->assertDatabaseMissing('audit_logs', [
+                'auditable_type' => \App\Models\BillingExport::class,
+                'auditable_id' => $export->id,
+                'action' => $action,
+            ]);
+        }
+        $storage->put($export->file_path, $original);
+        $export->update(['content_sha256' => null]);
+        foreach ($routes as $route) {
+            $this->getJson(route($route, $export))->assertConflict();
+        }
+
+        $export->update(['child_ids' => null]);
+        foreach ($routes as $route) {
+            $this->get(route($route, $export))->assertOk()->assertDownload($export->file_name);
+        }
+        $export->update(['content_sha256' => hash('sha256', $original)]);
+        $storage->put($export->file_path, '変更後の架空ファイル');
+        $this->postJson(route('billing.exports.mark-submitted', $export))->assertConflict();
+        $this->assertFalse($export->fresh()->is_submitted);
+    }
+
     public function test_staffing_check_matches_attendance_with_a_time_component_to_the_shift_day(): void
     {
         $this->loginAdmin();

@@ -81,7 +81,7 @@ final class BillingBoardController extends Controller {
  public function download(BillingExport $billingExport){
   abort_unless($billingExport->facility_id===$this->facilityId(),403);
   abort_unless(Storage::disk('local')->exists($billingExport->file_path),404);
-  if($billingExport->content_sha256)abort_unless(hash_equals($billingExport->content_sha256,hash_file('sha256',Storage::disk('local')->path($billingExport->file_path))),409,\App\Services\Billing\BillingGuide::text('php_608fa2486e'));
+  if($billingExport->content_sha256!==null||$billingExport->child_ids!==null)abort_unless($billingExport->hasMatchingContents(),409,\App\Services\Billing\BillingGuide::text('php_608fa2486e'));
   \App\Models\AuditLog::record('billing.batch_downloaded',$billingExport);
   return Storage::disk('local')->download($billingExport->file_path,$billingExport->file_name);
  }

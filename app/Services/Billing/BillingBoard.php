@@ -3,7 +3,7 @@ namespace App\Services\Billing;
 
 use App\Models\{AuditLog,BillingChildCase,BillingDetail,BillingExport,BillingPeriod,BillingWorkflowEvent,Child,ClaimReturn,ErrorClaim,Facility,GuardianInvoice};
 use Carbon\Carbon;
-use Illuminate\Support\Facades\{DB,Schema,Storage};
+use Illuminate\Support\Facades\{DB,Schema};
 use Illuminate\Validation\ValidationException;
 
 /** One child / one service month. Progress is projected from evidence, documents and cash records. */
@@ -386,7 +386,7 @@ final class BillingBoard
   $export=BillingExport::where('facility_id',$facility)->whereHas('billingPeriod',fn($q)=>$q->where('year_month',$month))->where('kind','bundle')->lockForUpdate()->findOrFail($exportId);
   $ids=array_column($rows,'child_id');sort($ids);$expected=$export->child_ids??[];sort($expected);
   if($ids!==$expected)$this->fail('batch_selection_mismatch');
-  if(!Storage::disk('local')->exists($export->file_path)||!hash_equals((string)$export->content_sha256,hash_file('sha256',Storage::disk('local')->path($export->file_path))))$this->fail('batch_file_missing');
+  if(!$export->hasMatchingContents())$this->fail('batch_file_missing');
   foreach($rows as $row){if(!$row['finalized']||$row['on_hold'])$this->fail('send_before_finalize');
    $case=$this->getCase($facility,$month,$row['child_id']);$case->fill(['finalized_at'=>$case->finalized_at??now(),'submitted_at'=>$date.' 00:00:00','revision'=>(int)$case->revision+1])->save();
    BillingDetail::whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$facility)->where('year_month',$month))->where('child_id',$row['child_id'])->get()->each(fn($d)=>$d->update(['status'=>'submitted']));}
