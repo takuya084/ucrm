@@ -1398,6 +1398,21 @@ test('guardian printing supports child packets and all children performance-only
 test('billing board exposes one next action and preserves month across details',async({page})=>{
  fixture('billing-workflow');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
  await expect(page.getByText('2026年7月利用分（8月10日提出）',{exact:true})).toBeVisible();
+ const originalViewport = page.viewportSize();
+ const flowStages = page.getByTestId('billing-flow-map').getByRole('list');
+ await page.setViewportSize({width: 1280, height: 900});
+ await expect(flowStages).toHaveCSS('grid-template-columns', /^(?:[\d.]+px ){2}[\d.]+px$/);
+ await page.setViewportSize({width: 820, height: 1024});
+ await expect(flowStages).toHaveCSS('grid-template-columns', /^(?:[\d.]+px ){2}[\d.]+px$/);
+ const selectAll = page.getByRole('checkbox', {name: '表示中の児童をすべて選択', exact: true});
+ const child = page.getByRole('article').filter({has: page.getByRole('checkbox')}).first();
+ const selectChild = child.getByRole('checkbox');
+ await expect(selectAll).toBeVisible();
+ await selectAll.check();
+ await expect(selectChild).toBeChecked();
+ await selectAll.uncheck();
+ await expect(selectChild).not.toBeChecked();
+ await page.setViewportSize(originalViewport);
  await expect(page.getByText('次に行うこと',{exact:true})).toHaveCount(1);
  await boardCloseAndCalculate(page);await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
  await page.reload();await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
@@ -1644,6 +1659,10 @@ test('phase 4 flow map, calendar, glossary and before/after explanations guide a
 test('phase 3 office issues explain why ready children are waiting for settings',async({page})=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
  fixture('billing-ux-bad-facility');await page.reload();await expect(page.getByRole('heading',{name:'提出を止めている問題',exact:true})).toBeVisible();
+ const blocker = page.getByRole('heading', {name: '提出を止めている問題', exact: true});
+ const blockerPosition = await blocker.boundingBox();
+ const flowPosition = await page.getByTestId('billing-flow-map').boundingBox();
+ expect(blockerPosition.y).toBeLessThan(flowPosition.y);
  await expect(page.getByText('提出可（事業所設定の不備で待ち）',{exact:true})).toHaveCount(3);await expect(page.getByRole('button',{name:'事業所の請求設定を確認する',exact:true})).toBeVisible();
 });
 test('phase 3 staffing decision records a reason and is invalidated by a relevant source edit',async({page})=>{
@@ -1690,6 +1709,8 @@ test('phase 6 billing tutorial shows ordered checklist with steps and keeps the 
  await expect(page.getByText('まだ経験していない場面')).toHaveCount(0)
  await expect(page.getByTestId('experience-done')).toHaveCount(0)
  const checklist=page.getByTestId('practice-order');await expect(checklist.getByRole('listitem')).toHaveCount(9)
+ await expect(checklist.getByRole('progressbar')).toHaveCount(0)
+ await expect(checklist.getByRole('link', {name: /^次の練習を開く/})).toContainText('請求ボードの基本操作')
  await expect(checklist.getByRole('listitem').first()).toContainText('請求ボードの基本操作')
  await checklist.getByRole('link',{name:'請求ボードの基本操作',exact:true}).click()
  const basics=page.locator('[data-scenario="basics"]');await expect(basics).toHaveAttribute('open','')
@@ -1720,7 +1741,7 @@ test('records the actual dates for resubmission and the confirmed outcome of a r
   year_month:'2026-07',child_id:ownChild().id,return_reason:'架空の返戻',original_amount:100,received_at:'2026-08-01'
  });
  expect(response.status()).toBe(302);
- await visit(page,'/billing/returns','返戻管理');
+ await visit(page,'/billing/returns?month=2026-07','返戻管理');
  const row = page.getByRole('row').filter({hasText:'架空の返戻'});
  page.once('dialog', dialog => dialog.accept());
  await row.getByRole('button',{name:'準備',exact:true}).click();
@@ -1736,4 +1757,9 @@ test('records the actual dates for resubmission and the confirmed outcome of a r
  await modal.getByRole('button',{name:'この1件を記録',exact:true}).click();
  await expect(row).toContainText('結果確認日 2026-08-04');
  await expect(row).toContainText('解決済');
+ await page.getByRole('banner').getByRole('link', {name: '請求ボードへ戻る', exact: true}).click();
+ await expect(page).toHaveURL(/\/billing\/workflow\?month=2026-07$/);
+ await visit(page, '/billing/error-claims?month=2026-07', '過誤申立');
+ await page.getByRole('banner').getByRole('link', {name: '請求ボードへ戻る', exact: true}).click();
+ await expect(page).toHaveURL(/\/billing\/workflow\?month=2026-07$/);
 });

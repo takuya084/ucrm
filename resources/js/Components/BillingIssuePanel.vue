@@ -8,7 +8,7 @@ const t=key=>billingText(props.guide,key)
 </script>
 <template>
  <section v-if="issue" class="rounded-lg border border-amber-300 border-l-4 bg-amber-50 p-4 text-sm leading-relaxed text-slate-800" data-testid="billing-issue">
-  <h3 class="text-base font-semibold text-slate-950">{{issue.title}}</h3>
+  <h3 class="text-base font-semibold text-slate-900">{{issue.title}}</h3>
   <p class="mt-1 whitespace-pre-line">{{issue.what}}</p>
   <div v-if="issue.source_comparison" class="mt-3 rounded border bg-white p-3"><h4 class="font-medium">{{t('source_title')}}</h4><ul v-if="issue.source_comparison.labels.length" class="mt-2 list-inside list-disc"><li v-for="label in issue.source_comparison.labels" :key="label">{{label}}</li></ul><p v-else class="mt-2">{{t(issue.source_comparison.available?'source_not_identified':'source_unknown')}}</p></div>
   <section v-if="issue.certificates" class="mt-3 rounded border bg-white p-3" data-testid="certificate-comparison">

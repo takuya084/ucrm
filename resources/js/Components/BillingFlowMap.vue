@@ -15,9 +15,9 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
  <section class="rounded-xl border border-slate-200 bg-white p-4" :aria-label="t('flow_title')" data-testid="billing-flow-map">
   <h2 class="text-base font-bold">{{t('flow_title')}}</h2>
   <p class="mt-1 text-xs text-slate-600">{{t('flow_hint')}}</p>
-  <ol class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-9">
+  <ol class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-9">
    <li v-for="(stage,index) in flow" :key="stage.key">
-    <button type="button" class="flex h-full min-h-24 w-full flex-col rounded-lg border p-3 text-left text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" :class="[tones[stage.status],selected===stage.key?'ring-2 ring-blue-600':'',highlight===stage.key?'outline outline-2 outline-offset-2 outline-amber-400':'']" :aria-pressed="selected===stage.key" :data-stage="stage.key" :data-status="stage.status" @click="emit('select',selected===stage.key?null:stage.key)">
+    <button type="button" class="flex h-full min-h-[6rem] w-full flex-col rounded-lg border p-3 text-left text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" :class="[tones[stage.status],selected===stage.key?'ring-2 ring-blue-600':'',highlight===stage.key?'outline outline-2 outline-offset-2 outline-amber-400':'']" :aria-pressed="selected===stage.key" :data-stage="stage.key" :data-status="stage.status" @click="emit('select',selected===stage.key?null:stage.key)">
      <span class="flex items-center gap-1"><span class="inline-block h-2 w-2 shrink-0 rounded-full" :class="dots[stage.status]" aria-hidden="true"></span><span class="font-semibold">{{index+1}}. {{stage.title}}</span></span>
      <span class="mt-2 text-xs">{{t('flow_status_'+stage.status)}}<template v-if="stage.status!=='none'"> / {{t('flow_count',{done:stage.done,total:stage.total})}}</template></span>
      <span v-if="stage.current" class="mt-1 inline-block w-fit rounded bg-blue-700 px-1.5 py-0.5 text-xs font-semibold text-white">{{t('flow_current')}}</span>
