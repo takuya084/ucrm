@@ -39,7 +39,8 @@ function check(scenario,checked){
    <section data-testid="practice-order" class="rounded-lg border border-blue-200 bg-white p-5">
     <h2 class="font-semibold">{{t('checklist_title')}}</h2>
     <p class="mt-1 text-sm text-slate-700">{{t('checklist_lead')}}</p>
-    <a v-if="nextScenario" :href="'#scenario-'+nextScenario.key" class="mt-3 inline-block rounded bg-blue-700 px-3 py-2 text-sm text-white" @click="openScenario(nextScenario.key)">{{t('resume_scenario')}} ／ {{nextScenario.title}}</a>
+    <div class="mt-4 flex items-center gap-3 text-sm"><progress class="h-3 min-w-0 flex-1 accent-blue-700" :value="experience.practice.filter(scenario=>scenario.checked).length" :max="experience.practice.length || 1" :aria-label="t('checklist_title')"></progress><span class="font-semibold tabular-nums text-slate-700">{{experience.practice.filter(scenario=>scenario.checked).length}} / {{experience.practice.length}}</span></div>
+    <a v-if="nextScenario" :href="'#scenario-'+nextScenario.key" class="mt-4 inline-block rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" @click="openScenario(nextScenario.key)">{{t('resume_scenario')}} ／ {{nextScenario.title}}</a>
     <ol class="mt-4 space-y-2 text-sm">
      <li v-for="(scenario,index) in experience.practice" :key="scenario.key" :data-checklist="scenario.key" class="flex items-start gap-3">
       <input :id="'check-'+scenario.key" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400" :checked="scenario.checked" :disabled="busy===scenario.key" :aria-label="scenario.title+' '+t('check_label')" @change="check(scenario,$event.target.checked)" />
@@ -67,7 +68,7 @@ function check(scenario,checked){
         <legend class="mb-2 font-medium">{{decisions[scenario.key].question}}</legend>
         <div class="flex flex-wrap gap-2">
          <button v-for="(choice, index) in decisions[scenario.key].choices" :key="choice" type="button"
-          class="rounded-md border px-3 py-2 text-left hover:bg-slate-100 focus-visible:outline focus-visible:outline-2"
+          class="rounded-md border px-3 py-2 text-left hover:bg-slate-100 focus-visible:outline focus-visible:outline-2" :class="answers[scenario.key] === index ? 'border-blue-700 bg-blue-50 font-semibold' : 'border-slate-300'"
           :aria-pressed="answers[scenario.key] === index" @click="answers[scenario.key] = index">{{choice}}</button>
         </div>
         <p class="text-sm text-slate-700" role="status">
