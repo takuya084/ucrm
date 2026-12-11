@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\{AuditLog, BillingDetail, BillingMonthlyReductionResolution, BillingPeriod, BillingReductionConfirmation, BillingReductionEvidence, BusinessContinuityPlan, Child, Facility, PreventionCommittee, SelfEvaluation};
-use App\Services\Billing\{BillingClaimScope, BillingMonthlyReduction, BillingMonth, BillingNewDesignationRate, BillingReductionReview, BillingReductionRules, BillingWorkflow};
+use App\Services\Billing\{BillingAmount, BillingClaimScope, BillingMonthlyReduction, BillingMonth, BillingNewDesignationRate, BillingReductionReview, BillingReductionRules, BillingWorkflow};
 use App\Services\TransportEvidence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -60,7 +60,7 @@ final class BillingReductionController extends Controller
                 'basis' => $basis, 'unknowns' => $unknowns,
                 'decision' => $detail ? $service->decision($detail, $review, $calculation) : null,
                 'designation_rate' => $detail ? $designation->assess($detail, $review['new_designation']) : null,
-                'monthly' => $calculation ? $this->monthlyDisplay($calculation) : null, 'monthly_history' => $journal,
+                'monthly' => $calculation ? $this->monthlyDisplay($calculation, $detail->unit_price_yen) : null, 'monthly_history' => $journal,
                 'valid' => $history->isNotEmpty() && hash_equals($history->first()->basis_hash, $basis),
                 'editable' => $editable,
                 'history' => $history->map(fn ($entry) => $entry->evidence
@@ -334,8 +334,18 @@ final class BillingReductionController extends Controller
         ])->all();
     }
 
-    private function monthlyDisplay(array $calculation): array
+    private function monthlyDisplay(array $calculation, string $unitPrice): array
     {
+        $calculation['base_impact'] = null;
+        if (in_array($calculation['state'], ['automatic', 'manual'], true)) {
+            $baseUnits = $calculation['base_units'];
+            $reducedUnits = $baseUnits + array_sum(array_column($calculation['rows'], 'units'));
+            if ($reducedUnits >= 0 && $unitPrice > 0) {
+                $before = BillingAmount::fromUnits($baseUnits, $unitPrice);
+                $after = BillingAmount::fromUnits($reducedUnits, $unitPrice);
+                $calculation['base_impact'] = ['before_yen' => $before, 'after_yen' => $after, 'difference_yen' => $before - $after];
+            }
+        }
         if (isset($calculation['codes'])) {
             $calculation['codes'] = array_map(fn ($code) => array_diff_key($code, ['ids' => true]), $calculation['codes']);
             $calculation['days'] = array_map(fn ($day) => array_intersect_key($day, array_flip(['date', 'code', 'units', 'ordinary_code'])), $calculation['days']);

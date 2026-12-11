@@ -413,7 +413,7 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame(['min' => 11, 'max' => 12], $pending['differences']['63Z061']);
         $query = '/billing/reductions?month=2026-12&service_type=houday&child_id='.$this->child->id;
         $this->get($query)->assertInertia(fn ($page) => $page->component('Billing/ReductionReview')
-            ->where('status.monthly.state', 'ambiguous')->where('monthlyOpen.0.id', $this->child->id));
+            ->where('status.monthly.state', 'ambiguous')->where('status.monthly.base_impact', null)->where('monthlyOpen.0.id', $this->child->id));
         $this->patchJson(route('billing.confirm', $period))->assertUnprocessable();
         $this->assertSame(0, $detail->billingDetailLines()->whereIn('service_code', ['63Z061', '63Z081'])->count());
 
@@ -446,6 +446,7 @@ class BillingCalculationServiceTest extends TestCase
         $this->assertSame(1137, (int) $detail->total_units);
         $this->assertSame('manual', $service->assess($detail, $overview())['state']);
         $this->get($query)->assertInertia(fn ($page) => $page->where('status.monthly.state', 'manual')
+            ->where('status.monthly.base_impact', ['before_yen' => 12080, 'after_yen' => 11370, 'difference_yen' => 710])
             ->where('status.monthly_history.0.answer_date', '2027-01-12')->where('status.monthly_history.0.current', true)
             ->has('monthlyOpen', 0));
         app(BillingCompletenessGuard::class)->assertPeriod($period);

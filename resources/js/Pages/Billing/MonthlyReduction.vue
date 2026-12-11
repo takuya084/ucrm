@@ -48,6 +48,11 @@ const input = 'mt-1 block w-full rounded border-slate-300 text-sm'
         <p class="font-medium">{{ copy.expected_rows }}</p>
         <ul><li v-for="(row,code) in plan.rows" :key="code">{{ row.name }}（{{ code }}） {{ row.units }}{{ copy.unit }}</li></ul>
       </div>
+      <div v-if="plan.base_impact" class="space-y-1">
+        <p class="font-medium">月単位減算による基本報酬の変化（参考）</p>
+        <p class="tabular-nums">適用前 {{ plan.base_impact.before_yen.toLocaleString('ja-JP') }}円 → 適用後 {{ plan.base_impact.after_yen.toLocaleString('ja-JP') }}円（{{ plan.base_impact.difference_yen.toLocaleString('ja-JP') }}円減）</p>
+        <p class="text-slate-600">対象の基本報酬のみを単価で換算した金額です。加算や利用者負担額を含む請求全体は、再計算後の明細で確認してください。</p>
+      </div>
       <div v-if="plan.candidates.length" class="space-y-3">
         <p class="text-slate-700">{{ copy.candidate_help }}</p>
         <details class="rounded border p-3">
