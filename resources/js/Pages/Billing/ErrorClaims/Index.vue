@@ -35,10 +35,10 @@ const STATUS_COLOR = {
   <Head title="過誤申立" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">過誤申立</h2>
-        <div class="flex gap-2">
-          <Link :href="route('billing.index')" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">請求管理へ</Link>
+        <div class="flex flex-wrap gap-2">
+          <Link :href="route('billing.workflow.index')" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
           <a :href="route('billing.error-claims.export')" class="px-4 py-1.5 text-xs bg-green-500 text-white rounded-md hover:bg-green-600 transition">下書き全件をCSV出力</a>
         </div>
       </div>
@@ -79,7 +79,7 @@ const STATUS_COLOR = {
                     {{ claim.display_status }}
                   </span>
                 </td>
-                <td class="px-4 py-3 text-xs text-gray-600 max-w-xs truncate">{{ claim.reason }}<Link v-if="claim.billing_detail?.id" :href="route('billing.details.show', claim.billing_detail.id)" class="block text-blue-800 underline">元の請求明細を確認</Link></td>
+                <td class="px-4 py-3 text-sm text-gray-700 max-w-xs break-words whitespace-normal">{{ claim.reason }}<Link v-if="claim.billing_detail?.id" :href="route('billing.details.show', claim.billing_detail.id)" class="block text-blue-800 underline">元の請求明細を確認</Link></td>
                 <td class="px-4 py-3 text-xs text-gray-500">{{ claim.created_at?.slice(0, 10) }}</td>
                 <td class="px-4 py-3">
                   <button v-if="claim.can_record_submission" type="button" class="text-blue-800 underline" @click="openSubmission(claim)">控えを見て提出を記録</button>
