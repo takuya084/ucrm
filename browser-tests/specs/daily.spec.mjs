@@ -1656,6 +1656,83 @@ test('phase 4 flow map, calendar, glossary and before/after explanations guide a
  await page.getByRole('button',{name:'詳しく',exact:true}).click();await expect(page.getByRole('button',{name:'詳しく',exact:true})).toHaveAttribute('aria-pressed','true');
 });
 
+test('billing board keeps controls reachable at tablet and zoom widths with keyboard focus', async ({page}) => {
+  fixture('billing-board');
+  await login(page);
+  await visit(page, '/billing/workflow?month=2026-11', '請求ボード');
+  const primary = page.getByRole('region', {name: '次に行うこと'});
+  const close = primary.getByRole('button', {name: '実績を締める', exact: true});
+  const map = page.getByTestId('billing-flow-map');
+  const actual = map.locator('[data-stage="actual"]');
+  const selectAll = page.getByRole('checkbox', {name: '表示中の児童をすべて選択'});
+  // 410 and 320 CSS pixels simulate the layout space at 200% of 820 and 400% of 1280.
+  for (const [width, height] of [[820,1180], [1180,820], [410,590], [320,256]]) {
+    await page.setViewportSize({width, height});
+    await expect(map.locator('[data-stage]')).toHaveCount(9);
+    const overflow = await page.evaluate(() => {
+      const elements = document.querySelectorAll('[data-testid="billing-flow-map"] button, main article, main section[aria-label="次に行うこと"]');
+      return [document.documentElement, ...elements].filter(element => element.scrollWidth > element.clientWidth + 1)
+        .map(element => element.tagName);
+    });
+    expect(overflow, 'horizontal overflow at ' + width).toEqual([]);
+    const target = await selectAll.evaluate(input => input.labels[0].getBoundingClientRect().toJSON());
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.width).toBeGreaterThanOrEqual(44);
+  }
+
+  await page.setViewportSize({width: 820, height: 1180});
+  await close.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', {name: '実績を締める', exact: true});
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(actual).toBeFocused();
+  await expect(actual).toHaveCSS('outline-style', 'solid');
+  await page.emulateMedia({forcedColors: 'active'});
+  await page.keyboard.press('Space');
+  await expect(actual).toHaveAttribute('aria-pressed', 'true');
+  await expect(actual.getByText(/利用実績の確認・締め/)).toHaveCSS('text-decoration-line', 'underline');
+  await expect(actual).toContainText('作業中');
+  await expect(actual).toContainText('いまここ');
+  await expect(page.getByTestId('billing-stage-filter')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('billing-stage-filter')).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  await selectAll.focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('article').getByRole('checkbox', {checked: true})).toHaveCount(3);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('article').getByRole('checkbox', {checked: true})).toHaveCount(0);
+});
+
+test('submission blockers precede calculation feedback and the next action', async ({page}) => {
+  fixture('billing-board');
+  await login(page);
+  await visit(page, '/billing/workflow?month=2026-11', '請求ボード');
+  await boardAction(page, '実績を締める');
+  fixture('billing-ux-bad-facility');
+  await boardAction(page, '請求を計算する');
+  const warning = page.getByRole('alert', {name: '提出を止めている問題'});
+  const done = page.getByTestId('billing-done');
+  const primary = page.getByRole('region', {name: '次に行うこと'});
+  await expect(warning).toBeVisible();
+  await expect(done).toBeVisible();
+  await expect(primary.getByRole('button', {name: '事業所の請求設定を確認する'})).toBeVisible();
+  for (const [width, height] of [[820,1180], [320,256]]) {
+    await page.setViewportSize({width, height});
+    const box = await warning.boundingBox();
+    expect(box.y + box.height).toBeLessThanOrEqual((await done.boundingBox()).y);
+    expect(box.y + box.height).toBeLessThanOrEqual((await primary.boundingBox()).y);
+    expect(await warning.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(box.width);
+  }
+});
+
 test('phase 3 office issues explain why ready children are waiting for settings',async({page})=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
  fixture('billing-ux-bad-facility');await page.reload();await expect(page.getByRole('heading',{name:'提出を止めている問題',exact:true})).toBeVisible();
@@ -1667,7 +1744,17 @@ test('phase 3 office issues explain why ready children are waiting for settings'
 });
 test('phase 3 staffing decision records a reason and is invalidated by a relevant source edit',async({page})=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
- fixture('billing-ux-staffing');await page.reload();await page.getByRole('button',{name:'配置の注意と判断を確認する',exact:true}).click();
+ fixture('billing-ux-staffing');await page.reload();
+ const notices = page.locator('#billing-notices');
+ const action = page.getByRole('button',{name:'配置の注意と判断を確認する',exact:true});
+ await expect(page.getByRole('heading', {name:'提出を止めている問題'})).toBeVisible();
+ expect((await notices.boundingBox()).y).toBeLessThan((await action.boundingBox()).y);
+ await action.focus();
+ await page.keyboard.press('Enter');
+ await expect(notices.locator(':scope > summary')).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(notices).not.toHaveAttribute('open', '');
+ await action.click();
  let notice=page.getByTestId('billing-notice').first();await expect(notice).toBeVisible();await expect(notice.getByRole('button',{name:'判断を記録する',exact:true})).toBeDisabled();
  await notice.getByLabel('判断の内容',{exact:true}).selectOption('checked');await notice.getByLabel('判断の理由（必須）',{exact:true}).fill('【架空】実際の勤務と取扱いを確認');await notice.getByRole('button',{name:'判断を記録する',exact:true}).click();
  await expect(notice.getByText('確認済み',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'確定して提出データを作る',exact:true})).toBeVisible();
