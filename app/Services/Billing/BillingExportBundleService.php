@@ -90,6 +90,15 @@ class BillingExportBundleService
         return $warnings;
     }
 
+    public function assertExportData(array $warnings, string $field = 'billing'): void
+    {
+        foreach ($warnings as $warning) {
+            if ($warning['level'] === 'error' && !in_array($warning['code'], BillingNoticeReview::CODES, true)) {
+                IssueCatalog::raise($warning['code'], $warning['values'], $field);
+            }
+        }
+    }
+
     /**
      * 複式ZIPを生成（請求・実績・上限管理を同梱）
      */
@@ -99,6 +108,7 @@ class BillingExportBundleService
         $period=BillingClaimScope::eligible($period);
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $warnings = $this->validate($period);
+        $this->assertExportData($warnings);
 
         $facility   = $period->facility;
         $yearMonth  = str_replace('-', '', $period->year_month);
