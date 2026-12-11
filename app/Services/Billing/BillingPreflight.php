@@ -290,7 +290,12 @@ final class BillingPreflight
         }
         foreach ($source['documents'] ?? [] as $document) {
             if (in_array($document['status'], ['missing', 'stale'], true)) {
-                $checks[] = $this->finding('interoffice', 'review', 'document_pending', values: [
+                $code = match (true) {
+                    $document['days'] < 0 => 'document_overdue',
+                    $document['alert'] => 'document_due_soon',
+                    default => 'document_pending',
+                };
+                $checks[] = $this->finding('interoffice', 'review', $code, values: [
                     'document' => $document['document'], 'partner' => $document['provider'], 'due' => $document['deadline'],
                 ], reason: $document['reason']);
             }
@@ -311,8 +316,17 @@ final class BillingPreflight
             return [$this->finding('reservation', 'unknown', 'unavailable')];
         }
         return $rows->reject(fn ($row) => $row['status'] === 'matches' || ($row['status'] === 'time_difference' && $row['reason'] && !$row['billing_review']))
-            ->map(fn ($row) => $this->finding('reservation', in_array($row['status'], ['booked_absent', 'missing_actual', 'missing_booking', 'time_difference', 'ambiguous_actual'], true)
-                ? 'review' : 'unknown', $row['status'], $row['date']))->values()->all();
+            ->map(function (array $row) {
+                $status = $row['status'];
+                if ($status === 'time_difference' && $row['billing_review']) {
+                    return $this->finding('reservation', 'review', 'billing_time_difference', $row['date'], [
+                        'start' => sprintf('%+d', $row['start_offset']),
+                        'end' => sprintf('%+d', $row['end_offset']),
+                    ], $row['reason']);
+                }
+                return $this->finding('reservation', in_array($status, ['booked_absent', 'missing_actual', 'missing_booking', 'time_difference', 'ambiguous_actual'], true)
+                    ? 'review' : 'unknown', $status, $row['date']);
+            })->values()->all();
     }
 
     private function extension(Collection $rows): array

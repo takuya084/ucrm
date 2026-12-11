@@ -194,6 +194,15 @@ class InterofficeBillingReviewTest extends TestCase
         $this->assertSame('利用者負担上限額管理結果票の受領', $documents['2026-08-06']['document']);
         $this->assertSame(2, $documents['2026-08-06']['days']);
         $this->assertTrue($documents['2026-08-06']['alert']);
+        $this->fixture['period']->update(['status' => 'draft']);
+        $this->fixture['period']->billingDetails()->update(['status' => 'draft']);
+        $this->fixture['invoices'][0]->update(['payment_status' => 'unpaid', 'paid_at' => null, 'paid_amount' => 0]);
+        $row = app(\App\Services\Billing\BillingPreflight::class)->assess($this->facility, self::MONTH, [$this->child->id])->get($this->child->id);
+        $checks = collect($row['checks'])->whereIn('code', ['document_overdue', 'document_due_soon'])->keyBy('code');
+        $this->assertSame('review', $checks['document_overdue']['level']);
+        $this->assertSame('2026-08-03', $checks['document_overdue']['values']['due']);
+        $this->assertSame('review', $checks['document_due_soon']['level']);
+        $this->assertSame('2026-08-06', $checks['document_due_soon']['values']['due']);
     }
 
     public function test_case_contact_preserves_confirmed_and_paid_values_and_separates_facilities(): void

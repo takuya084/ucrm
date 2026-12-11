@@ -230,7 +230,11 @@ final class ReservationAttendanceReviewTest extends TestCase
         $this->assertSame($reservation($check([$child->id])), $reservation($check()));
         $book('15:01', '17:02');
         $reason();
-        $this->assertSame(['time_difference'], $reservation($check()));
+        $this->assertSame(['billing_time_difference'], $reservation($check()));
+        $finding = collect($check()['checks'])->firstWhere('code', 'billing_time_difference');
+        $this->assertSame('review', $finding['level']);
+        $this->assertSame(['start' => '+4', 'end' => '+3'], $finding['values']);
+        $this->assertSame('架空の送り迎えの都合による時刻変更', $finding['reason']);
         $this->assertSame($reservation($check([$child->id])), $reservation($check()));
     }
 }

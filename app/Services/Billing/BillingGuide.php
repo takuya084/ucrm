@@ -176,6 +176,8 @@ final class BillingGuide
                     'usage_unknown' => '他事業所を含む利用日数は未確定です。',
                     'exceeded' => '把握している利用{days}日が支給量{limit}日を超えています。',
                     'document_pending' => '{partner}との「{document}」の送付・受領を確認してください（期限 {due}）。',
+                    'document_due_soon' => '{partner}との「{document}」は期限が近づいています（{due}）。',
+                    'document_overdue' => '{partner}との「{document}」は期限を過ぎています（{due}）。',
                     'correction_contact' => '請求訂正について{partner}への連絡状況を確認してください。',
                 ],
                 'reservation' => [
@@ -191,6 +193,7 @@ final class BillingGuide
                     'missing_booking' => '利用実績があります。予約の追加・変更の経緯を確認してください。',
                     'booking_time_unconfirmed' => '予約の利用開始・終了時刻を確認できません。',
                     'time_difference' => '利用実績と予約の時刻に差があります。',
+                    'billing_time_difference' => '予約との差は開始 {start}分、終了 {end}分です。請求に使う利用時間や延長支援の記録を確認してください。',
                 ],
             ],
             'fixes' => [
