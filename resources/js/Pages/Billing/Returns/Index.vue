@@ -126,10 +126,10 @@ const recordTransition = () => {
   <Head title="返戻管理" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">返戻管理</h2>
-        <div class="flex gap-2">
-          <Link :href="route('billing.index')" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">請求管理へ</Link>
+        <div class="flex flex-wrap gap-2">
+          <Link :href="route('billing.workflow.index')" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
           <button @click="showForm = !showForm" class="px-4 py-1.5 text-xs bg-primary-500 text-white rounded-md hover:bg-primary-600">
             {{ showForm ? '閉じる' : '＋ 返戻登録' }}
           </button>
