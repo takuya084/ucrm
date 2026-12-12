@@ -174,7 +174,7 @@ const source = {
         <div v-if="review.dayRows.length" class="overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50"><tr><th class="p-2">利用日</th><th class="p-2">出席</th><th class="p-2">定員</th><th class="p-2">定員の超過</th><th class="p-2">日別減算の基準</th><th class="p-2">日別判定</th></tr></thead>
-            <tbody class="divide-y"><tr v-for="row in review.dayRows" :key="row.date">
+            <tbody class="divide-y"><tr tabindex="-1" :id="'reduction-'+row.date" v-for="row in review.dayRows" :key="row.date">
               <th scope="row" class="p-2 font-medium">{{ row.date }}</th><td class="p-2">{{ row.attendance }}人</td><td class="p-2">{{ row.capacity ?? '未確認' }}</td>
               <td class="p-2">{{ row.above_capacity === null ? '判定不能' : row.above_capacity ? '超過あり' : '超過なし' }}</td>
               <td class="p-2">{{ row.limit === null ? '判定不能' : row.limit + '人を超える' }}</td>

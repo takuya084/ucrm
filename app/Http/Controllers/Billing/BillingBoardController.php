@@ -68,6 +68,18 @@ final class BillingBoardController extends Controller {
   $result=$board->action($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
   return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>$result['message'],'status'=>'success','export_id'=>$result['export_id']??null,'billing_done'=>['action'=>$input['action'],'count'=>count($input['child_ids'])]]);
  }
+ public function registerActual(Request $request,BillingBoard $board){
+  $data=$request->validate([
+   'month'=>['required','date_format:Y-m'],'child_id'=>['required','integer','min:1'],
+   'date'=>['required','date_format:Y-m-d'],'token'=>['required','string','size:64'],
+   'status'=>['required','in:attended,absent,absent_notice,cancel'],
+   'check_in_time'=>['required_if:status,attended','prohibited_unless:status,attended','nullable','date_format:H:i'],
+   'check_out_time'=>['required_if:status,attended','prohibited_unless:status,attended','nullable','date_format:H:i','after:check_in_time'],
+   'confirmed'=>['required','accepted'],
+  ]);
+  $board->registerActual($this->facilityId(),$data);
+  return to_route('billing.workflow.index',['month'=>$data['month']])->with(['message'=>\App\Services\Billing\BillingGuide::text('php_ec884c404b'),'status'=>'success']);
+ }
  public function actual(Request $request,\App\Models\UsageRecord $usageRecord,BillingBoard $board){
   $data=$request->validate(['month'=>['required','date_format:Y-m'],'child_id'=>['required','integer'],
    'token'=>['required','string','size:64'],'status'=>['required','in:attended,absent,absent_notice,cancel'],

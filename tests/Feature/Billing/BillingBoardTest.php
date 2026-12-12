@@ -562,4 +562,125 @@ class BillingBoardTest extends TestCase {
    $this->assertSame($level==='error'?'submission':'warning',$warning['issue']['blocks']);$this->assertStringNotContainsString($child->name,$warning['message']);
   }
  }
+
+ public function test_guided_registration_only_fills_the_selected_gap_and_rejects_replays():void {
+  [$child,$other]=$this->fixture['children'];
+  $date='2026-07-02';
+  $sibling=UsageRecord::create(['facility_id'=>$this->facility->id,'child_id'=>$other->id,'date'=>$date,'status'=>'cancel','memo'=>'既存の原簿']);
+  $original=$sibling->refresh()->getRawOriginal();
+  DB::table('daily_transport_assignments')->insert([
+   'facility_id'=>$this->facility->id,'child_id'=>$child->id,'staff_id'=>auth()->user()->staff->id,
+   'service_date'=>$date,'direction'=>'pickup','scheduled_time'=>'14:30','location'=>'学校','created_at'=>now(),'updated_at'=>now()]);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$child->id);
+  $input=['month'=>'2026-07','date'=>$date,'child_id'=>$child->id,'status'=>'cancel','confirmed'=>true,'token'=>$row['token']];
+  $url=route('billing.board.actual.register');
+  foreach([['date'=>'2026-07-03'],['child_id'=>$other->id],['status'=>'attended'],['confirmed'=>false]] as $invalid){
+   $this->postJson($url,$invalid+$input)->assertUnprocessable();
+  }
+  $this->assertSame(1,UsageRecord::whereDate('date',$date)->count());
+  $this->postJson($url,$input)->assertRedirect();
+  $this->postJson($url,['status'=>'absent']+$input)->assertUnprocessable();
+  $record=UsageRecord::whereDate('date',$date)->where('child_id',$child->id)->sole();
+  $this->assertSame('cancel',$record->status);
+  $this->assertFalse($record->pickup_done);
+  $this->assertSame($original,$sibling->refresh()->getRawOriginal());
+  $this->assertDatabaseHas('audit_logs',['auditable_type'=>UsageRecord::class,'auditable_id'=>$record->id,'action'=>'created']);
+ }
+
+ public function test_guided_review_separates_month_boundary_from_missing_data_and_guardian_evidence():void {
+  $id=$this->ids()[0];
+  $record=UsageRecord::where('child_id',$id)->sole();
+  $original=$record->getRawOriginal();
+  $get=fn()=>collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->travelTo(Carbon::parse('2026-07-31 23:59:59','Asia/Tokyo'));
+  $row=$get();
+  $this->assertSame('date',$row['kind']);
+  $this->assertContains('opening',array_column($row['work'],'key'));
+  $this->assertContains('guardian:2026-07-01',array_column($row['work'],'key'));
+  $this->assertSame('detail',$row['diagnostics'][0]['fixes'][0]['action']);
+  $this->assertStringNotContainsString('未入力',$row['diagnostics'][0]['why']);
+  $this->travelTo(Carbon::parse('2026-08-01 00:00:00','Asia/Tokyo'));
+  $this->assertSame('ready',$get()['kind']);
+  $this->assertNotContains('opening',array_column($get()['work'],'key'));
+  $this->assertSame($original,$record->fresh()->getRawOriginal());
+  $this->assertFalse($get()['actual']['done']);
+ }
+
+ public function test_guided_review_reports_each_field_and_all_changed_days_before_reclosing():void {
+  $id=$this->ids()[0];
+  $first=UsageRecord::where('child_id',$id)->sole();
+  $second=$first->replicate();
+  $second->date='2026-07-02';$second->save();
+  $this->act('close',[$id])->assertSessionHasNoErrors();
+  $first->update(['check_in_time'=>null,'check_out_time'=>null]);
+  $second->update(['check_out_time'=>'14:00']);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->assertTrue($row['actual']['changed']);
+  $this->assertCount(3,array_filter($row['work'],fn($w)=>isset($w['field'])));
+  $this->assertContains('changed',array_column($row['work'],'key'));
+  $this->assertStringContainsString('2026-07-01 来所',implode(' ',$row['differences']));
+  $this->assertStringContainsString('2026-07-02 退所',implode(' ',$row['differences']));
+  $this->assertSame('fix',$row['kind']);
+  $this->assertSame('review',$row['action']);
+ }
+
+ public function test_guided_review_distinguishes_format_deleted_visits_school_and_transport_changes():void {
+  $id=$this->ids()[0];
+  $first=UsageRecord::where('child_id',$id)->sole();
+  $second=$first->replicate();
+  $second->date='2026-07-02';$second->save();
+  $this->act('close',[$id])->assertSessionHasNoErrors();
+  $second->delete();
+  $first->update(['check_in_time'=>'25:15']);
+  DB::table('child_school_days')->where('child_id',$id)->update(['is_school_day'=>false]);
+  DB::table('daily_transport_assignments')->insert([
+   'facility_id'=>$this->facility->id,'child_id'=>$id,'staff_id'=>auth()->user()->staff->id,
+   'service_date'=>'2026-07-03','direction'=>'pickup','scheduled_time'=>'14:30','location'=>'学校','created_at'=>now(),'updated_at'=>now()]);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->assertContains('2026-07-01 来所時刻の形式が不正',array_column($row['work'],'title'));
+  $this->assertContains('2026-07-02 実績の削除',$row['differences']);
+  $this->assertContains('2026-07-03 送迎予定の追加',$row['differences']);
+  $this->assertContains('2026-07-01 学校日 あり → なし',$row['differences']);
+  $this->assertContains('missing:2026-07-03',array_column($row['work'],'key'));
+ }
+
+ public function test_guided_review_keeps_concurrent_returns_and_claim_separate_and_scoped():void {
+  [$id,$other]=$this->ids();
+  $detail=BillingDetail::where('child_id',$id)->sole();
+  $base=['facility_id'=>$this->facility->id,'child_id'=>$id,'billing_detail_id'=>$detail->id];
+  $return=\App\Models\ClaimReturn::create($base+['year_month'=>'2026-07','status'=>'resubmitted','original_amount'=>900,'return_reason'=>'再提出後']);
+  $open=\App\Models\ClaimReturn::create($base+['year_month'=>'2026-07','status'=>'returned','original_amount'=>900,'return_reason'=>'別の返戻']);
+  $claim=\App\Models\ErrorClaim::create($base+['original_year_month'=>'2026-07','claim_type'=>'partial_correction','reason'=>'申立','status'=>'draft']);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $items=collect($row['work'])->keyBy('key');
+  $this->assertSame('actual',$row['progress']);
+  $this->assertSame('external',$items['return:'.$return->id]['kind']);
+  $this->assertSame('fix',$items['return:'.$open->id]['kind']);
+  $this->assertSame('check',$items['claim:'.$claim->id]['kind']);
+  $this->get($items['return:'.$open->id]['href'])->assertOk()->assertInertia(fn($p)=>$p->has('returns.data',1)->where('returns.data.0.id',$open->id));
+  $this->get($items['claim:'.$claim->id]['href'])->assertOk()->assertInertia(fn($p)=>$p->has('claims.data',1)->where('claims.data.0.id',$claim->id));
+  $this->get('/billing/returns?month=2026-07&child_id='.$other.'&case_id='.$return->id)->assertInertia(fn($p)=>$p->has('returns.data',0));
+ }
+
+ public function test_guided_review_preserves_all_export_reasons_and_never_sends_grant_to_parent_history():void {
+  $this->closeAll();
+  $id=$this->ids()[0];
+  $ctx=['child_id'=>$id,'month'=>'2026-07','invoice_id'=>$this->fixture['invoices'][0]->id];
+  $warnings=[];
+  foreach(['municipality_code_invalid'=>'warning','certificate_number_missing'=>'error','quantity_exceeded'=>'error'] as $code=>$level){
+   $warnings[]=\App\Services\Billing\IssueCatalog::warning($code,['days'=>2,'limit'=>1],$level,$ctx);
+  }
+  $this->mock(\App\Services\Billing\BillingExportBundleService::class,fn($mock)=>$mock->shouldReceive('validate')->once()->andReturn($warnings));
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->assertSame('output_error',$row['state']);
+  $this->assertSame('certificate_number_missing',$row['issue']['code']);
+  $this->assertSame(['submission','submission','warning'],array_column($row['diagnostics'],'blocks'));
+  $this->assertContains('hold',array_column($row['diagnostics'][1]['fixes'],'action'));
+  $this->assertEqualsCanonicalizing(array_column($warnings,'code'),array_column($row['diagnostics'],'code'));
+  foreach(['grant_amount_mismatch','grant_difference_reason','state_grant_wait'] as $code){
+   $issue=\App\Services\Billing\IssueCatalog::describe($code,[],$ctx);
+   $this->assertSame('detail',$issue['fixes'][0]['action']);
+   $this->assertStringContainsString('国保連',$issue['fixes'][0]['label']);
+  }
+ }
 }

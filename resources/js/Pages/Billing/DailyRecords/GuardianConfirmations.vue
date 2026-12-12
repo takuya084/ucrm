@@ -53,7 +53,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
     </p>
 
     <ul v-else class="mt-4 divide-y border-y">
-      <li v-for="row in rows" :key="rowKey(row)" class="py-3">
+      <li v-for="row in rows" tabindex="-1" :id="'guardian-confirmations-'+row.child_id+'-'+row.date" :key="rowKey(row)" class="py-3">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span>{{ row.date }}</span>
           <strong>{{ childrenById.get(row.child_id)?.name ?? '児童' }}</strong>
@@ -61,7 +61,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
             {{ row.label }}
           </span>
           <span v-if="!row.attended" class="text-gray-600">現在は出席実績なし</span>
-          <Link :href="route('usage-records.index', { date: row.date, billing_month: yearMonth })" class="text-primary-700 underline">日別の実績を開く</Link>
+          <Link :href="route('usage-records.index', { date: row.date, billing_month: yearMonth, child_id: row.child_id })+'#usage-'+row.child_id" class="text-primary-700 underline">日別の実績を開く</Link>
           <button v-if="row.editable && row.actions.length && active !== rowKey(row)" type="button" class="text-primary-700 underline" @click="edit(row)">確認を記録</button>
         </div>
         <p v-if="!row.editable" class="mt-2 text-xs text-gray-600">確定済み・入金記録のある請求です。相違は既存の訂正手順で確認してください。</p>

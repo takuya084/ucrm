@@ -83,13 +83,26 @@ final class BillingPreflightPresentation
     private static function finding(array $check, int $child, string $month, ?string $type): array
     {
         ['area' => $area, 'level' => $level, 'code' => $code, 'date' => $date, 'values' => $values, 'reason' => $reason] = $check;
+        $href = self::href($area, $child, $month, $type);
+        $direction = array_search($values['direction'] ?? null, BillingGuide::all()['ui']['preflight']['directions'], true);
+        $anchor = match ($area) {
+            'cap' => "cap-$child",
+            'guardian' => $date ? "guardian-confirmations-$child-$date" : null,
+            'transport' => $date && $direction ? "leg-$child-$date-$direction" : null,
+            'professional' => $date ? "professional-$date" : null,
+            'reservation' => $date ? "reservation-$child-$date" : null,
+            'extension' => $date ? "extension-$child-$date" : null,
+            'reduction' => $date ? "reduction-$date" : null,
+            'interoffice' => $date ? "interoffice-$date" : null,
+        };
+        if ($anchor) $href = explode('#', $href)[0].'#'.$anchor;
         $issue = IssueCatalog::has($code) ? IssueCatalog::describe($code, $values + ['date' => $date ?? $month],
             ['child_id' => $child, 'month' => $month, 'service_type' => $type]) : null;
         return [
             'area' => BillingGuide::text('preflight.areas.'.$area), 'level' => $level, 'date' => $date,
             'message' => $issue['what'] ?? self::message($area, $code, $values),
             'reason' => $reason, 'fix' => $issue['after'] ?? BillingGuide::text('preflight.fixes.'.$area),
-            'href' => $code === 'reduction_monthly_recalculate' ? $issue['fixes'][0]['href'] : self::href($area, $child, $month, $type),
+            'href' => $code === 'reduction_monthly_recalculate' ? $issue['fixes'][0]['href'] : $href,
         ];
     }
 

@@ -12,7 +12,7 @@ final class GuardianInvoiceCorrectionController extends Controller {
   $guardianInvoice->load('child:id,name');
   $state=$corrections->state($facility,$guardianInvoice);$proposal=$corrections->proposal($facility,$guardianInvoice);
   $state['can_open']=!$state['open']&&($proposal['after']!==$state['before']||$state['balance']!==0||!$state['proposal_id']);
-  return Inertia::render('Billing/Board/InvoiceCorrection',['invoice'=>['id'=>$guardianInvoice->id,'name'=>$guardianInvoice->child?->name,'month'=>$guardianInvoice->year_month,'month_label'=>BillingMonth::label($guardianInvoice->year_month),'original_copayment'=>(int)$guardianInvoice->copayment_amount,'original_total'=>(int)$guardianInvoice->total_amount,'original_paid'=>(int)$guardianInvoice->paid_amount,'other_charges'=>(int)$guardianInvoice->other_charges],
+  return Inertia::render('Billing/Board/InvoiceCorrection',['invoice'=>['id'=>$guardianInvoice->id,'child_id'=>$guardianInvoice->child_id,'name'=>$guardianInvoice->child?->name,'month'=>$guardianInvoice->year_month,'month_label'=>BillingMonth::label($guardianInvoice->year_month),'original_copayment'=>(int)$guardianInvoice->copayment_amount,'original_total'=>(int)$guardianInvoice->total_amount,'original_paid'=>(int)$guardianInvoice->paid_amount,'other_charges'=>(int)$guardianInvoice->other_charges],
    'correction'=>$state,'proposal'=>$proposal,'guide'=>BillingGuide::all()]);
  }
  public function record(Request $request,GuardianInvoice $guardianInvoice,GuardianInvoiceCorrection $corrections){

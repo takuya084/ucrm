@@ -39,7 +39,7 @@ const alerts = {
           <th scope="col" class="p-2">加算</th><th scope="col" class="p-2">確認事項</th>
         </tr></thead>
         <tbody class="divide-y">
-          <tr v-for="row in rows" :key="`${row.child_id}:${row.date ?? row.alerts[0]}:${row.direction}`" class="align-top">
+          <tr v-for="row in rows" tabindex="-1" :id="'leg-'+row.child_id+'-'+(row.date||'')+'-'+row.direction" :key="`${row.child_id}:${row.date ?? row.alerts[0]}:${row.direction}`" class="align-top">
             <th scope="row" class="p-2 font-medium"><span class="whitespace-nowrap">{{ row.alerts.includes('transport_aggregate_mismatch') ? '利用月全体' : row.date ?? '利用日を特定できません' }}</span><br>{{ row.child_name ?? '児童' }}</th>
             <td class="whitespace-nowrap p-2">{{ row.direction === 'pickup' ? '迎え' : '送り' }}</td>
             <td class="p-2">{{ plans[row.plan] ?? '—' }}</td>

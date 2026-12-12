@@ -180,6 +180,38 @@ if ($command === 'reset') {
     $invoice=\App\Models\GuardianInvoice::where('payment_status','partial')->firstOrFail();
     $record=UsageRecord::where('child_id',$invoice->child_id)->firstOrFail()->replicate();$record->date='2026-07-02';$record->save();
     \Illuminate\Support\Facades\DB::table('child_school_days')->insert(['facility_id'=>$invoice->facility_id,'child_id'=>$invoice->child_id,'date'=>'2026-07-02','is_school_day'=>true,'created_at'=>now(),'updated_at'=>now()]);
+ } elseif ($command === 'billing-december-gap') {
+    $child=Child::where('name','【練習】普段の月 01')->sole();
+    UsageRecord::where('child_id',$child->id)->whereDate('date','2026-12-03')->sole()->update(['check_out_time'=>null]);
+    echo json_encode(['id'=>$child->id]);exit(0);
+ } elseif ($command === 'billing-unrecorded-day') {
+    $office=Facility::where('name','架空事業所a')->sole();
+    $child=Child::where('facility_id',$office->id)->where('name','架空配布児童 01')->sole();
+    \Illuminate\Support\Facades\DB::table('daily_transport_assignments')->insert([
+        'facility_id'=>$office->id,'child_id'=>$child->id,'staff_id'=>Staff::where('facility_id',$office->id)->firstOrFail()->id,
+        'service_date'=>'2026-11-28','direction'=>'pickup','scheduled_time'=>'14:30','location'=>'学校','created_at'=>now(),'updated_at'=>now()]);
+    echo json_encode(['id'=>$child->id]);exit(0);
+ } elseif ($command === 'billing-concurrent-review') {
+    $office=Facility::where('name','架空事業所a')->sole();
+    $child=Child::where('facility_id',$office->id)->where('name','架空配布児童 01')->sole();
+    $detail=\App\Models\BillingDetail::where('child_id',$child->id)->sole();
+    $base=['facility_id'=>$office->id,'child_id'=>$child->id,'billing_detail_id'=>$detail->id];
+    foreach(['架空の返戻Ａ','架空の返戻Ｂ'] as $reason){
+        \App\Models\ClaimReturn::create($base+['year_month'=>'2026-11','status'=>'returned','original_amount'=>900,
+            'return_reason'=>$reason,'received_at'=>'2026-12-01']);
+    }
+    \App\Models\ErrorClaim::create($base+['original_year_month'=>'2026-11','claim_type'=>'partial_correction','reason'=>'架空の申立Ｃ','status'=>'draft']);
+    echo json_encode(['id'=>$child->id]);exit(0);
+ } elseif ($command === 'billing-december-review') {
+    $office=Facility::where('name','架空事業所a')->sole();
+    $child=Child::where('facility_id',$office->id)->where('name','架空配布児童 01')->sole();
+    $child->update(['name'=>'【練習】普段の月 01']);
+    $record=UsageRecord::where('child_id',$child->id)->sole();
+    foreach(range(1,4) as $day){
+        $copy=$record->replicate();
+        $copy->fill(['date'=>'2026-12-0'.$day,'check_in_time'=>'15:00','check_out_time'=>'17:00'])->save();
+    }
+    echo json_encode(['id'=>$child->id]);exit(0);
  } elseif ($command === 'billing-close-future') {
     $first=now('Asia/Tokyo')->startOfMonth()->addMonth();$month=$first->format('Y-m');$date=$first->toDateString();
     $facility=Facility::where('name','架空事業所a')->firstOrFail();

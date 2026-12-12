@@ -28,6 +28,9 @@ class ClaimReturnController extends Controller
         $query = ClaimReturn::where('facility_id', $facilityId)
             ->with(['child:id,name,name_kana', 'billingDetail:id,total_amount,billing_period_id']);
 
+        if ($request->filled('case_id')) {
+            $query->whereKey($request->validate(['case_id'=>['required','integer','min:1']])['case_id']);
+        }
         if ($month = $request->input('month')) {
             $query->where('year_month', $month);
         }

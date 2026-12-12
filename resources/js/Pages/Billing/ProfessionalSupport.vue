@@ -114,7 +114,7 @@ const buttonClass = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-whit
             <table class="w-full text-left text-sm">
               <thead class="bg-slate-50"><tr><th class="p-2">利用日</th><th class="p-2">専門的支援の記録</th><th class="p-2">請求日</th><th class="p-2">操作</th></tr></thead>
               <tbody class="divide-y">
-                <tr v-for="day in data.usage" :key="day.id">
+                <tr v-for="day in data.usage" tabindex="-1" :id="'professional-'+day.date" :key="day.id">
                   <th scope="row" class="whitespace-nowrap p-2 font-medium">{{ day.date }}</th>
                   <td class="p-2">{{ day.session ? day.session.evidence.start + '〜' + day.session.evidence.end : '記録なし' }}</td>
                   <td class="p-2">{{ day.expected ? '算定対象' : (choices[day.session?.claim_choice] ?? '—') }}</td>
