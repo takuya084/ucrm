@@ -1398,6 +1398,21 @@ test('guardian printing supports child packets and all children performance-only
 test('billing board exposes one next action and preserves month across details',async({page})=>{
  fixture('billing-workflow');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
  await expect(page.getByText('2026年7月利用分（8月10日提出）',{exact:true})).toBeVisible();
+ const originalViewport = page.viewportSize();
+ const flowStages = page.getByTestId('billing-flow-map').getByRole('list');
+ await page.setViewportSize({width: 1280, height: 900});
+ await expect(flowStages).toHaveCSS('grid-template-columns', /^(?:[\d.]+px ){2}[\d.]+px$/);
+ await page.setViewportSize({width: 820, height: 1024});
+ await expect(flowStages).toHaveCSS('grid-template-columns', /^(?:[\d.]+px ){2}[\d.]+px$/);
+ const selectAll = page.getByRole('checkbox', {name: '表示中の児童をすべて選択', exact: true});
+ const child = page.getByRole('article').filter({has: page.getByRole('checkbox')}).first();
+ const selectChild = child.getByRole('checkbox');
+ await expect(selectAll).toBeVisible();
+ await selectAll.check();
+ await expect(selectChild).toBeChecked();
+ await selectAll.uncheck();
+ await expect(selectChild).not.toBeChecked();
+ await page.setViewportSize(originalViewport);
  await expect(page.getByText('次に行うこと',{exact:true})).toHaveCount(1);
  await boardCloseAndCalculate(page);await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
  await page.reload();await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
@@ -1641,14 +1656,105 @@ test('phase 4 flow map, calendar, glossary and before/after explanations guide a
  await page.getByRole('button',{name:'詳しく',exact:true}).click();await expect(page.getByRole('button',{name:'詳しく',exact:true})).toHaveAttribute('aria-pressed','true');
 });
 
+test('billing board keeps controls reachable at tablet and zoom widths with keyboard focus', async ({page}) => {
+  fixture('billing-board');
+  await login(page);
+  await visit(page, '/billing/workflow?month=2026-11', '請求ボード');
+  const primary = page.getByRole('region', {name: '次に行うこと'});
+  const close = primary.getByRole('button', {name: '実績を締める', exact: true});
+  const map = page.getByTestId('billing-flow-map');
+  const actual = map.locator('[data-stage="actual"]');
+  const selectAll = page.getByRole('checkbox', {name: '表示中の児童をすべて選択'});
+  // 410 and 320 CSS pixels simulate the layout space at 200% of 820 and 400% of 1280.
+  for (const [width, height] of [[820,1180], [1180,820], [410,590], [320,256]]) {
+    await page.setViewportSize({width, height});
+    await expect(map.locator('[data-stage]')).toHaveCount(9);
+    const overflow = await page.evaluate(() => {
+      const elements = document.querySelectorAll('[data-testid="billing-flow-map"] button, main article, main section[aria-label="次に行うこと"]');
+      return [document.documentElement, ...elements].filter(element => element.scrollWidth > element.clientWidth + 1)
+        .map(element => element.tagName);
+    });
+    expect(overflow, 'horizontal overflow at ' + width).toEqual([]);
+    const target = await selectAll.evaluate(input => input.labels[0].getBoundingClientRect().toJSON());
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.width).toBeGreaterThanOrEqual(44);
+  }
+
+  await page.setViewportSize({width: 820, height: 1180});
+  await close.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', {name: '実績を締める', exact: true});
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(actual).toBeFocused();
+  await expect(actual).toHaveCSS('outline-style', 'solid');
+  await page.emulateMedia({forcedColors: 'active'});
+  await page.keyboard.press('Space');
+  await expect(actual).toHaveAttribute('aria-pressed', 'true');
+  await expect(actual.getByText(/利用実績の確認・締め/)).toHaveCSS('text-decoration-line', 'underline');
+  await expect(actual).toContainText('作業中');
+  await expect(actual).toContainText('いまここ');
+  await expect(page.getByTestId('billing-stage-filter')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('billing-stage-filter')).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  await selectAll.focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('article').getByRole('checkbox', {checked: true})).toHaveCount(3);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('article').getByRole('checkbox', {checked: true})).toHaveCount(0);
+});
+
+test('submission blockers precede calculation feedback and the next action', async ({page}) => {
+  fixture('billing-board');
+  await login(page);
+  await visit(page, '/billing/workflow?month=2026-11', '請求ボード');
+  await boardAction(page, '実績を締める');
+  fixture('billing-ux-bad-facility');
+  await boardAction(page, '請求を計算する');
+  const warning = page.getByRole('alert', {name: '提出を止めている問題'});
+  const done = page.getByTestId('billing-done');
+  const primary = page.getByRole('region', {name: '次に行うこと'});
+  await expect(warning).toBeVisible();
+  await expect(done).toBeVisible();
+  await expect(primary.getByRole('button', {name: '事業所の請求設定を確認する'})).toBeVisible();
+  for (const [width, height] of [[820,1180], [320,256]]) {
+    await page.setViewportSize({width, height});
+    const box = await warning.boundingBox();
+    expect(box.y + box.height).toBeLessThanOrEqual((await done.boundingBox()).y);
+    expect(box.y + box.height).toBeLessThanOrEqual((await primary.boundingBox()).y);
+    expect(await warning.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(box.width);
+  }
+});
+
 test('phase 3 office issues explain why ready children are waiting for settings',async({page})=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
  fixture('billing-ux-bad-facility');await page.reload();await expect(page.getByRole('heading',{name:'提出を止めている問題',exact:true})).toBeVisible();
+ const blocker = page.getByRole('heading', {name: '提出を止めている問題', exact: true});
+ const blockerPosition = await blocker.boundingBox();
+ const flowPosition = await page.getByTestId('billing-flow-map').boundingBox();
+ expect(blockerPosition.y).toBeLessThan(flowPosition.y);
  await expect(page.getByText('提出可（事業所設定の不備で待ち）',{exact:true})).toHaveCount(3);await expect(page.getByRole('button',{name:'事業所の請求設定を確認する',exact:true})).toBeVisible();
 });
 test('phase 3 staffing decision records a reason and is invalidated by a relevant source edit',async({page})=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);
- fixture('billing-ux-staffing');await page.reload();await page.getByRole('button',{name:'配置の注意と判断を確認する',exact:true}).click();
+ fixture('billing-ux-staffing');await page.reload();
+ const notices = page.locator('#billing-notices');
+ const action = page.getByRole('button',{name:'配置の注意と判断を確認する',exact:true});
+ await expect(page.getByRole('heading', {name:'提出を止めている問題'})).toBeVisible();
+ expect((await notices.boundingBox()).y).toBeLessThan((await action.boundingBox()).y);
+ await action.focus();
+ await page.keyboard.press('Enter');
+ await expect(notices.locator(':scope > summary')).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(notices).not.toHaveAttribute('open', '');
+ await action.click();
  let notice=page.getByTestId('billing-notice').first();await expect(notice).toBeVisible();await expect(notice.getByRole('button',{name:'判断を記録する',exact:true})).toBeDisabled();
  await notice.getByLabel('判断の内容',{exact:true}).selectOption('checked');await notice.getByLabel('判断の理由（必須）',{exact:true}).fill('【架空】実際の勤務と取扱いを確認');await notice.getByRole('button',{name:'判断を記録する',exact:true}).click();
  await expect(notice.getByText('確認済み',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'確定して提出データを作る',exact:true})).toBeVisible();
@@ -1690,6 +1796,8 @@ test('phase 6 billing tutorial shows ordered checklist with steps and keeps the 
  await expect(page.getByText('まだ経験していない場面')).toHaveCount(0)
  await expect(page.getByTestId('experience-done')).toHaveCount(0)
  const checklist=page.getByTestId('practice-order');await expect(checklist.getByRole('listitem')).toHaveCount(9)
+ await expect(checklist.getByRole('progressbar')).toHaveCount(0)
+ await expect(checklist.getByRole('link', {name: /^次の練習を開く/})).toContainText('請求ボードの基本操作')
  await expect(checklist.getByRole('listitem').first()).toContainText('請求ボードの基本操作')
  await checklist.getByRole('link',{name:'請求ボードの基本操作',exact:true}).click()
  const basics=page.locator('[data-scenario="basics"]');await expect(basics).toHaveAttribute('open','')
@@ -1720,7 +1828,7 @@ test('records the actual dates for resubmission and the confirmed outcome of a r
   year_month:'2026-07',child_id:ownChild().id,return_reason:'架空の返戻',original_amount:100,received_at:'2026-08-01'
  });
  expect(response.status()).toBe(302);
- await visit(page,'/billing/returns','返戻管理');
+ await visit(page,'/billing/returns?month=2026-07','返戻管理');
  const row = page.getByRole('row').filter({hasText:'架空の返戻'});
  page.once('dialog', dialog => dialog.accept());
  await row.getByRole('button',{name:'準備',exact:true}).click();
@@ -1736,4 +1844,9 @@ test('records the actual dates for resubmission and the confirmed outcome of a r
  await modal.getByRole('button',{name:'この1件を記録',exact:true}).click();
  await expect(row).toContainText('結果確認日 2026-08-04');
  await expect(row).toContainText('解決済');
+ await page.getByRole('banner').getByRole('link', {name: '請求ボードへ戻る', exact: true}).click();
+ await expect(page).toHaveURL(/\/billing\/workflow\?month=2026-07$/);
+ await visit(page, '/billing/error-claims?month=2026-07', '過誤申立');
+ await page.getByRole('banner').getByRole('link', {name: '請求ボードへ戻る', exact: true}).click();
+ await expect(page).toHaveURL(/\/billing\/workflow\?month=2026-07$/);
 });

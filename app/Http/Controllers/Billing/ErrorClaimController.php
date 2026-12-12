@@ -46,6 +46,7 @@ class ErrorClaimController extends Controller
 
         return Inertia::render('Billing/ErrorClaims/Index', [
             'claims' => $claims,
+            'month' => $filters['month'] ?? null,
             'filtered' => !empty($filters['month']) || !empty($filters['child_id']),
         ]);
     }

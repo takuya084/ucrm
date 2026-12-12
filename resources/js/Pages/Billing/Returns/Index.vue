@@ -126,10 +126,10 @@ const recordTransition = () => {
   <Head title="返戻管理" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">返戻管理</h2>
-        <div class="flex gap-2">
-          <Link :href="route('billing.index')" class="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-50">請求管理へ</Link>
+        <div class="flex flex-wrap gap-2">
+          <Link :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
           <button @click="showForm = !showForm" class="px-4 py-1.5 text-xs bg-primary-500 text-white rounded-md hover:bg-primary-600">
             {{ showForm ? '閉じる' : '＋ 返戻登録' }}
           </button>
@@ -303,19 +303,19 @@ const recordTransition = () => {
                   <td class="px-3 py-2 text-xs text-gray-500">{{ ret.received_at ?? '—' }}</td>
                   <td class="px-3 py-2 text-xs text-gray-500">{{ ret.resubmitted_at ?? '—' }}</td>
                   <td class="px-3 py-2 text-xs text-gray-500">{{ ret.resolved_at ?? '—' }}</td>
-                  <td class="px-3 py-2 text-xs text-gray-500 max-w-[220px]">
-                    <div class="truncate" :title="ret.return_reason">{{ ret.return_reason ?? '—' }}</div>
+                  <td class="px-3 py-2 w-56 min-w-[12rem] whitespace-normal break-words text-sm text-gray-700">
+                    <div>{{ ret.return_reason ?? '—' }}</div>
                     <Link v-if="ret.billing_detail?.id" :href="route('billing.details.show', ret.billing_detail.id)" class="text-blue-800 underline">元の請求明細を確認</Link>
-                    <div v-if="ret.remarks" class="truncate text-gray-400" :title="ret.remarks">備考: {{ ret.remarks }}</div>
+                    <div v-if="ret.remarks" class="mt-1 text-gray-600">備考: {{ ret.remarks }}</div>
                   </td>
                   <td class="px-3 py-2 text-right whitespace-nowrap">
                     <button @click="startEdit(ret)" class="text-xs px-2 py-0.5 border border-gray-300 rounded-md hover:bg-gray-50 text-gray-600 mr-1">編集</button>
                     <button v-if="ret.status === 'returned'" @click="transition(ret, 'start_resubmit', '再請求準備中')"
-                      class="text-xs px-2 py-0.5 bg-amber-500 text-white rounded-md hover:bg-amber-600">準備</button>
+                      class="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">準備</button>
                     <button v-else-if="ret.status === 'resubmitting'" @click="transition(ret, 'mark_resubmitted', '再請求済')"
-                      class="text-xs px-2 py-0.5 bg-blue-500 text-white rounded-md hover:bg-blue-600">再請求した日を記録</button>
+                      class="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">再請求した日を記録</button>
                     <button v-else-if="ret.status === 'resubmitted'" @click="transition(ret, 'mark_resolved', '解決済')"
-                      class="text-xs px-2 py-0.5 bg-green-500 text-white rounded-md hover:bg-green-600">結果を確認した日を記録</button>
+                      class="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">結果を確認した日を記録</button>
                     <button v-if="['resubmitting','resubmitted','resolved'].includes(ret.status)"
                       @click="transition(ret, 'revert', '前の状態')"
                       class="text-xs px-2 py-0.5 border border-gray-300 rounded-md hover:bg-gray-50 text-gray-500 ml-1">↶</button>

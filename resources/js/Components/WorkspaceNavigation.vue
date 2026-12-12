@@ -25,7 +25,7 @@ const groups = computed(() => [
   ] },
   { label: '請求・会計', items: [
     // 月次の請求作業は「請求ボード」を入口に一本化。明細・実績記録票・上限管理・利用者請求は各ステップから開く
-    item('請求ボード', 'billing.workflow.index', ['billing.workflow.*', 'billing.index', 'billing.show', 'billing.details.*', 'billing.daily-records.*', 'billing.cap-management.*', 'billing.invoices.*', 'billing.guardian-print.*'], ['admin','leader']),
+    item('請求ボード', 'billing.workflow.index', ['billing.workflow.*', 'billing.index', 'billing.show', 'billing.details.*', 'billing.daily-records.*', 'billing.cap-management.*', 'billing.invoices.*', 'billing.guardian-print.*', 'billing.board.*', 'billing.experience*', 'billing.professional-support.*', 'billing.extension-support.*', 'billing.reductions.*', 'billing.interoffice-review.*', 'billing.reservation-review.*'], ['admin','leader']),
     item('返戻管理', 'billing.returns.index', ['billing.returns.*'], ['admin','leader']),
     item('過誤申立', 'billing.error-claims.index', ['billing.error-claims.*'], ['admin','leader']),
     item('経費管理', 'billing.expenses.index', ['billing.expenses.*'], ['admin','leader']),
