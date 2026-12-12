@@ -114,7 +114,7 @@ const changeMonth = () => {
               </tr>
             </thead>
             <tbody class="divide-y">
-              <tr v-for="row in filtered" :key="row.child_id" class="hover:bg-gray-50">
+              <tr v-for="row in filtered" tabindex="-1" :id="'cap-'+row.child_id" :key="row.child_id" class="hover:bg-gray-50">
                 <td class="px-3 py-2">
                   <div class="font-medium text-gray-900">{{ row.child_name }}</div>
                   <div v-if="row.child_name_kana" class="text-xs text-gray-400">{{ row.child_name_kana }}</div>

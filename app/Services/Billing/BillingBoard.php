@@ -23,9 +23,11 @@ final class BillingBoard
   $guardianRows=$this->guardianConfirmation->forMonth($facility,$month)->groupBy('child_id');
   $interoffice=app(InterofficeBillingReview::class)->forMonth($facility,$month,$overview);
   $office=Facility::findOrFail($facility);
-  $extensionAlerts=app(ExtensionSupportReview::class)->forMonth($office,$month,period:$period)
-   ->filter(fn($row)=>!$row['historical']&&$row['issues'])->countBy('child_id');
-  $transportAlerts=$this->transport->forMonth($office,$month,$period)->filter(fn($leg)=>$leg['alerts'])->countBy('child_id');
+  $extensionRows=app(ExtensionSupportReview::class)->forMonth($office,$month,period:$period)
+   ->filter(fn($row)=>!$row['historical']&&$row['issues'])->groupBy('child_id');
+  $extensionAlerts=$extensionRows->map->count();
+  $transportRows=$this->transport->forMonth($office,$month,$period)->filter(fn($leg)=>$leg['alerts'])->groupBy('child_id');
+  $transportAlerts=$transportRows->map->count();
   $reservation=app(ReservationAttendanceReview::class)->forMonth($office,$month,$overview);
   $reservationRows=collect($reservation['rows']);
   $reservationAlerts=$reservationRows->whereIn('status',ReservationAttendanceReview::ATTENTION)->countBy('child_id');
@@ -33,6 +35,7 @@ final class BillingBoard
   $reservationUnchecked=$reservationRows->whereIn('status',['not_checked','unavailable'])->countBy('child_id');
   $deliveries=collect($overview['steps'][4]['tasks'])->keyBy('child_id');$proxies=collect($overview['later']['proxy'])->keyBy('child_id');
   $events=Schema::hasTable('billing_workflow_events')?BillingWorkflowEvent::where('facility_id',$facility)->where('year_month',$month)->orderBy('id')->get()->keyBy('event_key'):collect();
+  $resolved=ClaimReturn::where('facility_id',$facility)->where('year_month',$month)->where('status','resolved')->get(['id','child_id'])->groupBy('child_id');
   $returns=ClaimReturn::where('facility_id',$facility)->whereNotIn('status',['resolved'])->with('child:id,name')->get();
   $corrections=ErrorClaim::where('facility_id',$facility)->whereNotIn('status',['rejected'])->with('child:id,name')->get();
   $reduction = app(BillingReductionReview::class);$reductionReviews=[];
@@ -97,8 +100,11 @@ final class BillingBoard
    if($submitted&&$state!=='rejected'&&$case?->receipt_status!=='accepted'&&!($overview['steps'][3]['tasks'][0]['done']??false)){
     $acceptance=['status'=>$case?->receipt_status,'needed'=>true];
    }else $acceptance=['status'=>'accepted','needed'=>false];
-   $returned=$returns->first(fn($r)=>(int)$r->child_id===$id&&$r->year_month===$month);
-   $correction=$corrections->first(fn($r)=>(int)$r->child_id===$id&&$r->original_year_month===$month);
+   $progress=$state;
+   $childReturns=$returns->where('child_id',$id)->where('year_month',$month);
+   $childClaims=$corrections->where('child_id',$id)->where('original_year_month',$month);
+   $returned=$childReturns->first();
+   $correction=$childClaims->first();
    if($returned&&!$case?->on_hold){$state=$returned->status==='resubmitted'?'resubmission_wait':'resubmission';$label=$returned->status==='resubmitted'?\App\Services\Billing\BillingGuide::text('php_85a20b2c0d'):\App\Services\Billing\BillingGuide::text('php_c4155b5711');$action='correction';$reason=$returned->return_reason;}
    elseif($correction&&!$case?->on_hold&&($actual['done']||$finalized)){
     $state=$correction->status==='draft'||$correction->needsSubmissionCheck()?'correction':'correction_wait';
@@ -141,11 +147,15 @@ final class BillingBoard
     $reason = IssueCatalog::message($code, ['date' => $date]);
     $reductionIssue = ['code' => $code, 'values' => ['date' => $date]];
    }
-   $rows[]=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$overpayment,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$allocationReview?'要確認':$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
+   $row=['can_hold'=>$holdReason===null,'hold_reason'=>$holdReason,'overpayment'=>$overpayment,'name_kana'=>$actual['name_kana']??null,'certificate_suffix'=>$role['certificate_suffix']??null,'child_id'=>$id,'name'=>$actual['name'],'state'=>$state,'label'=>$allocationReview?'要確認':$label,'action'=>$action,'reason'=>$reason,'token'=>$token,
+    'progress'=>$progress,'output_issues'=>[],
+    'differences'=>$actual['changed']?BillingReview::differences($case?->closed_snapshot,$actual['snapshot']):[],
     'cap_allocation_review'=>$allocationReview,
     'reduction_status'=>$reductionDecision['status']??null,
     'reduction_unready'=>(bool)($reductionDecision['blocking']??false),
     ...($reductionIssue ? ['issue'=>$reductionIssue] : []),
+    'resolved_returns'=>$resolved->get($id,collect())->pluck('id')->all(),
+    'confirmed_days'=>$checks->where('status','confirmed')->pluck('date')->all(),
     'guardian_dispute_date'=>$guardianDispute['date']??null,'guardian_unconfirmed'=>$guardianUnconfirmed,
     'transport_alerts'=>$finalized?0:$transportAlerts->get($id,0),
     'professional_alerts'=>count($professionIssues),
@@ -160,6 +170,12 @@ final class BillingBoard
     'invoice_correction'=>$invoiceCorrection?array_intersect_key($invoiceCorrection,array_flip(['open','closed','cancelled','balance'])):null,'proxy_ready'=>(bool)($proxies->get($id)['can_record']??false)&&!($proxies->get($id)['done']??false),'grant_ready'=>$this->grantReady($case,$detail,$overview),'grant_amount'=>$case?->grant_amount,'grant_date'=>$case?->grant_date,'acceptance'=>$acceptance,
     'list_deadline'=>$tomorrow->copy()->day(config('billing_workflow.list_day'))->toDateString(),
     'result_deadline'=>$tomorrow->copy()->day(config('billing_workflow.result_day'))->toDateString()];
+   $row['work']=BillingReview::work($row,$month,$tomorrow->toDateString(),$closeAvailable,[
+    'returns'=>$childReturns,'claims'=>$childClaims,'guardian'=>$checks,
+    'transport'=>$transportRows->get($id,[]),'extension'=>$extensionRows->get($id,[]),
+    'professional'=>$professionIssues,'reservation'=>$reservationRows->where('child_id',$id),
+   ]);
+   $rows[]=$row;
   }
   $officeIssues=[];$officeNotices=[];$readyIds=array_column(array_values(array_filter($rows,fn($row)=>$row['action']==='prepare')),'child_id');
   if($period&&$readyIds){
@@ -167,10 +183,21 @@ final class BillingBoard
    $officeNotices=app(BillingNoticeReview::class)->project($facility,$month,$validation);
    foreach($validation as $warning){
     if(in_array($warning['code'],BillingNoticeReview::CODES,true))continue;
-    if($warning['level']!=='error')continue;
+
     if(isset($warning['child_id'])){
-     foreach($rows as &$row)if($row['child_id']===$warning['child_id']){$row['state']='output_error';$row['label']=\App\Services\Billing\BillingGuide::text('php_c0301639fb');$row['action']='detail';$row['reason']=$warning['message'];$row['issue']=$warning['issue'];}unset($row);
-    }else $officeIssues[]=$warning;
+     foreach($rows as &$row){
+      if($row['child_id']!==$warning['child_id'])continue;
+      $row['output_issues'][]=$warning['issue'];
+      if($warning['level']==='error'&&$row['state']!=='output_error'){
+       $row['state']='output_error';
+       $row['label']=BillingGuide::text('php_c0301639fb');
+       $row['action']='detail';
+       $row['reason']=$warning['message'];
+       $row['issue']=$warning['issue'];
+      }
+     }
+     unset($row);
+    }elseif($warning['level']==='error')$officeIssues[]=$warning;
    }
   }
   foreach($rows as &$row)foreach($row['tasks'] as &$task){
@@ -179,11 +206,16 @@ final class BillingBoard
   $remedies=app(BillingBoardRemedies::class);$certificateGroups=$remedies->certificates($facility,array_column($rows,'child_id'));
   $names=collect($rows)->groupBy('name');$filterCounts=['attention'=>0,'waiting'=>0,'held'=>0,'all'=>count($rows)];
   foreach($rows as &$row){
+   $row['output_checked']=$period!==null&&in_array($row['child_id'],$readyIds,true);
    $row['issue']=IssueCatalog::forRow($row,$month);
    $row=$remedies->enrich($row,$month,$certificateGroups->get($row['child_id'],collect()));
+   $row=BillingReview::present($row,$month,$closeAvailable,$remedies,$certificateGroups->get($row['child_id'],collect()));
    if($row['state']==='calculation_error')$row['reason']=$row['issue']['what']??null;
    $row['filter_group']=$row['cap_allocation_review']?'attention':BillingBoardPresentation::filter($row);
+   if($row['kind']==='fix'&&!$row['on_hold'])$row['filter_group']='attention';
+   if($row['state']==='actual'&&!$closeAvailable&&!array_diff(array_column($row['work'],'kind'),['date','external']))$row['filter_group']='waiting';
    $row['flow_stage']=BillingFlow::rowStage($row);
+   $row['progress_stage']=BillingFlow::rowStage(['state'=>$row['progress'],'on_hold'=>$row['on_hold']]);
    if(isset($filterCounts[$row['filter_group']]))$filterCounts[$row['filter_group']]++;
    $row['disambiguation']=null;
    if($names[$row['name']]->count()>1){
@@ -194,7 +226,11 @@ final class BillingBoard
    unset($row['name_kana'],$row['certificate_suffix'],$row['role']['certificate_suffix']);
   }unset($row);
   $noticeBlocks=(bool)array_filter($officeNotices,fn($n)=>$n['blocks_submission']);
-  foreach($rows as &$row)if($row['action']==='prepare'&&($officeIssues||$noticeBlocks))$row['label']=BillingGuide::text($officeIssues?'office_wait_label':'notice_wait_label');unset($row);
+  foreach($rows as &$row)if($row['action']==='prepare'&&($officeIssues||$noticeBlocks)){
+   $row['label']=BillingGuide::text($officeIssues?'office_wait_label':'notice_wait_label');
+   $row['kind']='check';
+  }
+  unset($row);
   $primary=['action'=>null,'label'=>\App\Services\Billing\BillingGuide::text('php_7ac2f509bc'),'ids'=>[]];
   foreach(['close'=>\App\Services\Billing\BillingGuide::text('php_0e066a6038'),'calculate'=>\App\Services\Billing\BillingGuide::text('php_36621d7431'),'prepare'=>\App\Services\Billing\BillingGuide::text('php_e540762a27'),'send'=>\App\Services\Billing\BillingGuide::text('php_2980656b4d'),'invoice'=>\App\Services\Billing\BillingGuide::text('php_3b52a58d91'),'deliver'=>\App\Services\Billing\BillingGuide::text('php_bf338987d4'),'proxy'=>\App\Services\Billing\BillingGuide::text('php_3338004dc9')] as $action=>$label){
    $available=array_values(array_filter($rows,fn($row)=>$row['action']===$action&&($action!=='calculate'||$row['state']!=='calculation_error')&&($action!=='close'||now('Asia/Tokyo')->toDateString()>$month.'-'.Carbon::parse($month.'-01')->endOfMonth()->format('d'))));
@@ -319,10 +355,37 @@ final class BillingBoard
    return ['message'=>\App\Services\Billing\BillingGuide::text('php_4f1ac1f905').count($rows).\App\Services\Billing\BillingGuide::text('php_d16221bb00')];
   });
  }
+ // A transport plan is never proof of attendance. Only register the exact gap
+ // still reported under lock. Never replace the daily roster or revive a deleted row.
+ public function registerActual(int $facility,array $input):void {
+  if(!Schema::hasTable('billing_child_cases'))$this->fail('board_upgrade_required');
+  DB::transaction(function()use($facility,$input){
+   Facility::whereKey($facility)->lockForUpdate()->firstOrFail();
+   $month=$input['month'];
+   $date=$input['date'];
+   $child=(int)$input['child_id'];
+   [$row]=$this->validateRows($this->state($facility,$month),['child_ids'=>[$child],'tokens'=>[$child=>$input['token']]]);
+   if($row['finalized'] || BillingClaimScope::locked($facility,$month,$child))$this->fail('actual_locked');
+   $missing=collect($row['actual']['issues'])->contains(fn($issue)=>$issue['code']==='attendance_missing' && $issue['date']===$date);
+   $key=['facility_id'=>$facility,'child_id'=>$child];
+   if(!$missing || substr($date,0,7)!==$month || \App\Models\UsageRecord::withTrashed()->where($key)->whereDate('date',$date)->lockForUpdate()->first()){
+    $this->fail('row_changed',['value1'=>$row['name']]);
+   }
+   $this->workflow->upgradeValidEvidence($facility,$month);
+   $service=\App\Services\ChildServiceType::forDate($facility,$child,$date);
+   \App\Models\UsageRecord::create($key+[
+    'date'=>$date,'staff_id'=>auth()->user()->staff->id,'status'=>$input['status'],
+    'check_in_time'=>$input['check_in_time']??null,'check_out_time'=>$input['check_out_time']??null,
+    'billing_target'=>true,'service_type'=>$service['type'],
+    'is_school_day'=>\App\Services\SchoolDayCalendar::value($facility,$child,$date)??true,
+   ]+\App\Services\TransportEvidence::edited(null,[]));
+  });
+ }
  public function updateActual(int $facility,string $month,\App\Models\UsageRecord $record,array $input):void {
   if(!Schema::hasTable('billing_child_cases'))$this->fail('board_upgrade_required');
   DB::transaction(function()use($facility,$month,$record,$input){
    Facility::whereKey($facility)->lockForUpdate()->firstOrFail();
+   $record=\App\Models\UsageRecord::where('facility_id',$facility)->whereKey($record->id)->lockForUpdate()->firstOrFail();
    abort_unless($record->facility_id===$facility&&$record->child_id===(int)$input['child_id']&&$record->date->format('Y-m')===$month,404);
    $this->validateRows($this->state($facility,$month),['child_ids'=>[$record->child_id],'tokens'=>[$record->child_id=>$input['token']]]);
    if(BillingClaimScope::locked($facility,$month,$record->child_id))$this->fail('actual_locked');

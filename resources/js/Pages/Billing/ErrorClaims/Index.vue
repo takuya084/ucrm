@@ -70,7 +70,7 @@ const STATUS_COLOR = {
               </tr>
             </thead>
             <tbody class="divide-y">
-              <tr v-for="claim in claims.data" :key="claim.id" class="hover:bg-gray-50">
+              <tr v-for="claim in claims.data" tabindex="-1" :id="'claim-'+claim.id" :key="claim.id" class="hover:bg-gray-50">
                 <td class="px-4 py-3 font-medium">{{ claim.child?.name }}</td>
                 <td class="px-4 py-3 text-xs">{{ claim.original_year_month }}</td>
                 <td class="px-4 py-3 text-xs">{{ TYPE_LABEL[claim.claim_type] }}</td>

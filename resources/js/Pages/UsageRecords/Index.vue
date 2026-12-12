@@ -313,7 +313,7 @@ const changeStatus = (row, newStatus) => {
 
           <div v-else class="attendance-entries" @focusin="timeClipboard.focus" @pointerdown="timeClipboard.pointer"
             @copy="timeClipboard.copy" @paste="timeClipboard.paste" @keydown="timeClipboard.keydown">
-            <article v-for="row in records" :key="row.child_id" class="attendance-entry" :data-attendance-status="row.status" :aria-label="row.child_name + 'の出席記録'">
+            <article v-for="row in records" tabindex="-1" :id="'usage-'+row.child_id" :key="row.child_id" class="attendance-entry" :data-attendance-status="row.status" :aria-label="row.child_name + 'の出席記録'">
               <header class="attendance-entry-header">
                 <div class="attendance-person">
                   <span class="workspace-avatar" aria-hidden="true">{{ row.child_name.replace('【架空】', '').trim().slice(0, 1) }}</span>

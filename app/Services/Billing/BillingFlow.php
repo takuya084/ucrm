@@ -148,7 +148,8 @@ final class BillingFlow
         if (array_filter($members, fn ($row) => in_array($row['state'], self::PROBLEM_STATES, true))) {
             return 'problem';
         }
-        $working = array_filter($members, fn ($row) => !in_array($row['state'], BillingBoardPresentation::WAITING_STATES, true)
+        $working = array_filter($members, fn ($row) => (($row['kind'] ?? null) !== 'date'
+            && (!in_array($row['state'], BillingBoardPresentation::WAITING_STATES, true) || ($row['kind'] ?? null) === 'ready'))
             || ($stage === 'acceptance' && $row['acceptance']['needed']));
         if ($working) {
             return 'active';

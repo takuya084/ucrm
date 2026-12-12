@@ -125,7 +125,7 @@ watch(() => [props.month, props.focus], () => { monthInput.value = props.month; 
           <h3 id="checks-title" class="font-semibold">同日利用とサービス種別ごとの支給量</h3>
           <p v-if="!review.same_day.length" class="text-sm text-slate-600">入力済みの実績に同日利用は見つかっていません。</p>
           <ul v-else class="space-y-2 text-sm">
-            <li v-for="(item, index) in review.same_day" :key="index" class="rounded border p-3" :class="item.status === 'exception' ? 'bg-slate-50' : 'bg-amber-50'">
+            <li tabindex="-1" :id="review.same_day.findIndex(d=>d.date===item.date)===index?'interoffice-'+item.date:undefined" v-for="(item, index) in review.same_day" :key="index" class="rounded border p-3" :class="item.status === 'exception' ? 'bg-slate-50' : 'bg-amber-50'">
               <p class="font-medium">{{ item.date }}　{{ visitLabel(item.left) }} / {{ visitLabel(item.right) }}</p><p class="mt-1">{{ sameDayReason[item.status] }}</p>
             </li>
           </ul>

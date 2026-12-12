@@ -76,7 +76,7 @@ watch(() => [props.month, props.child], () => { monthInput.value = props.month; 
         <Link v-for="item in children" :key="item.id" :href="reviewHref(item.id)" :aria-current="child === item.id ? 'page' : undefined" class="rounded border bg-white px-3 py-2 text-blue-800" :class="{'font-semibold': child === item.id}">{{ label(item) }}</Link>
       </nav>
       <p v-if="!review.rows.length" class="rounded-lg border bg-white p-4 text-sm text-slate-600">対象の予約や利用実績がありません。</p>
-      <article v-for="row in review.rows" :key="key(row)" class="space-y-3 rounded-lg border bg-white p-4 text-sm" :class="{'border-amber-200': attention(row)}">
+      <article v-for="row in review.rows" tabindex="-1" :id="'reservation-'+row.child_id+'-'+row.date" :key="key(row)" class="space-y-3 rounded-lg border bg-white p-4 text-sm" :class="{'border-amber-200': attention(row)}">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div><h2 class="font-semibold">{{ row.date }}　{{ row.name }}</h2><p class="mt-1" :class="{'text-amber-950': attention(row)}">{{ statuses[row.status][0] }}</p></div>
           <Link :href="recordsHref(row)" class="text-blue-800 underline">日別実績を確認する</Link>

@@ -285,7 +285,7 @@ const recordTransition = () => {
             </thead>
             <tbody class="divide-y">
               <template v-for="ret in returns.data" :key="ret.id">
-                <tr class="hover:bg-gray-50">
+                <tr tabindex="-1" :id="'return-'+ret.id" class="hover:bg-gray-50">
                   <td class="px-3 py-2">
                     <div class="font-medium">{{ ret.child?.name }}</div>
                     <div v-if="ret.child?.name_kana" class="text-xs text-gray-400">{{ ret.child.name_kana }}</div>
