@@ -15,7 +15,7 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
  <section class="rounded-xl border border-slate-200 bg-white p-3" :aria-label="t('flow_title')" data-testid="billing-flow-map">
   <h2 class="text-base font-bold">{{t('flow_title')}}</h2>
   <p class="mt-1 hidden text-xs text-slate-600 sm:block">{{t('flow_hint')}}</p>
-  <ol class="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 2xl:grid-cols-9">
+  <ol class="stage-list mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 2xl:grid-cols-9">
    <li v-for="(stage,index) in flow" :key="stage.key">
     <button type="button" class="flex h-full min-h-[3rem] w-full flex-col rounded-lg border px-2 py-1.5 text-left text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" :class="[tones[stage.status],selected===stage.key?'ring-2 ring-blue-600':'',highlight===stage.key?'outline outline-2 outline-offset-2 outline-amber-400':'']" :aria-pressed="selected===stage.key" :data-stage="stage.key" :data-status="stage.status" @click="emit('select',selected===stage.key?null:stage.key)">
      <span class="flex flex-wrap items-center gap-1"><span class="inline-block h-2 w-2 shrink-0 rounded-full" :class="dots[stage.status]" aria-hidden="true"></span><span class="font-semibold" :class="{'underline underline-offset-4':selected===stage.key}">{{index+1}}. {{stage.title}}</span>
@@ -38,3 +38,10 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
   </div>
  </section>
 </template>
+
+<style scoped>
+@media (min-width: 380px) and (max-width: 639px) {
+ .stage-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+ .stage-list button { padding-inline: .25rem; line-height: 1.25; }
+}
+</style>

@@ -41,7 +41,7 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
         </div>
       </div>
       <BillingPath :context="boardReturn" />
-      <header v-if="$slots.header || boardReturn" class="workspace-page-header sticky top-0 z-20 bg-white border-b px-4 sm:px-6 py-4" :class="{'task-header':boardReturn}">
+      <header v-if="$slots.header || boardReturn" class="workspace-page-header sticky top-0 z-20 bg-white border-b px-4 sm:px-6 py-4" :class="{'task-header':boardReturn || $page.component.startsWith('Billing/')}">
       <slot name="header" />
       <div v-if="boardReturn" data-testid="task-context" class="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-blue-200 bg-blue-50 px-4 py-3 text-sm">
         <span><b>作業の起点　{{boardReturn.original}}　{{boardReturn.name}}</b>　{{boardReturn.purpose}} <span v-if="boardReturn.date && !boardReturn.purpose?.includes(boardReturn.date)">{{boardReturn.date}}</span></span>
@@ -74,7 +74,7 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
 </template>
 
 <style scoped>
-@media (max-height: 640px), (max-width: 640px) {
-  .task-header { position: static; }
+@media (max-height: 640px), (max-width: 767px) {
+  .workspace-page-header.task-header { position: static; padding-block: .5rem; }
 }
 </style>
