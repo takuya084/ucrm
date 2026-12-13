@@ -10,8 +10,11 @@ final class BillingBoardController extends Controller {
  public function index(Request $request,BillingBoard $board){
   $month=BillingMonth::resolve($request,true);
   $focus = filter_var($request->query('child_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+  $facility=$this->facilityId();
+  $data=$board->state($facility,$month);
+  $data=app(\App\Services\Billing\BillingAgenda::class)->project($data,$facility,$focus?:null,$request->user()->staff?->role==='admin');
   return Inertia::render('Billing/Board/Index',[
-   'board'=>$board->state($this->facilityId(),$month),'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
+   'board'=>$data,'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
   ]);
  }
  /** 説明の量は本人の設定だけを読み書きする。ほかの利用者の設定は扱わない。 */
@@ -84,6 +87,7 @@ final class BillingBoardController extends Controller {
   $data=$request->validate(['month'=>['required','date_format:Y-m'],'child_id'=>['required','integer'],
    'token'=>['required','string','size:64'],'status'=>['required','in:attended,absent,absent_notice,cancel'],
    'check_in_time'=>['nullable','date_format:H:i'],'check_out_time'=>['nullable','date_format:H:i','after:check_in_time'],
+   'repair_time'=>['sometimes','in:check_in_time,check_out_time'],
    'school_day'=>['sometimes','nullable','boolean'],
    'shortening_reason'=>['required','in:none,user,school,traffic,facility'],
    'billing_target'=>['required','boolean'],'pickup_done'=>['required','boolean'],'dropoff_done'=>['required','boolean']]);

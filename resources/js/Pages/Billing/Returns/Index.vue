@@ -1,4 +1,6 @@
 <script setup>
+import {useReturnBar} from '@/billing/boardVisit'
+const returnToTask = useReturnBar()
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
@@ -129,7 +131,7 @@ const recordTransition = () => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">返戻管理</h2>
         <div class="flex flex-wrap gap-2">
-          <Link :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
+          <Link v-if="!returnToTask" :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
           <button @click="showForm = !showForm" class="px-4 py-1.5 text-xs bg-primary-500 text-white rounded-md hover:bg-primary-600">
             {{ showForm ? '閉じる' : '＋ 返戻登録' }}
           </button>

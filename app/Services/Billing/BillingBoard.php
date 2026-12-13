@@ -390,6 +390,19 @@ final class BillingBoard
    $this->validateRows($this->state($facility,$month),['child_ids'=>[$record->child_id],'tokens'=>[$record->child_id=>$input['token']]]);
    if(BillingClaimScope::locked($facility,$month,$record->child_id))$this->fail('actual_locked');
    $this->workflow->upgradeValidEvidence($facility,$month);
+   // A one-field repair cannot rewrite the other timestamp (including seconds),
+   // attendance, transport evidence, billing flags or the school calendar.
+   if (isset($input['repair_time'])) {
+    $field=$input['repair_time'];
+    $times=$record->only(['check_in_time','check_out_time']);
+    if ($record->status!=='attended' || !empty($times[$field]) || array_keys(BillingWorkflow::timeProblems($times))!==[$field]) {
+     $this->fail('validation_input');
+    }
+    $times[$field]=$input[$field]??null;
+    if (BillingWorkflow::timeProblems($times)) $this->fail('validation_input');
+    $record->update([$field=>$times[$field]]);
+    return;
+   }
    $context=$record->billing_context??[];if(array_key_exists('shortening_reason',$context)||$input['shortening_reason']!=='none')$context['shortening_reason']=$input['shortening_reason'];
    $school=[];
    if(array_key_exists('school_day',$input)){

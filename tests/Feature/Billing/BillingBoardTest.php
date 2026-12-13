@@ -25,6 +25,41 @@ class BillingBoardTest extends TestCase {
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
  private function state():array {return app(BillingBoard::class)->state($this->facility->id,'2026-07');}
+ public function test_next_work_distinguishes_time_gaps_from_opening_date_and_keeps_parallel_checks(): void
+ {
+  $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));
+  [$first,$second]=$this->ids();
+  $record=UsageRecord::where('child_id',$second)->sole();
+  $record->update(['check_out_time'=>null]);
+  $board=$this->state();
+  $agenda=app(\App\Services\Billing\BillingAgenda::class);
+  $plan=$agenda->project($board,$this->facility->id,null,true);
+  $this->assertSame($second,$plan['agenda']['current']['child']);
+  $this->assertSame('check_out_time',$plan['agenda']['current']['item']['field']);
+  $this->assertCount(3,collect($plan['agenda']['waiting'])->where('wait','date'));
+  $this->assertCount(1,collect($plan['flow'])->where('current',true));
+  $this->assertFalse(collect($plan['agenda']['pending'])->contains('key','close'));
+  $this->assertSame($board['rows'][0]['work'],$plan['rows'][0]['work']);
+  $this->assertSame($first,$agenda->project($board,$this->facility->id,$first,true)['agenda']['current']['child']);
+  $this->assertNull($record->fresh()->check_out_time);
+ }
+
+ public function test_next_work_review_precedes_preparation_and_office_blockers_prevent_recommending_it(): void
+ {
+  $this->closeAll();
+  $board=$this->state();
+  $agenda=app(\App\Services\Billing\BillingAgenda::class);
+  $plan=$agenda->project($board,$this->facility->id,null,true);
+  $this->assertSame('preflight',$plan['agenda']['current']['key']);
+  $this->assertCount(2,collect($plan['agenda']['pending'])->where('key','preflight'));
+  $board['office_issues']=[['message'=>'設定を確認']];
+  $plan=$agenda->project($board,$this->facility->id,null,false);
+  $this->assertFalse(collect($plan['agenda']['pending'])->contains('key','prepare'));
+  $this->assertSame('external',collect($plan['agenda']['waiting'])->firstWhere('key','office')['wait']);
+  $this->assertSame('office',$agenda->project($board,$this->facility->id,null,true)['agenda']['current']['key']);
+  $this->assertSame(0,BillingExport::count());
+ }
+
  private function ids():array {return array_map(fn($c)=>$c->id,$this->fixture['children']);}
  private function act(string $action,array $ids,array $data=[]){
   $rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
@@ -471,6 +506,24 @@ class BillingBoardTest extends TestCase {
   try{app(\App\Services\Billing\NhifCsvExportService::class)->generateBillingCsv($this->fixture['period']);$this->fail('Omitted child was accepted.');}
   catch(\Illuminate\Validation\ValidationException $e){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);$this->assertSame('billing_detail_missing',$e->issueCode);$this->assertStringNotContainsString('billing_detail_missing',$e->getMessage());}
  }
+ public function test_single_time_repair_preserves_valid_seconds_and_ignores_unrelated_fields(): void
+ {
+  $child=$this->ids()[0];
+  $record=UsageRecord::where('child_id',$child)->sole();
+  $record->update(['check_in_time'=>'15:05:27','check_out_time'=>null]);
+  $record->refresh();
+  $unchanged=fn()=>collect($record->fresh()->getRawOriginal())->except(['check_out_time','updated_at'])->all();
+  $before=$unchanged();
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$child);
+  $payload=['month'=>'2026-07','child_id'=>$child,'token'=>$row['token'],'check_in_time'=>'15:05','check_out_time'=>'17:00','status'=>'absent','shortening_reason'=>'traffic','billing_target'=>false,'pickup_done'=>true,'dropoff_done'=>true,'school_day'=>false];
+  $url=route('billing.board.actual',$record);
+  $this->patchJson($url,$payload+['repair_time'=>'check_in_time'])->assertUnprocessable();
+  $this->patchJson($url,$payload+['repair_time'=>'check_out_time'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame('17:00',$record->fresh()->check_out_time);
+  $this->assertSame($before,$unchanged());
+  $this->patchJson($url,$payload+['repair_time'=>'check_out_time'])->assertUnprocessable();
+ }
+
  public function test_inline_actual_change_is_scoped_and_preserves_other_children_and_existing_context():void {
   $ids=$this->ids();$this->closeAll();$record=UsageRecord::where('child_id',$ids[0])->firstOrFail();$record->update(['billing_context'=>['extension_requested'=>false,'actual_support_minutes'=>120]]);
   $row=collect($this->state()['rows'])->firstWhere('child_id',$ids[0]);$other=UsageRecord::where('child_id',$ids[1])->firstOrFail()->getRawOriginal();

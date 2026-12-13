@@ -25,6 +25,18 @@ const groups = computed(() => [
   ...(props.selected?.monthly?.length ? [{heading: props.copy.monthly, findings: props.selected.monthly}] : []),
   ...(props.selected?.days ?? []).map(day => ({heading: day.date, ...day})),
 ])
+const firstFinding=computed(()=>{
+  const priority=['blocked','review','unknown']
+  return groups.value.flatMap((group,g)=>group.findings.map((finding,i)=>({group,g,finding,i})))
+    .filter(({finding})=>priority.includes(finding.level))
+    .sort((a,b)=>priority.indexOf(a.finding.level)-priority.indexOf(b.finding.level))[0]
+})
+function showFinding({g,i}){
+  const target=document.getElementById('finding-'+g+'-'+i)
+  target.closest('details').open=true
+  target.scrollIntoView({block:'center'})
+  target.focus({preventScroll:true})
+}
 </script>
 
 <template>
@@ -52,6 +64,10 @@ const groups = computed(() => [
         <h2 class="text-lg font-semibold">{{ selected.name }}</h2>
         <p v-if="selected.past" class="rounded-lg border bg-white p-4 text-sm text-slate-600">{{ selected.has_result ? copy.historical : copy.historical_missing }}</p>
         <template v-if="selected.has_result">
+          <div v-if="firstFinding && !selected.past" class="rounded-lg border-l-4 border-blue-800 bg-blue-50 p-4">
+            <p class="font-semibold">{{ copy.first_check }}　{{ firstFinding.group.heading }}　{{ firstFinding.finding.area }}</p>
+            <button class="mt-2 rounded bg-blue-800 px-4 py-3 text-sm font-medium text-white" type="button" @click="showFinding(firstFinding)">{{ copy.show_check }}</button>
+          </div>
           <section class="rounded-lg border bg-white p-4" aria-labelledby="preflight-areas">
             <h3 id="preflight-areas" class="font-semibold">{{ copy.areas_heading }}</h3>
             <ul class="mt-3 grid gap-x-5 gap-y-2 sm:grid-cols-2">
@@ -64,14 +80,14 @@ const groups = computed(() => [
           <section class="space-y-2 rounded-lg border bg-white p-4" aria-labelledby="preflight-daily">
             <h3 id="preflight-daily" class="font-semibold">{{ copy.daily }}</h3>
             <p v-if="!selected.days.length" class="text-sm text-slate-600">{{ copy.daily_empty }}</p>
-            <div v-for="group in groups" :key="group.heading" class="rounded border">
+            <div v-for="(group,g) in groups" :key="group.heading" class="rounded border">
               <details v-if="group.findings.length" :open="!group.date || group.level === 'blocked'">
                 <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm font-medium">
                   <span>{{ group.heading }}</span>
                   <span v-if="group.level" class="rounded px-2 py-1" :class="statusClass[group.level]">{{ copy.statuses[group.level] }}</span>
                 </summary>
                 <ul class="divide-y border-t px-3 text-sm">
-                  <li v-for="(finding, i) in group.findings" :key="i" class="space-y-1 py-2">
+                  <li v-for="(finding, i) in group.findings" :key="i" :id="'finding-'+g+'-'+i" tabindex="-1" class="space-y-1 py-2 focus:ring-2" >
                     <span class="font-medium">{{ finding.area }}</span>
                     <span class="ml-2 rounded px-2 py-1" :class="statusClass[finding.level]">{{ copy.statuses[finding.level] }}</span>
                     <p>{{ finding.message }}</p>
