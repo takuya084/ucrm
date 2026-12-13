@@ -13,13 +13,13 @@ class BillingBoardRemediesTest extends TestCase {
  protected function setUp():void {
   parent::setUp();$this->travelTo(Carbon::parse('2026-08-02 12:00:00','Asia/Tokyo'));
   $this->facility=Facility::create(['name'=>'【架空】修正確認施設','facility_code'=>'1234567890','area_category_code'=>'01','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
-  $this->actor=User::factory()->create();Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$this->actor->id,'name'=>'【架空】判断担当','role'=>'admin','is_active'=>true]);$this->actingAs($this->actor);
+  $this->actor=User::factory()->create(['email'=>'remedies-admin@example.test']);Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$this->actor->id,'name'=>'【架空】判断担当','role'=>'admin','is_active'=>true]);$this->actingAs($this->actor);
   require_once base_path('tests/Fixtures/guardian-print.php');$this->fixture=guardianPrintFixture($this->facility,2);
   $this->fixture['period']->update(['status'=>'draft']);$this->fixture['period']->billingDetails()->get()->each(fn($d)=>$d->update(['status'=>'draft']));
   foreach($this->fixture['invoices'] as $invoice)$invoice->update(['paid_amount'=>0,'paid_at'=>null,'payment_status'=>'unpaid']);
   foreach($this->fixture['children'] as $child)$child->update(['name'=>'【架空】'.$child->name]);
   $shift=MonthlyShift::create(['facility_id'=>$this->facility->id,'year'=>2026,'month'=>7]);
-  foreach(['leader','staff'] as $role){$staff=Staff::create(['facility_id'=>$this->facility->id,'user_id'=>User::factory()->create()->id,'name'=>'【架空】配置職員','role'=>$role,'is_active'=>true]);ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-07-01','work_type'=>'日勤']);}
+  foreach(['leader','staff'] as $role){$staff=Staff::create(['facility_id'=>$this->facility->id,'user_id'=>User::factory()->create(['email'=>'remedies-'.$role.'@example.test'])->id,'name'=>'【架空】配置職員','role'=>$role,'is_active'=>true]);ShiftEntry::create(['monthly_shift_id'=>$shift->id,'staff_id'=>$staff->id,'date'=>'2026-07-01','work_type'=>'日勤']);}
   config(['billing_workflow.required'=>true]);Storage::fake('local');
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
@@ -64,7 +64,7 @@ class BillingBoardRemediesTest extends TestCase {
   $this->assertCount(1,$this->state()['office_notices']);$this->act('prepare')->assertRedirect()->assertSessionHasNoErrors();$this->assertDatabaseCount('billing_exports',1);
  }
  public function test_other_facility_cannot_reuse_a_notice_confirmation_token():void {
-  $this->calculate();$notice=$this->insufficient();$other=Facility::create(['name'=>'【架空】別施設']);$actor=User::factory()->create();Staff::create(['facility_id'=>$other->id,'user_id'=>$actor->id,'name'=>'【架空】別担当','role'=>'admin','is_active'=>true]);$this->actingAs($actor);
+  $this->calculate();$notice=$this->insufficient();$other=Facility::create(['name'=>'【架空】別施設']);$actor=User::factory()->create(['email'=>'remedies-other@example.test']);Staff::create(['facility_id'=>$other->id,'user_id'=>$actor->id,'name'=>'【架空】別担当','role'=>'admin','is_active'=>true]);$this->actingAs($actor);
   $this->notice($notice)->assertNotFound();$this->assertDatabaseMissing('audit_logs',['action'=>'billing.notice_reviewed','facility_id'=>$other->id]);
  }
  public function test_missing_certificate_shows_nearby_dates_and_returns_to_the_same_board_after_repair():void {
@@ -104,7 +104,7 @@ class BillingBoardRemediesTest extends TestCase {
   $this->paidChange();$state=$this->ledger();$proposal=app(GuardianInvoiceCorrection::class)->proposal($this->facility->id,$this->fixture['invoices'][0]->fresh());$input=['kind'=>'opened','token'=>$state['token'],'row_token'=>$proposal['row_token'],'after'=>200,'reason'=>'【架空】確認','confirmed'=>true];
   $this->postJson(route('billing.board.invoice-correction.record',$this->fixture['invoices'][0]),array_replace($input,['after'=>999]))->assertUnprocessable();
   $this->postJson(route('billing.board.invoice-correction.record',$this->fixture['invoices'][0]),$input)->assertRedirect();$this->postJson(route('billing.board.invoice-correction.record',$this->fixture['invoices'][0]),$input)->assertUnprocessable();$this->assertDatabaseCount('guardian_invoice_correction_events',1);
-  $other=Facility::create(['name'=>'【架空】別施設']);$actor=User::factory()->create();Staff::create(['facility_id'=>$other->id,'user_id'=>$actor->id,'name'=>'【架空】別担当','role'=>'admin','is_active'=>true]);$this->actingAs($actor);
+  $other=Facility::create(['name'=>'【架空】別施設']);$actor=User::factory()->create(['email'=>'remedies-other@example.test']);Staff::create(['facility_id'=>$other->id,'user_id'=>$actor->id,'name'=>'【架空】別担当','role'=>'admin','is_active'=>true]);$this->actingAs($actor);
   $invoice=$this->fixture['invoices'][0];$this->get(route('billing.board.invoice-correction',$invoice))->assertForbidden();$this->postJson(route('billing.board.invoice-correction.record',$invoice),$input)->assertForbidden();$this->get(route('billing.board.invoice-correction.pdf',$invoice))->assertForbidden();
  }
  public function test_existing_financial_update_routes_cannot_overwrite_an_invoice_with_correction_history():void {
