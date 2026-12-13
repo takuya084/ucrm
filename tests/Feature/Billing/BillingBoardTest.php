@@ -44,6 +44,17 @@ class BillingBoardTest extends TestCase {
   $this->assertNull($record->fresh()->check_out_time);
  }
 
+ public function test_another_month_remains_visible_without_taking_over_the_current_month(): void
+ {
+  $board=$this->state();
+  $board['rows']=[];
+  $board['late']=[['month'=>'2026-06','child_id'=>$this->ids()[0],'name'=>'架空児童']];
+  $agenda=app(\App\Services\Billing\BillingAgenda::class)->project($board,$this->facility->id,null,true)['agenda'];
+  $this->assertNull($agenda['current']);
+  $this->assertSame('2026-06',$agenda['alerts'][0]['month']);
+  $this->assertStringContainsString('month=2026-06',$agenda['alerts'][0]['href']);
+ }
+
  public function test_next_work_review_precedes_preparation_and_office_blockers_prevent_recommending_it(): void
  {
   $this->closeAll();

@@ -2024,7 +2024,11 @@ test('guided ordinary month completes all nine stages with independent payments 
   }
   await boardAction(page,'請求書を作る')
   for(const i of [1,2])await readPDF(i,'保護者の請求書PDF')
-  await boardAction(page,'請求書の配布を記録する')
+  await page.getByTestId('start-current').click()
+  await expect(modal.getByTestId('delivery-papers').getByRole('link')).toHaveCount(2)
+  await modal.getByRole('button',{name:'請求書の配布を記録する',exact:true}).click()
+  await expect(modal).toBeHidden()
+  await expect(page.getByTestId('billing-agenda').getByRole('button',{name:'保護者の入金を照合'})).toHaveCount(2)
   for(const i of [1,2]){
     await page.getByRole('button',{name:/^待ち/}).click()
     await expand(i)
@@ -2043,10 +2047,14 @@ test('guided ordinary month completes all nine stages with independent payments 
   }
   await page.getByRole('button',{name:/^すべて/}).click()
   for(const i of [1,2])await readPDF(i,'代理受領通知書PDF')
-  await boardAction(page,'代理受領通知の配布を記録する')
+  await page.getByTestId('start-current').click()
+  await expect(modal.getByTestId('delivery-papers').getByRole('link')).toHaveCount(2)
+  await modal.getByRole('button',{name:'代理受領通知の配布を記録する',exact:true}).click()
+  await expect(modal).toBeHidden()
   await page.reload()
   await page.getByRole('button',{name:/^すべて/}).click()
   await expect(page.getByText('入金・通知完了',{exact:true})).toHaveCount(2)
+  await expect(page.getByTestId('billing-agenda')).toContainText('この月の作業は完了')
 })
 
 test('guided exception review preserves sibling cases through resubmission and claim submission',async({page})=>{

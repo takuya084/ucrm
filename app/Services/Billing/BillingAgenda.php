@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\BillingPreflightRecord;
 use App\Models\Facility;
+use Illuminate\Support\Str;
 
 /**
  * Read-only projection for the board GET. No write handler trusts this order,
@@ -35,11 +36,17 @@ final class BillingAgenda
         $blocked = $board['office_issues'] || collect($board['office_notices'])->contains('blocks_submission', true);
         $checks = $this->preflight($board, $facility);
         $new = fn ($key, $stage, $rank, $title, $why, $button, $mode, $extra = []) => $extra + compact('key', 'stage', 'rank', 'title', 'why', 'button', 'mode') + ['month' => $month];
-        $put = function (array $task) use (&$pending, &$waiting, &$alerts, $today) {
+        $put = function (array $task) use (&$pending, &$waiting, &$alerts, $today, $month) {
             $date = $task['due'] ?? null;
             $task['urgent'] = $date && $date <= $today->copy()->addDays(2)->toDateString();
             if ($task['urgent']) {
                 $task['rank'] = max(1, $task['rank'] - 8);
+            }
+            // A notice from a different month must not replace this month's waiting or completion.
+            if ($task['month'] !== $month) {
+                $alerts[] = $task;
+
+                return;
             }
             if (! empty($task['critical']) || $task['urgent']) {
                 $alerts[] = $task;
@@ -142,7 +149,11 @@ final class BillingAgenda
                 if ($wait) {
                     $extra['wait'] = 'external';
                 }
-                $list[] = $new($key, $stage, $rank, $item['title'], $why, $item['link'] ?? null, 'work', $extra);
+                $title = $item['title'];
+                if (in_array($type, ['return', 'claim'], true) && ! empty($item['detail'])) {
+                    $title .= '　'.Str::limit($item['detail'], 48);
+                }
+                $list[] = $new($key, $stage, $rank, $title, $why, $item['link'] ?? null, 'work', $extra);
             }
             if ($row['on_hold']) {
                 $list[] = $new('held', 'actual', 65, '保留理由を照合', $row['reason'] ?: '再開条件が整ったときだけ解除します。', '保留の内容を見る', 'row', $base + ['target' => 'hold']);
@@ -228,7 +239,9 @@ final class BillingAgenda
                     }
                     $wait = $i ? ($case->status === 'submitted' && ! $case->needsSubmissionCheck()) : $case->status === 'resubmitted';
                     $key = ($i ? 'claim' : 'return').'-'.$case->id;
-                    $put($new($key, 'acceptance', 85, ($i ? '過誤申立　'.$case->displayStatus() : '返戻　'.$case->status_label),
+                    $label = $i ? '過誤申立　'.$case->displayStatus() : '返戻　'.$case->received_at?->format('Y-m-d');
+                    $reason = $i ? $case->reason : $case->return_reason;
+                    $put($new($key, 'acceptance', 85, $label.'　'.Str::limit((string) $reason, 48),
                         '原月と通知の期限を照合してください。', '原月の案件を確認', 'link', [
                             'month' => $original, 'name' => $case->child?->name, 'critical' => ! $wait,
                             'href' => route($i ? 'billing.error-claims.index' : 'billing.returns.index', ['month' => $original, 'child_id' => $case->child_id, 'case_id' => $case->id]).'#'.$key,

@@ -34,13 +34,6 @@ const warnings=computed(()=>plan.value.alerts.filter(task=>task.key!==now.value?
    </div>
    <p v-else class="mt-1 font-semibold">{{t(plan.waiting.length?'plan_no_action':board.rows.length?'plan_finished':'plan_empty')}}</p>
   </div>
-  <div v-if="warnings.length" class="space-y-1 border-t border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-950" data-testid="plan-alerts">
-   <h3 class="font-bold">{{t('plan_alerts',{count:warnings.length})}}</h3>
-   <div v-for="task in warnings" :key="task.child+'-'+task.key" class="flex flex-wrap items-center justify-between gap-x-4">
-    <span>{{title(task)}}　{{task.due||''}} {{task.wait?t('work_'+task.wait):''}}</span>
-    <button type="button" v-if="task.button && !task.wait" class="py-2 font-semibold underline" :disabled="disabled" @click="$emit('begin',task)">{{t('plan_view')}}</button>
-   </div>
-  </div>
   <div class="flex flex-wrap gap-x-5 px-4 py-1 text-sm">
    <details v-for="[label,tasks] in queues" :key="label" :open="!now && label==='work_external'" class="open:w-full">
     <summary class="cursor-pointer py-3 font-medium text-blue-900">{{t(label)}} · {{tasks.length}}</summary>
@@ -53,6 +46,13 @@ const warnings=computed(()=>plan.value.alerts.filter(task=>task.key!==now.value?
     </ol>
    </details>
    <p class="py-3 text-slate-700">{{t('plan_done',{count:plan.complete})}}</p>
+  </div>
+  <div v-if="warnings.length" class="space-y-1 border-t border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-950" data-testid="plan-alerts">
+   <h3 class="font-bold">{{t('plan_alerts',{count:warnings.length})}}</h3>
+   <div v-for="task in warnings" :key="task.child+'-'+task.key" class="flex flex-wrap items-center justify-between gap-x-4">
+    <span>{{title(task)}}　{{task.due||''}} {{task.wait?t('work_'+task.wait):''}}</span>
+    <button type="button" v-if="task.button && (!task.wait || task.month!==board.month)" class="py-2 font-semibold underline" :disabled="disabled" @click="$emit('begin',task)">{{task.month===board.month?t('plan_view'):task.button}}</button>
+   </div>
   </div>
  </section>
 </template>
