@@ -52,6 +52,9 @@ class BillingBoardTest extends TestCase {
   $agenda=app(\App\Services\Billing\BillingAgenda::class)->project($board,$this->facility->id,null,true)['agenda'];
   $this->assertNull($agenda['current']);
   $this->assertSame('2026-06',$agenda['alerts'][0]['month']);
+  $step=app(\App\Services\Billing\BillingAgenda::class)->project($board,$this->facility->id,null,true)['flow'][0];
+  $this->assertSame(1,$step['other_months']);
+  $this->assertSame(0,$step['alerts']);
   $this->assertStringContainsString('month=2026-06',$agenda['alerts'][0]['href']);
  }
 

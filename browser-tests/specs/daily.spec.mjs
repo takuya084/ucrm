@@ -1894,7 +1894,8 @@ test('phase 6 billing tutorial shows ordered checklist with steps and keeps the 
 test('future-month closing explains its opening date and disables main, row and batch actions',async({page})=>{
  fixture('billing-board');const future=fixture('billing-close-future');await login(page,'admin');await visit(page,'/billing/workflow?month='+future.month,'請求ボード');
  const notice=page.getByTestId('close-availability');await expect(notice).toContainText(future.close_label);await expect(notice).toContainText('対象月が終わるまでは');
- await openPanel(page.getByTestId('other-actions'))
+ await expect(page.getByTestId('other-actions')).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'実績を締める',exact:true})).toBeVisible()
  await expect(page.getByRole('button',{name:'実績を締める',exact:true})).toBeDisabled();
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'実績を確認',exact:true}).click();
  await expect(child.getByRole('button',{name:'実績を締める',exact:true})).toBeDisabled();

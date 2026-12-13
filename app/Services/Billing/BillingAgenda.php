@@ -256,8 +256,9 @@ final class BillingAgenda
         $first = null;
         foreach ($board['flow'] as &$step) {
             $ids = $focus ? array_intersect($step['scope_ids'], [$focus]) : $step['scope_ids'];
-            $step['alerts'] = count(array_filter($alerts, fn ($a) => $a['stage'] === $step['key']
-                && (!empty($a['critical']) || $a['month'] !== $month || ($a['urgent'] && str_starts_with($a['key'], 'cap:')))));
+            $step['other_months'] = count(array_filter($alerts, fn ($a) => $a['stage'] === $step['key'] && $a['month'] !== $month));
+            $step['alerts'] = count(array_filter($alerts, fn ($a) => $a['stage'] === $step['key'] && $a['month'] === $month
+                && (!empty($a['critical']) || ($a['urgent'] && str_starts_with($a['key'], 'cap:')))));
             if ($step['alerts'] && !in_array($step['status'], ['complete', 'none'], true)) {
                 $step['status'] = 'problem';
             }

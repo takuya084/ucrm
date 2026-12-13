@@ -92,7 +92,7 @@ const current=computed(()=>tasks.value.find(visibleTask))
 const groupTask=computed(()=>tasks.value.find(t=>['action','exports','notices'].includes(t.mode)||t.key==='office'))
 const across=computed(()=>props.board.agenda.alerts.filter(t=>t.month!==props.board.month&&t.stage===keyNow.value))
 const grid=computed(()=>({'--count':columns[keyNow.value].length}))
-const manual=computed(()=>!focusedRow.value&&['prepare','close'].includes(primary.value.action)&&actionStage[primary.value.action]===keyNow.value&&primary.value.action!==groupTask.value?.key)
+const manual=computed(()=>!focusedRow.value&&primary.value.action==='prepare'&&actionStage[primary.value.action]===keyNow.value&&primary.value.action!==groupTask.value?.key)
 function selectStage(key){
  if(isEditing.value){editError.value=t('work_editing');nextTick(()=>locate('edit-error'));return}
  stageFilter.value=key
@@ -317,7 +317,8 @@ const batchOptions=computed(()=>{
       <p v-else-if="complete && stage.total" class="text-sm text-emerald-900">{{t(board.flow.every(s=>s.done===s.total)?'plan_finished':'sheet_closed')}}</p>
      </div>
      <button v-if="groupTask && visibleTask(groupTask) && (!batch||!selectedRows.length)" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="begin(groupTask)">{{groupTask.button}}</button>
-     <button v-else-if="complete && nextStage" type="button" class="rounded-lg bg-blue-800 px-4 py-3 font-bold text-white" @click="selectStage(nextStage.key);nextTick(()=>locate('plan'))">{{t('sheet_next',{title:nextStage.title})}}</button>
+     <button v-else-if="keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
+     <button v-else-if="complete && nextStage"  type="button" class="rounded-lg bg-blue-800 px-4 py-3 font-bold text-white" @click="selectStage(nextStage.key);nextTick(()=>locate('plan'))">{{t('sheet_next',{title:nextStage.title})}}</button>
     </div>
    <div v-if="keyNow==='actual'&&!board.close_available&&board.rows.some(row=>row.action==='close')" id="close-availability" data-testid="close-availability" role="status" class="border-b px-4 py-2 text-sm text-blue-950"><p>{{board.close_notice}}</p><p v-if="board.practice_close_hint" class="mt-2">{{board.practice_close_hint}}</p></div>
    <div v-if="keyNow==='submission'&&pendingExports.length" id="exports" tabindex="-1" class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm"><p class="font-semibold">{{t('ui_8feb05313a')}}</p><ul class="mt-2 space-y-2"><li v-for="file in pendingExports" :key="file.id" class="flex flex-wrap items-center gap-3"><a :href="route('billing.board.download',file.id)" class="text-blue-800 underline">{{file.child_ids?.length||t('ui_b8e1cf9f89')}}{{t('ui_14ebd81073')}}</a><button type="button" class="text-blue-800 underline" @click="start('send',file.child_ids||[],{export_id:file.id})">{{t('ui_98c1687b6e')}}</button></li></ul><p class="mt-2 text-xs text-slate-600">{{t('ui_ce7176014b')}}</p></div>
