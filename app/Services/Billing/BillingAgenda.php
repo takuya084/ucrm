@@ -177,7 +177,7 @@ final class BillingAgenda
                 }
                 $label = BillingGuide::text(self::LABELS[$action]);
                 $entry = $new($action, $stage, $rank, $label, $why, $label, 'action', $base + ['ids' => [$id]] + (in_array($action, ['prepare', 'send'], true) ? $due : []));
-                if (! ($checks[$id]['blocked'] ?? false) && ! ($action === 'invoice' && $row['acceptance']['needed'])) {
+                if (! ($checks[$id]['blocked'] ?? false) && ! (in_array($action, ['invoice', 'deliver'], true) && $row['acceptance']['needed'])) {
                     $list[] = $entry;
                 }
             }
@@ -252,12 +252,30 @@ final class BillingAgenda
         usort($pending, self::compare(...));
         usort($alerts, self::compare(...));
         $current = array_shift($pending);
+        // A critical exception stays visible on its own tab. It cannot silently skip an unfinished stage.
+        $first = null;
         foreach ($board['flow'] as &$step) {
-            $step['current'] = $current && $step['key'] === $current['stage'] && $month === $current['month'];
+            $ids = $focus ? array_intersect($step['scope_ids'], [$focus]) : $step['scope_ids'];
+            $step['alerts'] = count(array_filter($alerts, fn ($a) => $a['stage'] === $step['key']
+                && (!empty($a['critical']) || $a['month'] !== $month || ($a['urgent'] && str_starts_with($a['key'], 'cap:')))));
+            if ($step['alerts'] && !in_array($step['status'], ['complete', 'none'], true)) {
+                $step['status'] = 'problem';
+            }
+            if (!$first && array_diff($ids, $step['completed_ids'])) {
+                $first = $step['key'];
+            }
+            $step['current'] = $first === $step['key'];
+        }
+        if (!$first) {
+            $first = $current['stage'] ?? ($complete ? 'proxy' : 'actual');
+            foreach ($board['flow'] as &$step) {
+                $step['current'] = $step['key'] === $first;
+            }
         }
         unset($step);
         if ($board['last_action']) {
-            $board['last_action']['next'] = $current['title'] ?? null;
+            $next = collect([$current, ...$pending, ...$waiting])->firstWhere('stage', $first);
+            $board['last_action']['next'] = $next['title'] ?? null;
         }
         $board['agenda'] = compact('current', 'pending', 'waiting', 'alerts', 'complete');
 

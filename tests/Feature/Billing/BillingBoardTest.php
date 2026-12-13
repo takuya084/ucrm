@@ -718,6 +718,14 @@ class BillingBoardTest extends TestCase {
   $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
   $items=collect($row['work'])->keyBy('key');
   $this->assertSame('actual',$row['progress']);
+  $plan=app(\App\Services\Billing\BillingAgenda::class)->project($this->state(),$this->facility->id,null,true);
+  $flow=collect($plan['flow'])->keyBy('key');
+  $this->assertSame(['actual'],$flow->where('current',true)->keys()->all());
+  foreach(['actual','calculation','submission','acceptance'] as $key){
+   $this->assertNotContains($id,$flow[$key]['completed_ids']);
+   $this->assertSame(0,$flow[$key]['done']);
+  }
+  $this->assertGreaterThan(0,$flow['acceptance']['alerts']);
   $this->assertSame('external',$items['return:'.$return->id]['kind']);
   $this->assertSame('fix',$items['return:'.$open->id]['kind']);
   $this->assertSame('check',$items['claim:'.$claim->id]['kind']);

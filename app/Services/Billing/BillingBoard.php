@@ -167,6 +167,9 @@ final class BillingBoard
     'returned'=>$returned,'correction'=>$correction,'calculated'=>$calculated,'calculation_hash'=>$calculationHash,'on_hold'=>(bool)$case?->on_hold,'finalized'=>$finalized,'submitted'=>$submitted,'actual'=>$actual,'role'=>$role,'tasks'=>$childTasks,
     'service_type'=>$detail?->service_type,'invoice_id'=>$invoice?->id,'detail_id'=>$detail?->id,'total_amount'=>$detail?->total_amount,'before_cap'=>$detail?->copayment_amount,
     'copayment'=>$detail?->copayment_cap_applied,'insurance'=>$detail?->insurance_amount,'guardian_paid'=>$effectivePaid,'guardian_total'=>$effectiveTotal,
+    'invoice_delivered'=>(bool)($deliveries->get($id)['done']??false),
+    'proxy_delivered'=>(bool)($proxies->get($id)['done']??false),
+    'guardian_received'=>(bool)($invoice&&($invoice->isPaid()||(int)$invoice->total_amount===0||($invoiceCorrection&&$invoiceCorrection['closed']&&$invoiceCorrection['balance']===0))),
     'invoice_correction'=>$invoiceCorrection?array_intersect_key($invoiceCorrection,array_flip(['open','closed','cancelled','balance'])):null,'proxy_ready'=>(bool)($proxies->get($id)['can_record']??false)&&!($proxies->get($id)['done']??false),'grant_ready'=>$this->grantReady($case,$detail,$overview),'grant_amount'=>$case?->grant_amount,'grant_date'=>$case?->grant_date,'acceptance'=>$acceptance,
     'list_deadline'=>$tomorrow->copy()->day(config('billing_workflow.list_day'))->toDateString(),
     'result_deadline'=>$tomorrow->copy()->day(config('billing_workflow.result_day'))->toDateString()];

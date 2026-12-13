@@ -15,6 +15,8 @@ let unexpectedExternal;
 
 
 async function openPanel(panel){
+ const outer=panel.locator('xpath=ancestor::details[@data-testid="supplements"]')
+ if(await outer.count())await openPanel(outer)
  const summary=panel.locator(':scope > summary')
  if(await panel.getAttribute('open')===null)await summary.click()
  await expect(panel).toHaveAttribute('open','')
@@ -25,6 +27,7 @@ async function enableBatch(page){
  await expect(page.getByTestId('batch-toggle')).toHaveAttribute('aria-pressed','true')
 }
 async function showAction(page,label){
+ await expect(page.getByTestId("billing-agenda")).toBeVisible()
  if(!(await page.getByRole('button',{name:label,exact:true}).count()))await openPanel(page.getByTestId('other-actions'))
 }
 async function boardAction(page,label){
@@ -168,7 +171,7 @@ test('billing board shows affected children without duplicate steps and edits ac
  await expect(page.getByText('実績の修正が必要',{exact:true})).toHaveCount(2);
  await expect(page.getByRole('button',{name:'実績を締める',exact:true})).toHaveCount(0);
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});
- await child.getByRole('button',{name:'入力漏れを修正',exact:true}).click();
+ await child.getByRole('button',{name:'日別の実績を見る',exact:true}).click();
  await child.getByRole('button',{name:'修正',exact:true}).click();
  await child.getByLabel('実際の退所',{exact:true}).fill('17:05');
  await child.getByRole('button',{name:'この実績を保存',exact:true}).click();
@@ -1435,6 +1438,7 @@ await enableBatch(page)
  await expect(page.getByText('次に行うこと',{exact:true})).toHaveCount(1);
  await boardCloseAndCalculate(page);await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
  await page.reload();await expect(page.getByText('提出可',{exact:true})).toHaveCount(2);
+ await openPanel(page.getByTestId('supplements'))
  await page.getByText('書類の一括印刷・出力履歴・詳しい設定',{exact:true}).click();
  await page.getByRole('link',{name:'上限管理の明細',exact:true}).click();
  await expect(page.locator('input[type=month]')).toHaveValue('2026-07');
@@ -1497,11 +1501,25 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  await expect(csvGuide).toContainText('対象の児童と利用月の審査結果を確認');
  await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();
  await expect(modal).not.toBeVisible();
- await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(2);await expect(page.getByRole('button',{name:/^保留/})).toContainText('1');
+ await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(2);await expect(page.getByTestId('billing-flow-map').locator('[data-stage="actual"]')).toContainText('保留 1')
+ await expect(page.getByRole('button',{name:/^保留/})).toHaveCount(0)
  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/board-prepared-${testInfo.project.name}.png`,fullPage:true});
  const downloadPromise=page.waitForEvent('download');await page.getByRole('link',{name:'2名の提出用ZIPをダウンロード',exact:true}).click();const download=await downloadPromise;const path=await download.path();expect(statSync(path).size).toBeLessThan(2*1024*1024);expect(readFileSync(path).subarray(0,2).toString()).toBe('PK');
- await boardAction(page,'送信したことを記録する');await expect(page.getByText('保護者へ配布待ち',{exact:true})).toHaveCount(2);
+ await boardAction(page,'送信したことを記録する')
+ await expect(page.getByTestId('billing-flow-map').locator('[data-stage="acceptance"]')).toHaveAttribute('aria-pressed','true')
+ await expect(page.getByRole('button',{name:'請求書の配布を記録する',exact:true})).toHaveCount(0)
+ for(const number of ['01','02']){
+  const row=page.getByRole('article',{name:'架空配布児童 '+number+'の請求'})
+  await row.locator('[data-task="receipt"]').click()
+  await expect(modal.getByRole('combobox',{name:'受付結果'})).toHaveValue('')
+  await modal.getByRole('combobox',{name:'受付結果'}).selectOption({label:'受付完了・エラーなし'})
+  await modal.getByRole('button',{name:'受付結果を記録する'}).click()
+  await expect(modal).toBeHidden()
+ }
+ await expect(page.getByText('保護者へ配布待ち',{exact:true})).toHaveCount(2);
  await boardAction(page,'請求書の配布を記録する');await page.getByRole('button',{name:/^待ち/}).click();await expect(page.getByText('保護者の入金待ち',{exact:true})).toHaveCount(2);
+ await page.getByTestId('billing-flow-map').locator('[data-stage="actual"]').click()
+ await expect(page.getByRole('button',{name:/^保留/})).toContainText('1')
  await page.getByRole('button',{name:/^保留/}).click();const child=page.getByRole('article',{name:'架空配布児童 03の請求',exact:true});await child.getByRole('button',{name:'保留理由を確認',exact:true}).click();await expect(child).toContainText('架空：相手事業所からの結果待ち');
  await child.getByRole('button',{name:'保留を解除して請求を再開',exact:true}).click();modal=page.getByRole('dialog');await modal.getByRole('button',{name:'保留を解除する',exact:true}).click();await expect(modal).not.toBeVisible();
  await page.getByRole('button',{name:/^要対応/}).click();await boardCloseAndCalculate(page);await boardAction(page,'確定して提出データを作る');await expect(page.getByRole('link',{name:'1名の提出用ZIPをダウンロード',exact:true})).toBeVisible();
@@ -1512,17 +1530,32 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
 test('phase 1 cap waiting counts and visible rows are disjoint and match their tabs',async({page})=>{
  fixture('billing-paperwork');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');await boardCloseAndCalculate(page);
  const tabs=page.getByRole('navigation',{name:'請求状況で絞り込み',exact:true});
- await expect(tabs.getByRole('button',{name:/^要対応/})).toHaveText('要対応 1');await expect(tabs.getByRole('button',{name:/^待ち/})).toHaveText('待ち 1');await expect(page.getByRole('article')).toHaveCount(1);
+ // One child requires cap management. The other is already ready for submission.
+ await expect(tabs.getByRole('button',{name:/^要対応/})).toHaveText('要対応 0')
+ await expect(tabs.getByRole('button',{name:/^待ち/})).toHaveText('待ち 1')
+ await expect(page.getByRole('article')).toHaveCount(1)
+ await tabs.getByRole('button',{name:/^要対応/}).click()
+ await expect(page.getByRole('article')).toHaveCount(0)
  await tabs.getByRole('button',{name:/^待ち/}).click();await expect(page.getByRole('article')).toHaveCount(1);await expect(page.getByRole('article')).toContainText('架空配布児童 01');
- await tabs.getByRole('button',{name:/^すべて/}).click();await expect(page.getByRole('article')).toHaveCount(2);
+ await tabs.getByRole('button',{name:/^すべて/}).click()
+ await expect(page.getByRole('article')).toHaveCount(1)
+ const map=page.getByTestId('billing-flow-map')
+ await map.locator('[data-stage="submission"]').click()
+ await expect(page.getByRole('article')).toHaveCount(2)
+ await expect(tabs.getByRole('button',{name:/^要対応/})).toHaveText('要対応 1')
+ await tabs.getByRole('button',{name:/^要対応/}).click()
+ await expect(page.getByRole('article')).toHaveCount(1)
+ await expect(page.getByRole('article')).toContainText('架空配布児童 02')
+ await map.locator('[data-stage="cap"]').click()
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'必要な書類を確認',exact:true}).click();await expect(child.getByRole('button',{name:'確認を取り消す',exact:true})).toHaveCount(0);
 });
 test('phase 1 overpayment has a visible warning and a review link while hold actions are hidden',async({page})=>{
  fixture('billing-workflow');fixture('billing-ux-overpay');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
+ await page.getByTestId('billing-flow-map').locator('[data-stage="guardian_payment"]').click()
  const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await expect(child).toContainText('入金記録が請求額を600円超えています。');await child.getByRole('button',{name:'入金記録の超過を確認',exact:true}).click();
  await expect(child.getByRole('button',{name:'今月は請求しない（月遅れにする）',exact:true})).toHaveCount(0);await expect(child.getByRole('link',{name:'請求書・入金記録を確認',exact:true})).toHaveAttribute('href',/billing\/workflow\/invoices\/\d+\/payment-review/);
- await enableBatch(page)
- await page.getByLabel('架空配布児童 01を選択',{exact:true}).check();await expect(page.getByRole('button',{name:'月遅れにして保留する',exact:true})).toHaveCount(0);await child.getByRole('link',{name:'請求書・入金記録を確認',exact:true}).click();await expect(page.getByRole('heading',{name:'請求書・入金記録の確認',exact:true})).toBeVisible();await expect(page.getByTestId('review-paid')).toHaveText('800円');await expect(page.locator('input[type=number]')).toHaveCount(0);await expect(page.getByRole('link',{name:'請求ボードへ戻る',exact:true})).toHaveAttribute('href',/2026-07/);
+ await expect(page.getByTestId('batch-toggle')).toHaveCount(0)
+ await expect(child.getByRole('checkbox')).toHaveCount(0);await expect(page.getByRole('button',{name:'月遅れにして保留する',exact:true})).toHaveCount(0);await child.getByRole('link',{name:'請求書・入金記録を確認',exact:true}).click();await expect(page.getByRole('heading',{name:'請求書・入金記録の確認',exact:true})).toBeVisible();await expect(page.getByTestId('review-paid')).toHaveText('800円');await expect(page.locator('input[type=number]')).toHaveCount(0);await expect(page.getByRole('link',{name:'請求ボードへ戻る',exact:true})).toHaveAttribute('href',/2026-07/);
 });
 test('phase 1 duplicate names show only the selected certificate suffix when kana also matches',async({page})=>{
  fixture('billing-workflow');fixture('billing-ux-duplicate');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
@@ -1532,7 +1565,7 @@ test('phase 1 duplicate names show only the selected certificate suffix when kan
 
 test('phase 2 board explains problems and actions without exposing machine diagnostics',async({page})=>{
  fixture('billing-workflow-issues');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-07','請求ボード');
- const child=page.getByRole('article').first();await child.getByRole('button',{name:/入力漏れを修正|実績を確認|計算条件を確認|必要な書類を確認/}).first().click();
+ const child=page.getByRole('article').first();await child.getByRole('button',{name:/日別の実績を見る|実績を確認|計算条件を確認|必要な書類を確認/}).first().click();
  await openPanel(child.getByTestId('diagnosis'))
  const issue=child.getByTestId('billing-issue');await expect(issue).toBeVisible();
  for(const text of ['なぜ確認が必要か','直す・確認する方法','確認した後','次から防ぐには'])await expect(issue.getByText(text,{exact:true})).toBeVisible();
@@ -1542,6 +1575,7 @@ test('phase 2 board explains problems and actions without exposing machine diagn
  await openPanel(child.getByTestId('advice'))
  const guide=child.getByTestId('billing-action-guide').first();await expect(guide).toHaveAttribute('open','');
  for(const text of ['変わること','取り消し・訂正','外で次にすること','なぜ今行うか'])await expect(guide.getByText(text,{exact:true})).toBeVisible();
+ await openPanel(page.getByTestId('supplements'))
  const reference=page.getByTestId('billing-reference');await reference.getByText('作業・書類の意味を確認',{exact:true}).click();
  const doc=reference.locator('details').filter({has:page.getByText('利用者負担額一覧表',{exact:true})});await doc.locator('summary').click();await expect(doc).toContainText('上限管理をする事業所');
 });
@@ -1662,7 +1696,7 @@ test('phase 4 flow map, calendar, glossary and before/after explanations guide a
  await expect(page.getByTestId('billing-calendar')).toContainText('自治体・国保連の案内を確認してください');
  // Pressing a stage filters to its children and opens its explanation.
  await map.locator('[data-stage="actual"]').click();await expect(page.getByTestId('billing-stage-filter')).toBeVisible();
- const stage=page.getByTestId('billing-flow-stage');await expect(stage.getByText('よくある間違い',{exact:true})).toBeVisible();
+ await openPanel(page.getByTestId('supplements'));const stage=page.getByTestId('billing-flow-stage');await expect(stage.getByText('よくある間違い',{exact:true})).toBeVisible();
  await map.locator('[data-stage="submission"]').click();
  await stage.getByTestId('glossary-term').filter({hasText:'電子請求受付システム'}).first().click();
  await expect(stage.getByRole('note')).toContainText('国保連へ送る');
@@ -1679,7 +1713,7 @@ test('phase 4 flow map, calendar, glossary and before/after explanations guide a
  await done.getByRole('button',{name:'この案内を閉じる',exact:true}).click();await expect(done).toHaveCount(0);
  // L4: brief mode collapses explanations; the setting is saved on the server for this user only.
  await page.getByRole('button',{name:'簡潔',exact:true}).click();await expect(page.getByRole('button',{name:'簡潔',exact:true})).toHaveAttribute('aria-pressed','true');
- await page.reload();await expect(page.getByRole('button',{name:'簡潔',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.reload();await openPanel(page.getByTestId('supplements'));await expect(page.getByRole('button',{name:'簡潔',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByTestId('billing-calendar')).not.toHaveAttribute('open','');
  await page.getByRole('button',{name:'詳しく',exact:true}).click();await expect(page.getByRole('button',{name:'詳しく',exact:true})).toHaveAttribute('aria-pressed','true');
 });
@@ -1734,7 +1768,8 @@ test('billing board keeps controls reachable at tablet and zoom widths with keyb
   await expect(actual).toContainText('いまここ');
   await expect(page.getByTestId('billing-stage-filter')).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('billing-stage-filter')).toHaveCount(0);
+  await expect(page.getByTestId('billing-stage-filter')).toBeVisible()
+  await expect(actual).toHaveAttribute('aria-pressed','true')
   for(let i=1;i<=9;i++)await page.keyboard.press('Tab')
   await expect(close).toBeFocused();
   await expect(selectAll).toHaveCount(0)
@@ -1835,6 +1870,7 @@ test('phase 6 billing tutorial shows ordered checklist with steps and keeps the 
  await page.getByRole('button',{name:'ログイン',exact:true}).click();await expect(page.getByRole('heading',{name:'今日の業務',exact:true})).toBeVisible()
  await visit(page,'/billing/workflow?month=2026-11','請求ボード')
  await expect(page.getByRole('article',{name:'【練習】普段の月 01の請求',exact:true})).toBeVisible()
+ await openPanel(page.getByTestId('supplements'))
  await page.getByTestId('billing-experience-link').click()
  await expect(page.getByRole('heading',{name:'請求業務のチュートリアル',exact:true})).toBeVisible()
  await expect(page.getByTestId('experience-private-note')).toContainText('あなただけが見られます')
@@ -1925,7 +1961,7 @@ test('guided repair targets the missing checkout, rechecks and proceeds only on 
   await login(page)
   await visit(page,'/billing/workflow?month=2026-07','請求ボード')
   const row=page.getByRole('article',{name:'架空配布児童 01の請求'})
-  await row.getByRole('button',{name:'入力漏れを修正',exact:true}).click()
+  await row.getByRole('button',{name:'日別の実績を見る',exact:true}).click()
   await expect(row).toContainText('2026-07-01 退所時刻が未入力')
   await row.getByRole('button',{name:'退所時刻を照合して修正'}).click()
   const field=row.getByLabel('実際の退所',{exact:true})
@@ -1944,6 +1980,10 @@ test('guided repair targets the missing checkout, rechecks and proceeds only on 
   await expect(modal).not.toContainText('架空配布児童 02')
   await modal.getByRole('button',{name:'実績を締める',exact:true}).click()
   await expect(modal).not.toBeVisible()
+  await expect(row.locator('[data-column="5"]')).toContainText('○ 締め済')
+  await expect(row.getByRole('button',{name:'請求を計算する',exact:true})).toHaveCount(0)
+  await page.getByTestId('billing-flow-map').locator('[data-stage="calculation"]').click()
+  await row.getByRole('button',{name:'計算条件を確認',exact:true}).click()
   await expect(row.getByRole('button',{name:'請求を計算する',exact:true})).toBeVisible()
 })
 
@@ -1958,7 +1998,8 @@ test('guided guardian check returns from the selected day with search and stage 
   await row.getByRole('button',{name:'実績を確認',exact:true}).click()
   await openPanel(row.getByTestId('other-work'))
   await row.locator('summary').filter({hasText:'保護者が未確認の実績'}).click()
-  await row.getByTestId('guardian-day').click()
+  await expect(row.getByTestId('guardian-day')).toHaveAttribute('href',/guardian-confirmations-.*2026-11-30/)
+  await row.locator('[data-task="guardian:2026-11-30"]').click()
   const day=page.locator('li[id^="guardian-"][id$="2026-11-30"]')
   await expect(day).toHaveCount(1)
   await expect(day).toContainText('架空配布児童 02')
@@ -1970,7 +2011,10 @@ test('guided guardian check returns from the selected day with search and stage 
   await day.getByLabel('確認・連絡した保護者（氏名・続柄など）').fill('架空の保護者')
   await day.getByRole('button',{name:'記録を保存'}).click()
   await expect(day).toHaveCount(0)
-  await page.getByTestId('resume-board').click()
+  await expect(page.getByTestId('resume-board')).toBeVisible()
+  await page.getByRole('navigation',{name:'パンくず'}).getByRole('link',{name:/2026-11.*利用実績の確認・締め/}).click()
+  await expect(row.locator('[data-column="4"]')).toContainText('○ 1日確認')
+  await expect(row.locator('[data-task="guardian:2026-11-30"]')).toHaveCount(0)
   await expect(page.locator('#review-result')).toContainText('解消した課題')
   await expect(page.locator('#review-result')).toContainText('2026-11-30 保護者')
   await expect(search).toHaveValue('児童 02')
@@ -2047,6 +2091,11 @@ test('guided ordinary month completes all nine stages with independent payments 
     await child.getByLabel('入金額（累計・円）').fill('100')
     await child.getByLabel('入金日',{exact:true}).fill('2026-08-02')
     await child.locator('form').getByRole('button',{name:'入金を記録',exact:true}).click()
+    await expect(child.locator('[data-column="1"]')).toContainText('○ 100円')
+  }
+  await map.locator('[data-stage="grant"]').click()
+  for(const i of [1,2]){
+    const child=row(i)
     await expect(child).toContainText('国保連の入金待ち')
     await expand(i)
     await expect(child.getByRole('link',{name:'代理受領通知書PDF'})).toHaveCount(0)
@@ -2056,6 +2105,7 @@ test('guided ordinary month completes all nine stages with independent payments 
     await expect(modal).toBeHidden()
   }
   await page.getByRole('button',{name:/^すべて/}).click()
+  await map.locator('[data-stage="proxy"]').click()
   for(const i of [1,2])await readPDF(i,'代理受領通知書PDF')
   await page.getByTestId('start-current').click()
   await expect(modal.getByTestId('delivery-papers').getByRole('link')).toHaveCount(2)
@@ -2073,6 +2123,15 @@ test('guided exception review preserves sibling cases through resubmission and c
   await login(page)
   await visit(page,'/billing/workflow?month=2026-11','請求ボード')
   const row=page.getByRole('article',{name:'架空配布児童 01の請求'})
+  const map=page.getByTestId('billing-flow-map')
+  await expect(map.locator('[data-stage="actual"]')).toContainText('0/3名 完了')
+  await expect(map.locator('[data-stage="actual"]')).toContainText('いまここ')
+  await expect(map.locator('[data-stage="acceptance"]')).not.toContainText('いまここ')
+  await expect(map.locator('[data-stage="acceptance"]')).toContainText('要確認')
+  await expect(row).not.toContainText('架空の返戻Ａ')
+  await map.locator('[data-stage="acceptance"]').click()
+  await expect(map.locator('[aria-pressed="true"]')).toHaveCount(1)
+  await expect(map.locator('[data-stage="acceptance"]')).toContainText('いまここ')
   await row.locator('button[aria-expanded]').first().click()
   const first=row.locator('[data-work]').filter({hasText:'架空の返戻Ａ'})
   const second=row.locator('[data-work]').filter({hasText:'架空の返戻Ｂ'})
@@ -2143,7 +2202,7 @@ test('guided missing day requires an explicit decision and registers only the se
   await login(page)
   await visit(page,'/billing/workflow?month=2026-11','請求ボード')
   const row=page.getByRole('article',{name:'架空配布児童 01の請求'})
-  await row.getByRole('button',{name:'入力漏れを修正',exact:true}).click()
+  await row.getByRole('button',{name:'日別の実績を見る',exact:true}).click()
   await expect(row).toContainText('2026-11-28 送迎予定あり・出欠の登録なし')
   await row.getByRole('button',{name:'原簿と照合し出欠を登録'}).click()
   const field=row.getByLabel('原簿で確認した出欠')
@@ -2193,8 +2252,16 @@ test('agenda opens one exact field before closing day and rechecks without anoth
   const writes=[]
   page.on('request',r=>{if(r.method()!=='GET')writes.push(r.method())})
   const plan=page.getByTestId('billing-agenda')
-  await expect(plan).toContainText('今、あなたがすること')
-  await expect(plan).toContainText('【練習】普段の月 01　2026-12-03 退所時刻が未入力')
+  await expect(page.getByText('今、あなたがすること',{exact:true})).toHaveCount(0)
+  await expect(plan.getByRole('heading').first()).toContainText('利用実績の確認・締め')
+  await expect(plan.getByTestId('start-current')).toHaveAccessibleName(/【練習】普段の月 01.*2026-12-03 退所時刻が未入力/)
+  const checkoutCell=plan.getByRole('article',{name:'【練習】普段の月 01の請求'}).locator('[data-column="2"]')
+  await expect(checkoutCell).toContainText('×')
+  await expect(page.locator('[data-testid=supplements]')).not.toHaveAttribute('open','')
+  await expect(page.getByTestId('billing-glossary')).not.toBeVisible()
+  await expect(plan.getByRole('article').first().locator('[data-column="1"]')).toContainText('○ 入力済')
+  await expect(plan.getByRole('article').first().locator('[data-column="1"] button')).toHaveCount(0)
+  await expect(plan.getByRole('article').first().locator('[data-task^="record:"]')).toHaveCount(1)
   await expect(page.getByRole('article').getByRole('checkbox')).toHaveCount(0)
   await page.setViewportSize({width:320,height:256})
   await page.getByTestId('start-current').focus()
@@ -2215,7 +2282,9 @@ test('agenda opens one exact field before closing day and rechecks without anoth
   await form.getByRole('button',{name:'この実績を保存'}).click()
   const result=page.locator('#review-result')
   await expect(result).toContainText('解消した課題')
-  await expect(plan).not.toContainText('退所時刻が未入力')
+  await expect(plan.getByRole('article').filter({hasText:'退所時刻が未入力'})).toHaveCount(0)
+  await expect(checkoutCell).toContainText('○ 入力済')
+  await expect(checkoutCell.getByRole('button')).toHaveCount(0)
   await expect(result).toContainText('次の作業')
   await expect(result).toContainText('2027-01-01')
   expect(writes).toEqual(['PATCH'])
@@ -2229,7 +2298,7 @@ test('guided December 3 repair leaves correct days unchanged and still waits for
   await login(page)
   await visit(page,'/billing/workflow?month=2026-12','請求ボード')
   const row=page.getByRole('article',{name:'【練習】普段の月 01の請求'})
-  await row.getByRole('button',{name:'入力漏れを修正',exact:true}).click()
+  await row.getByRole('button',{name:'日別の実績を見る',exact:true}).click()
   await expect(row).toContainText('2026-12-03 退所時刻が未入力')
   const days=row.getByTestId('actual-review').locator('tbody tr')
   const original=await days.allTextContents()

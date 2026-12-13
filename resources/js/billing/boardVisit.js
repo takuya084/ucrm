@@ -67,7 +67,7 @@ export function compare(before, row) {
       || item.key.startsWith('cap:') && row.tasks.some(t=>'cap:'+t.key===item.key && t.done)
       || item.key==='changed' && row.actual.done
       || item.key.startsWith('correction:') && row.invoice_correction?.closed
-      || item.key==='receipt' && row.acceptance.status==='accepted'
+      || item.key==='receipt' && row.submitted && row.progress!=='rejected' && row.acceptance.status==='accepted'
       || item.key.startsWith('return:') && row.resolved_returns.includes(Number(item.key.slice(7)))
       || item.key==='opening'
       || item.key.startsWith('missing:') && row.actual.snapshot[0].some(r=>r.date===item.key.slice(8))
@@ -124,16 +124,17 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
       return
     }
     const month=props.board.month
-    const anchor=document.activeElement?.closest('[data-work]')
+    const anchor=document.activeElement?.closest('[data-work],[data-cell]')
     const key=anchor?.dataset.work?.replace(/^work-\d+-/,'')
     const item=task?.item || row?.work.find(w=>w.key===key)
     const purpose=task?.title || item?.title || document.activeElement?.innerText?.trim()?.slice(0,100)
     const date=(purpose||'').match(/\d{4}-\d\d-\d\d/)?.[0]||visit.url.searchParams.get('date')
     origin={purpose,date,name:task?.name||row?.display_name,original:task?.month||month,
       taskKey:task?.key,time:Date.now(),scope:scope(page),month,search:search.value,filter:filter.value,
-      stage:stageFilter.value,focus:focusId.value,child:row?.child_id,position:window.scrollY,
+      stage:stageFilter.value||props.board.flow.find(s=>s.current)?.key,
+      stageTitle:props.board.flow.find(s=>stageFilter.value?s.key===stageFilter.value:s.current)?.title,focus:focusId.value,child:row?.child_id,position:window.scrollY,
       work:row ? snapshot(row) : null,
-      target:visit.url.hash.slice(1),anchor:anchor?.dataset.work,offset:anchor?.getBoundingClientRect().top}
+      target:visit.url.hash.slice(1),anchor:anchor?.id,offset:anchor?.getBoundingClientRect().top}
   })
   const success=router.on('success',event=>{
     const saved=pending

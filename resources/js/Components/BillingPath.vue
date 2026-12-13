@@ -25,7 +25,7 @@ const month=computed(()=>props.context?.month||page.props.board?.month||page.pro
   <Link :href="route('dashboard')" class="underline">ホーム</Link>
   <span>／ {{root}}</span>
   <span v-if="key!=='Board/Index' && !key.startsWith('Expenses/') && !key.startsWith('Settings/') && ['admin','leader'].includes(page.props.auth.staff_role)">
-   ／ <Link class="text-blue-900 underline" :href="route('billing.workflow.index',{month,child_id:context?.focus||undefined})">請求ボード {{month}}</Link>
+   ／ <Link class="text-blue-900 underline" :href="route('billing.workflow.index',{month,child_id:context?.focus||undefined})">請求ボード {{month}}<template v-if="context?.stageTitle"> ／ {{context.stageTitle}}</template></Link>
   </span>
   <span>／</span><span aria-current="page" class="font-semibold text-slate-900">{{titles[key]||'確認画面'}}</span>
  </nav>
