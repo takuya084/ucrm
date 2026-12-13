@@ -1783,7 +1783,17 @@ test('phase 3 staffing decision records a reason and is invalidated by a relevan
  const notices = page.locator('#billing-notices');
  const action = page.getByRole('button',{name:'配置の注意と判断を確認する',exact:true});
  await expect(page.getByRole('heading', {name:'提出を止めている問題'})).toBeVisible();
- expect((await notices.boundingBox()).y).toBeLessThan((await action.boundingBox()).y);
+ // Reload may restore the previous scroll offset between protocol calls.
+ // Both rectangles must be measured in one frame, with the entire notice above the action.
+ await expect(notices).toBeVisible()
+ await expect(action).toBeVisible()
+ const positions=await action.evaluate(button=>{
+   const notice=document.getElementById('billing-notices')
+   return {noticeBottom:notice.getBoundingClientRect().bottom,actionTop:button.getBoundingClientRect().top,
+     noticeFirst:!!(notice.compareDocumentPosition(button)&Node.DOCUMENT_POSITION_FOLLOWING)}
+ })
+ expect(positions.noticeFirst).toBe(true)
+ expect(positions.noticeBottom).toBeLessThan(positions.actionTop)
  await action.focus();
  await page.keyboard.press('Enter');
  await expect(notices.locator(':scope > summary')).toBeFocused();
