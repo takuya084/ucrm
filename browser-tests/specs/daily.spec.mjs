@@ -1519,8 +1519,10 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  await expect(page.getByText('保護者へ配布待ち',{exact:true})).toHaveCount(2);
  await boardAction(page,'請求書の配布を記録する');await page.getByRole('button',{name:/^待ち/}).click();await expect(page.getByText('保護者の入金待ち',{exact:true})).toHaveCount(2);
  await page.getByTestId('billing-flow-map').locator('[data-stage="actual"]').click()
- await expect(page.getByRole('button',{name:/^保留/})).toContainText('1')
- await page.getByRole('button',{name:/^保留/}).click();const child=page.getByRole('article',{name:'架空配布児童 03の請求',exact:true});await child.getByRole('button',{name:'保留理由を確認',exact:true}).click();await expect(child).toContainText('架空：相手事業所からの結果待ち');
+ const heldFilter=page.getByRole('navigation',{name:'請求状況で絞り込み',exact:true}).getByRole('button',{name:'保留 1',exact:true})
+ await expect(heldFilter).toHaveText('保留 1')
+ await heldFilter.click()
+ const child=page.getByRole('article',{name:'架空配布児童 03の請求',exact:true});await child.getByRole('button',{name:'保留理由を確認',exact:true}).click();await expect(child).toContainText('架空：相手事業所からの結果待ち');
  await child.getByRole('button',{name:'保留を解除して請求を再開',exact:true}).click();modal=page.getByRole('dialog');await modal.getByRole('button',{name:'保留を解除する',exact:true}).click();await expect(modal).not.toBeVisible();
  await page.getByRole('button',{name:/^要対応/}).click();await boardCloseAndCalculate(page);await boardAction(page,'確定して提出データを作る');await expect(page.getByRole('link',{name:'1名の提出用ZIPをダウンロード',exact:true})).toBeVisible();
  await expect(page.locator('[role=alert]')).toHaveCount(0);
