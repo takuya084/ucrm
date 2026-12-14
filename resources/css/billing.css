@@ -1,0 +1,95 @@
+/* Shared by billing pages and the editor reached from a board. Exclude printed forms. */
+@media screen {
+  .workspace-shell.billing-ui {
+    --bill-ink: #202b3f;
+    --bill-muted: #526076;
+    --bill-line: #dfe4eb;
+    --bill-soft: #f5f7fa;
+    --bill-action: #174da8;
+    --bill-error: #a12027;
+    --bill-wait: #834408;
+    --bill-ok: #116344;
+    --bill-radius: .375rem;
+    color: var(--bill-ink);
+    background: white;
+    line-height: 1.55;
+  }
+  .billing-ui .workspace-sidebar, .billing-ui .workspace-page-header { box-shadow: none }
+  .billing-ui .workspace-page-header { padding-block: .75rem; border-color: var(--bill-line); overflow-wrap: anywhere }
+  .billing-ui .workspace-accountbar { padding-block: .5rem }
+  .billing-ui .workspace-page-header :is(h1,h2) { font-size: 1.25rem; font-weight: 600 }
+  .billing-ui :is(.workspace-page-header,main) :is(input,select,textarea) { max-width: 100%; min-width: 0 }
+  .billing-ui :is(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
+    outline: 3px solid var(--bill-action);
+    outline-offset: 2px;
+    scroll-margin-block: 8rem 1rem;
+  }
+  .billing-ui :is(a,summary,button:not(:disabled)):hover { text-decoration: underline; text-underline-offset: .2em }
+  .billing-ui .billing-secondary {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    padding: .5rem .875rem;
+    color: var(--bill-action);
+    font-size: .875rem;
+    font-weight: 500;
+    border: 1px solid #bdc9db;
+    border-radius: var(--bill-radius);
+    background: white;
+  }
+  .billing-ui .billing-secondary:is(:hover,[aria-pressed=true]) { background: #eff5ff; border-color: var(--bill-action) }
+  .billing-ui #main-content :is(h2,h3,.font-bold) { font-weight: 600; letter-spacing: normal }
+  .billing-ui #main-content :is(section,div,details).bg-white.border {
+    border-radius: var(--bill-radius);
+    box-shadow: none;
+  }
+  .billing-ui #main-content :is(section,div,details).bg-white.border :is(section,div,details).bg-white.border:not([role],[class*="border-l-"],[class*="border-red"],[class*="border-amber"]) {
+    border-width: 1px 0 0;
+    border-radius: 0;
+    padding-inline: 0;
+  }
+  .workspace-shell.billing-ui #main-content :is(button,a,input:not([type=checkbox],[type=radio]),textarea,select):not(.rounded-full) { border-radius: var(--bill-radius) }
+  .billing-ui #main-content :is(button,a):is(.bg-blue-700,.bg-blue-800,.bg-primary-700,.bg-primary-600,.bg-primary-500).text-white {
+    background-color: var(--bill-action);
+    box-shadow: none;
+    min-height: 44px;
+    font-weight: 600;
+  }
+  .billing-ui #main-content table { font-variant-numeric: tabular-nums }
+  .workspace-shell.billing-ui #main-content table:not(.tg table) thead, .billing-ui .sheet-header { background: var(--bill-soft) }
+  .workspace-shell.billing-ui #main-content table:not(.tg table) thead th { font-weight: 500; letter-spacing: normal }
+  .billing-ui #main-content [role=alert]:not(:empty) { border-inline-start: 3px solid currentColor; padding-inline-start: .75rem }
+  .billing-ui #review-result { background: #f1faf6; border-color: var(--bill-ok) }
+  .billing-ui [data-testid=task-context], .billing-ui [data-testid=work-path] {
+    background: var(--bill-soft);
+    padding: .75rem;
+    color: var(--bill-ink);
+    font-weight: 500;
+  }
+  .billing-ui .billing-sheet { border-top: 1px solid var(--bill-line); font-variant-numeric: tabular-nums }
+  .billing-ui .sheet-row { font-size: .9375rem }
+  .billing-ui .sheet-row strong { font-weight: 600 }
+  .billing-ui .sheet-row:not(.bg-blue-50):hover { background: #fafbfd }
+  .billing-ui .billing-editor { border-top: 2px solid var(--bill-action) }
+  .billing-ui .billing-editor form label { color: var(--bill-ink); font-size: .875rem }
+  .billing-ui .billing-editor form :is(select,input:not([type=checkbox],[type=radio])) { min-height: 44px }
+  .billing-ui .billing-editor form button[type=submit] { margin-inline-end: .5rem }
+  .billing-ui #main-content > div > :is(section,div,form).bg-white.border.rounded-lg:not([role],[class*="border-l-"],[class*="border-red"],[class*="border-amber"]) {
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .billing-ui #main-content :is(.text-red-800,.text-red-900) { color: var(--bill-error) }
+  .billing-ui #main-content :is(.text-amber-900,.text-amber-950) { color: var(--bill-wait) }
+  .billing-ui #main-content :is(.text-emerald-800,.text-emerald-900) { color: var(--bill-ok) }
+  .billing-ui #main-content :is(button,summary,a) { overflow-wrap: anywhere }
+  @media (forced-colors:active) {
+    .billing-ui :focus-visible { outline-color: Highlight }
+  }
+  @media (max-width: 639px) {
+    .billing-ui .workspace-page-header input[type=month] { width: 10rem }
+    .billing-ui .billing-sheet .sheet-row { padding-inline: 0; align-items: start }
+    .billing-ui .billing-sheet .sheet-row > :first-child { padding-block: .375rem }
+    .billing-ui .sheet-row [data-cell] { padding-inline: .25rem }
+  }
+}

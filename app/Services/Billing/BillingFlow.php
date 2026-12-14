@@ -66,7 +66,6 @@ final class BillingFlow
     public static function stages(array $rows, ?string $primaryAction): array
     {
         $guide = BillingGuide::all();
-        $order = array_flip([...self::STAGES, 'done']);
         $active = array_values(array_filter($rows, fn ($row) => $row['flow_stage'] !== null));
         $current = $primaryAction ? ($guide['actions'][$primaryAction]['stage'] ?? null) : null;
         $result = [];
@@ -76,8 +75,8 @@ final class BillingFlow
                 ? array_values(array_filter($active, fn ($row) => self::usesCap($row)))
                 : $active;
             $members = array_values(array_filter($scope, fn ($row) => self::isIn($row, $stage)));
-            $done = count(array_filter($scope, fn ($row) => $order[$row['flow_stage']] > $order[$stage]
-                && !($stage === 'acceptance' && $row['acceptance']['needed'])));
+            $completed = array_filter($scope, fn ($row) => self::completed($row, $stage));
+            $done = count($completed);
 
             $result[] = [
                 'key' => $stage,
@@ -85,6 +84,8 @@ final class BillingFlow
                 'summary' => $guide['stages'][$stage]['summary'],
                 'done' => $done,
                 'total' => count($scope),
+                'scope_ids' => array_column($scope, 'child_id'),
+                'completed_ids' => array_column($completed, 'child_id'),
                 'child_ids' => array_column($members, 'child_id'),
                 'status' => self::status($stage, $scope, $members, $done),
                 'current' => $stage === $current,
@@ -125,9 +126,29 @@ final class BillingFlow
         ];
     }
 
+    // A return or correction changes the action, but proves nothing about earlier steps.
+    private static function completed(array $row, string $stage): bool
+    {
+        $closed = $row['actual']['done'] && !$row['actual']['issues'];
+        $calculated = $closed && $row['calculated'] && !in_array($row['progress'], ['calculation_error', 'uncalculated'], true)
+            && $row['state'] !== 'uncalculated';
+        return match ($stage) {
+            'actual' => $closed,
+            'calculation' => $calculated && !$row['reduction_unready'],
+            'cap' => $calculated && $row['role']['role'] !== 'unknown' && !collect($row['tasks'])->contains('done', false),
+            'submission' => $row['finalized'] && $row['submitted'],
+            'acceptance' => $row['submitted'] && !$row['acceptance']['needed'] && $row['progress'] !== 'rejected'
+                && !$row['returned'] && !$row['correction'],
+            'guardian_invoice' => $row['invoice_id'] && $row['invoice_delivered'],
+            'guardian_payment' => $row['guardian_received'] && !$row['overpayment'] && !($row['invoice_correction']['open'] ?? false),
+            'grant' => $row['grant_ready'],
+            'proxy' => $row['proxy_delivered'],
+        };
+    }
+
     private static function usesCap(array $row): bool
     {
-        return !empty($row['tasks']) || in_array($row['state'], ['cap_wait', 'certificate'], true);
+        return !empty($row['tasks']) || !empty($row['interoffice_alerts']) || in_array($row['state'], ['cap_wait', 'certificate'], true);
     }
 
     private static function isIn(array $row, string $stage): bool
@@ -148,7 +169,8 @@ final class BillingFlow
         if (array_filter($members, fn ($row) => in_array($row['state'], self::PROBLEM_STATES, true))) {
             return 'problem';
         }
-        $working = array_filter($members, fn ($row) => !in_array($row['state'], BillingBoardPresentation::WAITING_STATES, true)
+        $working = array_filter($members, fn ($row) => (($row['kind'] ?? null) !== 'date'
+            && (!in_array($row['state'], BillingBoardPresentation::WAITING_STATES, true) || ($row['kind'] ?? null) === 'ready'))
             || ($stage === 'acceptance' && $row['acceptance']['needed']));
         if ($working) {
             return 'active';

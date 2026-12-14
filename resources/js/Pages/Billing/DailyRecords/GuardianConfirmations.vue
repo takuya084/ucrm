@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import { Link, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 
@@ -19,11 +20,15 @@ const childrenById = computed(() => new Map(props.children.map(child => [child.i
 const rowKey = row => row.child_id + ':' + row.date
 const active = ref(null)
 const form = useForm({ child_id: null, date: '', token: '', status: '', at: '', method: '', guardian: '', note: '' })
+let original
+const mayLeave=useBillingDraft(()=>active.value && JSON.stringify(form.data())!==original,()=>form.processing)
 const edit = row => {
+  if(!mayLeave())return
   form.reset()
   form.clearErrors()
   active.value = rowKey(row)
   Object.assign(form, { child_id: row.child_id, date: row.date, token: row.token })
+  original=JSON.stringify(form.data())
 }
 const save = () => form.post(route('billing.daily-records.guardian-confirmation'), {
   preserveScroll: true,
@@ -53,7 +58,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
     </p>
 
     <ul v-else class="mt-4 divide-y border-y">
-      <li v-for="row in rows" :key="rowKey(row)" class="py-3">
+      <li v-for="row in rows" tabindex="-1" :id="'guardian-confirmations-'+row.child_id+'-'+row.date" :key="rowKey(row)" class="py-3">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span>{{ row.date }}</span>
           <strong>{{ childrenById.get(row.child_id)?.name ?? '児童' }}</strong>
@@ -61,7 +66,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
             {{ row.label }}
           </span>
           <span v-if="!row.attended" class="text-gray-600">現在は出席実績なし</span>
-          <Link :href="route('usage-records.index', { date: row.date, billing_month: yearMonth })" class="text-primary-700 underline">日別の実績を開く</Link>
+          <Link :href="route('usage-records.index', { date: row.date, billing_month: yearMonth, child_id: row.child_id })+'#usage-'+row.child_id" class="text-primary-700 underline">日別の実績を開く</Link>
           <button v-if="row.editable && row.actions.length && active !== rowKey(row)" type="button" class="text-primary-700 underline" @click="edit(row)">確認を記録</button>
         </div>
         <p v-if="!row.editable" class="mt-2 text-xs text-gray-600">確定済み・入金記録のある請求です。相違は既存の訂正手順で確認してください。</p>
@@ -99,7 +104,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
             <li v-for="(message, field) in form.errors" :key="field">{{ message }}</li>
           </ul>
           <div class="flex justify-end gap-2">
-            <button type="button" :disabled="form.processing" class="rounded border px-3 py-2" @click="active = null">取り消す</button>
+            <button type="button" :disabled="form.processing" class="rounded border px-3 py-2" @click="mayLeave() && (active = null)">取り消す</button>
             <button type="submit" :disabled="form.processing || !form.status" class="rounded bg-primary-700 px-3 py-2 font-medium text-white disabled:opacity-50">記録を保存</button>
           </div>
         </form>

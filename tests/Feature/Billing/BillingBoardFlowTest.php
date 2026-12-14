@@ -113,7 +113,13 @@ class BillingBoardFlowTest extends TestCase
 
     public function test_map_without_cap_children_marks_cap_as_not_applicable_instead_of_hiding_it(): void
     {
-        $row = ['child_id' => 1, 'on_hold' => false, 'state' => 'ready', 'flow_stage' => 'submission', 'tasks' => [], 'acceptance' => ['needed' => false]];
+        $row = [
+            'child_id' => 1, 'on_hold' => false, 'state' => 'ready', 'progress' => 'ready',
+            'flow_stage' => 'submission', 'tasks' => [], 'acceptance' => ['needed' => false],
+            'actual' => ['done' => true, 'issues' => []], 'calculated' => true, 'reduction_unready' => false,
+            'finalized' => false, 'submitted' => false, 'invoice_id' => null, 'guardian_received' => false,
+            'grant_ready' => false, 'proxy_delivered' => false,
+        ];
         $flow = collect(BillingFlow::stages([$row], 'prepare'))->keyBy('key');
 
         $this->assertSame('none', $flow['cap']['status']);

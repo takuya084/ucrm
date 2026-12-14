@@ -63,9 +63,8 @@ final class BillingWorkflow
   $issues=[];
   foreach($records as $record){
    if($record->status==='attended'){
-    $in=$record->check_in_time;$out=$record->check_out_time;
-    if(!$in||!$out||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D',$in)||!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D',$out)||strcmp(substr($out,0,5),substr($in,0,5))<=0)
-     $issues[]=['child_id'=>$record->child_id,'date'=>$record->date->format('Y-m-d'),'code'=>'actual_time_unconfirmed','values'=>['date'=>$record->date->format('Y-m-d')],'message'=>IssueCatalog::message('actual_time_unconfirmed',['date'=>$record->date->format('Y-m-d')])];
+    if(self::timeProblems($record->only(['check_in_time','check_out_time'])))
+     $issues[]=['record_id'=>$record->id,'child_id'=>$record->child_id,'date'=>$record->date->format('Y-m-d'),'code'=>'actual_time_unconfirmed','values'=>['date'=>$record->date->format('Y-m-d')],'message'=>IssueCatalog::message('actual_time_unconfirmed',['date'=>$record->date->format('Y-m-d')])];
    }
   }
   foreach($assignments->unique(fn($a)=>$a->child_id.'|'.$a->service_date) as $assignment){
@@ -220,6 +219,23 @@ final class BillingWorkflow
    }
   }
  }
+    public static function timeProblems(array $record): array
+    {
+        $fields = ['check_in_time'=>'来所', 'check_out_time'=>'退所'];
+        $errors = [];
+        foreach (['check_in_time','check_out_time'] as $field) {
+            $value = $record[$field] ?? null;
+            if (!$value) $errors[$field] = $fields[$field].'時刻が未入力';
+            elseif (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/D', $value)) {
+                $errors[$field] = $fields[$field].'時刻の形式が不正';
+            }
+        }
+        if (!$errors && strcmp(substr($record['check_out_time'],0,5), substr($record['check_in_time'],0,5)) <= 0) {
+            $errors['check_out_time'] = '退所が来所以前。両方の時刻を原簿と照合';
+        }
+        return $errors;
+    }
+
  public function childSource($records,$assignments,int $child,$calendar=null):array {
   return [$records->where('child_id',$child)->map(function($r)use($calendar){$row=$r->only(['id','child_id','date','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','billing_context','is_school_day','service_type']);$row['date']=$r->date->format('Y-m-d');$day=$calendar?->get($r->child_id.'|'.$row['date']);$row['school_day']=$day?(bool)$day->is_school_day:null;return $row;})->values()->all(),
    $assignments->where('child_id',$child)->map(fn($a)=>[(int)$a->child_id,$a->service_date])->unique()->values()->all()];

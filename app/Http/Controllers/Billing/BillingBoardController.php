@@ -10,8 +10,11 @@ final class BillingBoardController extends Controller {
  public function index(Request $request,BillingBoard $board){
   $month=BillingMonth::resolve($request,true);
   $focus = filter_var($request->query('child_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+  $facility=$this->facilityId();
+  $data=$board->state($facility,$month);
+  $data=app(\App\Services\Billing\BillingAgenda::class)->project($data,$facility,$focus?:null,$request->user()->staff?->role==='admin');
   return Inertia::render('Billing/Board/Index',[
-   'board'=>$board->state($this->facilityId(),$month),'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
+   'board'=>$data,'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
   ]);
  }
  /** 説明の量は本人の設定だけを読み書きする。ほかの利用者の設定は扱わない。 */
@@ -68,13 +71,34 @@ final class BillingBoardController extends Controller {
   $result=$board->action($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
   return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>$result['message'],'status'=>'success','export_id'=>$result['export_id']??null,'billing_done'=>['action'=>$input['action'],'count'=>count($input['child_ids'])]]);
  }
+ private const ACTUAL_MESSAGES = [
+  'check_in_time.required_if'=>'出席日は原簿で実際の来所時刻を確認して入力してください。',
+  'check_out_time.required_if'=>'出席日は原簿で実際の退所時刻を確認して入力してください。',
+  'check_in_time.date_format'=>'来所時刻を24時間表記で入力してください。',
+  'check_out_time.date_format'=>'退所時刻を24時間表記で入力してください。',
+  'check_out_time.after'=>'退所時刻が来所時刻より後になっていません。原簿で両方の時刻を確認し、誤っている方を修正してください。',
+ ];
+
+ public function registerActual(Request $request,BillingBoard $board){
+  $data=$request->validate([
+   'month'=>['required','date_format:Y-m'],'child_id'=>['required','integer','min:1'],
+   'date'=>['required','date_format:Y-m-d'],'token'=>['required','string','size:64'],
+   'status'=>['required','in:attended,absent,absent_notice,cancel'],
+   'check_in_time'=>['required_if:status,attended','prohibited_unless:status,attended','nullable','date_format:H:i'],
+   'check_out_time'=>['required_if:status,attended','prohibited_unless:status,attended','nullable','date_format:H:i','after:check_in_time'],
+   'confirmed'=>['required','accepted'],
+  ],self::ACTUAL_MESSAGES);
+  $board->registerActual($this->facilityId(),$data);
+  return to_route('billing.workflow.index',['month'=>$data['month']])->with(['message'=>\App\Services\Billing\BillingGuide::text('php_ec884c404b'),'status'=>'success']);
+ }
  public function actual(Request $request,\App\Models\UsageRecord $usageRecord,BillingBoard $board){
   $data=$request->validate(['month'=>['required','date_format:Y-m'],'child_id'=>['required','integer'],
    'token'=>['required','string','size:64'],'status'=>['required','in:attended,absent,absent_notice,cancel'],
    'check_in_time'=>['nullable','date_format:H:i'],'check_out_time'=>['nullable','date_format:H:i','after:check_in_time'],
+   'repair_time'=>['sometimes','in:check_in_time,check_out_time'],
    'school_day'=>['sometimes','nullable','boolean'],
    'shortening_reason'=>['required','in:none,user,school,traffic,facility'],
-   'billing_target'=>['required','boolean'],'pickup_done'=>['required','boolean'],'dropoff_done'=>['required','boolean']]);
+   'billing_target'=>['required','boolean'],'pickup_done'=>['required','boolean'],'dropoff_done'=>['required','boolean']],self::ACTUAL_MESSAGES);
   $board->updateActual($this->facilityId(),$data['month'],$usageRecord,$data);
   return to_route('billing.workflow.index',['month'=>$data['month']])->with(['message'=>\App\Services\Billing\BillingGuide::text('php_ec884c404b'),'status'=>'success']);
  }

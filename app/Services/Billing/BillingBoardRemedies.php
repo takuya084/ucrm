@@ -30,20 +30,33 @@ final class BillingBoardRemedies
    if($nearest->isNotEmpty())$row['issue']['fixes'][]=['label'=>BillingGuide::text('certificate_fix_dates'),'when'=>BillingGuide::text('certificate_when_dates'),
     'href'=>route('children.certificates.edit',['child'=>$id,'certificate'=>$nearest->first()->id,'billing_month'=>$month])];
   }
+  $field=match($code){
+   'certificate_number_missing'=>'certificate_number','municipality_code_invalid'=>'municipality_code',
+   'certificate_starts_later'=>'valid_from','certificate_expired_for_month'=>'valid_to',
+   'quantity_at_limit'=>'monthly_limit',default=>null,
+  };
+  $selected=$certificates->firstWhere('id',$row['role']['certificate_id']??null);
+  if($field&&$selected){
+   $row['issue']['fixes'][0]['href']=route('children.certificates.edit',['child'=>$id,'certificate'=>$selected->id,'billing_month'=>$month]).'#certificate-'.$field;
+  }
+  if($code==='child_kana_missing'){
+   $row['issue']['fixes']=[['label'=>'児童のふりがなを確認','when'=>'原簿の読みと照合してください。','href'=>route('children.edit',$id).'#child-kana']];
+  }
+  if(in_array($code,['planned_support_missing','planned_time_missing'],true)){
+   $row['issue']['fixes']=[['label'=>'該当日の支援計画を確認','when'=>'利用日に有効な計画と時間帯を照合してください。','href'=>route('children.show',['child'=>$id,'tab'=>'plan'])]];
+  }
   if($code==='paid_copayment_change'&&$row['invoice_id']){
    $row['issue']['source_comparison']=['available'=>$row['issue']['source_comparison_available']??false,'labels'=>$row['issue']['changed_sources']??[]];
-   $fixes=[['label'=>BillingGuide::text('correction_actual_link'),'when'=>BillingGuide::text('correction_when_inputs'),'href'=>route('usage-records.index',['date'=>$date,'billing_month'=>$month])]];
-   $selected=$certificates->firstWhere('id',$row['role']['certificate_id']??null);
+   $fixes=[['label'=>BillingGuide::text('correction_actual_link'),'when'=>BillingGuide::text('correction_when_inputs'),'href'=>route('usage-records.index',['date'=>$date,'billing_month'=>$month,'child_id'=>$id]).'#usage-'.$id]];
    if($selected)$fixes[]=['label'=>BillingGuide::text('correction_certificate_link'),'when'=>BillingGuide::text('correction_when_inputs'),'href'=>route('children.certificates.edit',['child'=>$id,'certificate'=>$selected->id,'billing_month'=>$month])];
-   $fixes[]=['label'=>BillingGuide::text('correction_cap_link'),'when'=>BillingGuide::text('correction_when_inputs'),'href'=>route('billing.cap-management.index',['month'=>$month])];
+   $fixes[]=['label'=>BillingGuide::text('correction_cap_link'),'when'=>BillingGuide::text('correction_when_inputs'),'href'=>route('billing.cap-management.index',['month'=>$month,'child_id'=>$id]).'#cap-'.$id];
    $fixes[]=['label'=>BillingGuide::text('correction_start_link'),'when'=>BillingGuide::text('correction_when_right'),'href'=>route('billing.board.invoice-correction',$row['invoice_id'])];
    $row['issue']['fixes']=$fixes;
   }
   if($row['state']==='invoice_correction'&&$row['invoice_id'])$row['issue']['fixes']=[['label'=>BillingGuide::text('correction_title'),'when'=>BillingGuide::text('correction_when_right'),'href'=>route('billing.board.invoice-correction',$row['invoice_id'])]];
   if($code==='quantity_exceeded'){
-   $row['issue']['fixes'][0]['href']=route('usage-records.index',['date'=>$date,'billing_month'=>$month]);
-   $selected=$certificates->firstWhere('id',$row['role']['certificate_id']??null);
-   if($selected)$row['issue']['fixes'][1]['href']=route('children.certificates.edit',['child'=>$id,'certificate'=>$selected->id,'billing_month'=>$month]);
+   $row['issue']['fixes'][0]['href']=route('usage-records.index',['date'=>$date,'billing_month'=>$month,'child_id'=>$id]).'#usage-'.$id;
+   if($selected)$row['issue']['fixes'][1]['href']=route('children.certificates.edit',['child'=>$id,'certificate'=>$selected->id,'billing_month'=>$month]).'#certificate-monthly_limit';
   }
   return $row;
  }

@@ -86,7 +86,7 @@ const statusColor = {
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label :class="labelClass">受給者証番号</label>
-                <input v-model="form.certificate_number" type="text" :class="inputClass" />
+                <input id="certificate-certificate_number" v-model="form.certificate_number" type="text" :class="inputClass" />
               </div>
               <div>
                 <label :class="labelClass">市区町村（交付元）</label>
@@ -135,7 +135,7 @@ const statusColor = {
               </div>
               <div>
                 <label :class="labelClass">市区町村コード（6桁）</label>
-                <input v-model="form.municipality_code" type="text" maxlength="6" :class="inputClass" placeholder="例：131130" />
+                <input id="certificate-municipality_code" v-model="form.municipality_code" type="text" maxlength="6" :class="inputClass" placeholder="例：131130" />
               </div>
               <div>
                 <label :class="labelClass">自己負担割合（%）</label>

@@ -65,7 +65,7 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
                 </div>
                 <div>
                   <label :class="labelClass">児童名カナ</label>
-                  <input v-model="form.name_kana" type="text" :class="inputClass" />
+                  <input id="child-kana" v-model="form.name_kana" type="text" :class="inputClass" />
                 </div>
                 <div>
                   <label :class="labelClass">性別</label>

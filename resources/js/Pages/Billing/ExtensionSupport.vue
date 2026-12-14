@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -24,6 +25,7 @@ const values = () => ({
   })),
 })
 const form = useForm(values())
+useBillingDraft(()=>form.isDirty,()=>form.processing)
 watch(() => [props.month, props.selected, props.staffing], () => { monthInput.value = props.month; form.defaults(values()).reset(); form.clearErrors() })
 const save = () => form.post(route('billing.extension-support.staffing', props.selected), {preserveScroll:true})
 const person = id => props.staffing?.staff.find(staff => staff.id === Number(id))
@@ -46,7 +48,7 @@ const qualificationsFor = id => person(id)?.qualifications.map(code => props.qua
         </nav>
       </div>
       <p v-if="!rows.length" class="rounded-lg border bg-white p-4 text-sm text-slate-600">この利用月に確認対象の延長支援はありません。</p>
-      <article v-for="(row, index) in rows" :key="row.usage_id ?? `claim-${index}`" class="space-y-3 rounded-lg border bg-white p-4 text-sm" :class="{'border-amber-300':row.issues.length}">
+      <article v-for="(row, index) in rows" tabindex="-1" :id="'extension-'+row.child_id+'-'+(row.date||month)" :key="row.usage_id ?? `claim-${index}`" class="space-y-3 rounded-lg border bg-white p-4 text-sm" :class="{'border-amber-300':row.issues.length}">
         <div class="flex flex-wrap justify-between gap-2">
           <h2 class="font-semibold">{{ row.status === 'aggregate_mismatch' ? '利用月全体' : row.date ?? '利用日を確認' }}　{{ row.name ?? '児童名を確認' }}</h2>
           <span v-if="row.historical" class="text-slate-600">過去の請求記録</span>

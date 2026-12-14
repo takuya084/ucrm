@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
@@ -46,6 +47,13 @@ const form = reactive({
   original_amount: 0, received_at: new Date().toISOString().slice(0, 10),
   remarks: '',
 })
+const blankReturn={...form}
+const mayDropNew=useBillingDraft(()=>showForm.value&&JSON.stringify(form)!==JSON.stringify(blankReturn))
+function toggleNew(){
+  if(!mayDropNew())return
+  Object.assign(form,blankReturn)
+  showForm.value=!showForm.value
+}
 const applyPreset = (code) => {
   form.return_code = code
   if (code !== 'OTHER') form.return_reason = props.codePresets[code]
@@ -59,14 +67,18 @@ const submitReturn = () => {
 // --- 編集 ---
 const editing = ref(null)
 const editForm = reactive({ return_code: '', return_reason: '', remarks: '', received_at: '' })
+let originalReturn
+const mayDropEdit=useBillingDraft(()=>editing.value&&JSON.stringify(editForm)!==originalReturn)
 const startEdit = (ret) => {
+  if(!mayDropEdit())return
   editing.value = ret.id
   editForm.return_code   = ret.return_code ?? ''
   editForm.return_reason = ret.return_reason ?? ''
   editForm.remarks       = ret.remarks ?? ''
   editForm.received_at   = ret.received_at ?? ''
+  originalReturn=JSON.stringify(editForm)
 }
-const cancelEdit = () => { editing.value = null }
+const cancelEdit = () => { if(mayDropEdit())editing.value = null }
 const saveEdit = (id) => {
   router.patch(route('billing.returns.update', id), editForm, {
     onSuccess: () => { editing.value = null }
@@ -100,6 +112,10 @@ const transitionDialog = ref(null)
 const transitionTarget = ref(null)
 const transitionForm = useForm({ action: '', date: '', expected_status: '' })
 
+const mayClose=useBillingDraft(()=>transitionDialog.value?.open && transitionForm.isDirty,()=>transitionForm.processing)
+function closeRecord(){
+  if(mayClose())transitionDialog.value.close()
+}
 const transition = async (record, action, label) => {
   if (action === 'mark_resubmitted' || action === 'mark_resolved') {
     transitionTarget.value = record
@@ -124,13 +140,13 @@ const recordTransition = () => {
 
 <template>
   <Head title="返戻管理" />
-  <BreezeAuthenticatedLayout>
-    <template #header>
+  <BreezeAuthenticatedLayout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">返戻管理</h2>
         <div class="flex flex-wrap gap-2">
-          <Link :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
-          <button @click="showForm = !showForm" class="px-4 py-1.5 text-xs bg-primary-500 text-white rounded-md hover:bg-primary-600">
+          <Link v-if="!boardReturn" :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
+          <button @click="toggleNew" class="min-h-[44px] rounded-md bg-blue-800 px-4 py-2 text-sm text-white">
             {{ showForm ? '閉じる' : '＋ 返戻登録' }}
           </button>
         </div>
@@ -141,29 +157,17 @@ const recordTransition = () => {
       <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
 
-        <!-- サマリー -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div class="bg-red-50 rounded-lg p-4">
-            <div class="text-xs text-red-600">未対応（返戻）</div>
-            <div class="text-2xl font-bold text-red-700 mt-1">{{ stats.returned }}</div>
+        <dl class="grid grid-cols-2 gap-4 text-sm tabular-nums text-slate-600 sm:grid-cols-5">
+          <div><dt>未対応（返戻）</dt>
+            <dd class="text-xl font-semibold" :class="stats.returned ? 'text-red-800' : ''">{{ stats.returned }}</dd>
           </div>
-          <div class="bg-amber-50 rounded-lg p-4">
-            <div class="text-xs text-amber-700">再請求準備中</div>
-            <div class="text-2xl font-bold text-amber-700 mt-1">{{ stats.resubmitting }}</div>
+          <div><dt>再請求準備中</dt>
+            <dd class="text-xl" :class="stats.resubmitting ? 'text-amber-900' : ''">{{ stats.resubmitting }}</dd>
           </div>
-          <div class="bg-blue-50 rounded-lg p-4">
-            <div class="text-xs text-blue-600">再請求済</div>
-            <div class="text-2xl font-bold text-blue-700 mt-1">{{ stats.resubmitted }}</div>
-          </div>
-          <div class="bg-green-50 rounded-lg p-4">
-            <div class="text-xs text-green-600">解決済</div>
-            <div class="text-2xl font-bold text-green-700 mt-1">{{ stats.resolved }}</div>
-          </div>
-          <div class="bg-gray-50 rounded-lg p-4">
-            <div class="text-xs text-gray-500">累計返戻額</div>
-            <div class="text-2xl font-bold text-gray-700 mt-1">{{ fmt(stats.total_amount) }}<span class="text-sm">円</span></div>
-          </div>
-        </div>
+          <div><dt>再請求済</dt><dd class="text-xl">{{ stats.resubmitted }}</dd></div>
+          <div><dt>解決済</dt><dd class="text-xl">{{ stats.resolved }}</dd></div>
+          <div><dt>累計返戻額</dt><dd class="text-xl">{{ fmt(stats.total_amount) }}<span class="text-sm">円</span></dd></div>
+        </dl>
 
         <!-- フィルタ -->
         <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-wrap gap-3 items-end">
@@ -285,7 +289,7 @@ const recordTransition = () => {
             </thead>
             <tbody class="divide-y">
               <template v-for="ret in returns.data" :key="ret.id">
-                <tr class="hover:bg-gray-50">
+                <tr tabindex="-1" :id="'return-'+ret.id" class="hover:bg-gray-50">
                   <td class="px-3 py-2">
                     <div class="font-medium">{{ ret.child?.name }}</div>
                     <div v-if="ret.child?.name_kana" class="text-xs text-gray-400">{{ ret.child.name_kana }}</div>
@@ -361,7 +365,7 @@ const recordTransition = () => {
         </div>
       </div>
     </div>
-    <dialog ref="transitionDialog" aria-labelledby="return-record-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel="transitionForm.processing && $event.preventDefault()">
+    <dialog ref="transitionDialog" aria-labelledby="return-record-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel.prevent="closeRecord">
       <form v-if="transitionTarget" class="space-y-4" @submit.prevent="recordTransition">
         <h2 id="return-record-title" class="font-semibold">{{ transitionForm.action === 'mark_resubmitted' ? '再請求を記録' : '解決を記録' }}</h2>
         <p>{{transitionTarget.child?.name}} ／ {{transitionTarget.year_month}}</p>
@@ -371,7 +375,7 @@ const recordTransition = () => {
         </label>
         <p v-if="transitionForm.errors.date || transitionForm.errors.action" role="alert" class="text-sm text-red-700">{{transitionForm.errors.date || transitionForm.errors.action}}</p>
         <div class="flex justify-end gap-4">
-          <button type="button" :disabled="transitionForm.processing" @click="transitionDialog.close()">戻る</button>
+          <button type="button" :disabled="transitionForm.processing" @click="closeRecord">戻る</button>
           <button type="submit" :disabled="transitionForm.processing" class="rounded bg-blue-700 px-4 py-2 text-white">この1件を記録</button>
         </div>
       </form>

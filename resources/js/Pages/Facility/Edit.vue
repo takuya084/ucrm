@@ -84,7 +84,7 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               <div class="space-y-4">
                 <div>
                   <label :class="labelClass">事業所番号（10桁）</label>
-                  <input v-model="form.facility_code" type="text" maxlength="10" :class="inputClass" placeholder="例: 1350000001" />
+                  <input id="facility-code" v-model="form.facility_code" type="text" maxlength="10" :class="inputClass" placeholder="例: 1350000001" />
                   <p class="text-xs text-gray-400 mt-1">国保連請求に使用する事業所番号を入力してください。</p>
                 </div>
                 <div>
@@ -102,7 +102,7 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
                 </div>
                 <div>
                   <label :class="labelClass">地域区分コード</label>
-                  <select v-model="form.area_category_code" :class="inputClass">
+                  <select id="area-category" v-model="form.area_category_code" :class="inputClass">
                     <option value="">未設定</option>
                     <option v-for="n in 19" :key="n" :value="String(n).padStart(2, '0')">
                       {{ String(n).padStart(2, '0') }}：{{ ['一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七','十八','十九'][n - 1] }}級地

@@ -1,0 +1,106 @@
+// Display only. Task eligibility, completion and order come from the server.
+export const columns = {
+  actual: ['出欠','来所','退所','予約・送迎','保護者確認','実績締め'],
+  calculation: ['実績締め','加算・減算','計算条件','計算結果'],
+  cap: ['管理事業所','他事業所との照合','書類・管理結果'],
+  submission: ['総合チェック','確定','提出・送信'],
+  acceptance: ['提出','受付結果','返戻・再請求','過誤申立'],
+  guardian_invoice: ['受付結果','請求書','配布記録'],
+  guardian_payment: ['請求額','入金額','過入金・訂正'],
+  grant: ['国保連への請求','入金額','入金記録'],
+  proxy: ['国保連の入金','通知書','配布記録'],
+}
+export const actionStage = {close:'actual',calculate:'calculation',prepare:'submission',send:'submission',
+  invoice:'guardian_invoice',deliver:'guardian_invoice',payment:'guardian_payment',grant:'grant',proxy:'proxy',release:'actual'}
+
+const ok = (text='済')=>({text,tone:'ok'})
+const note = (text='対象なし')=>({text})
+const wait = text=>({text,tone:'wait'})
+const yen = n=>n==null?'—':Number(n).toLocaleString('ja-JP')+'円'
+function column(stage,t) {
+  const type=t.key.split(':')[0]
+  if(type==='cap'&&t.item?.target==='role'&&!t.item.href)return 0
+  if(type==='record')return dayColumn(t.item)
+  if(type==='issue')return {calculation:2,cap:0,submission:0,acceptance:1}[stage]??0
+  return ({missing:0,changed:5,opening:5,held:5,guardian:4,reservation:3,transport:3,
+    reduction:1,professional:1,extension:1,cap:2,interoffice:1,preflight:0,
+    receipt:1,return:2,claim:3,payment:1,overpayment:2,correction:2,grant:2})[type]??0
+}
+export function stageTasks(row,stage){
+  return [row.lead,...row.steps,...(row.reference_tasks||[])].filter(t=>t?.stage===stage)
+}
+export function cells(row,stage,board){
+  const done=key=>board.flow.find(s=>s.key===key).completed_ids.includes(row.child_id)
+  const days=row.actual.snapshot[0]
+  const missing=row.work?.filter(w=>w.missing).length||0
+  const time=missing?wait('出欠登録後'):days.some(d=>d.status==='attended')?ok('入力済'):note('出席なし')
+  const closed=done('actual')?ok('締め済'):wait('未締め')
+  const receipt=done('acceptance')?ok('受付済'):wait(row.submitted?'要照合':'未提出')
+  const grant=done('grant')?ok('記録済'):wait('記録前')
+  const issued=row.invoice_id
+  const entries={
+    actual:()=>[
+      days.length?ok(days.length+'日分'):note('記録なし'),{...time},{...time},
+      row.finalized?note('確定済'):row.reservation_unchecked?wait('未照合'):note('指摘なし'),
+      row.guardian_unconfirmed?wait('未確認'):row.confirmed_days.length?ok(row.confirmed_days.length+'日確認'):note('確認記録なし'),
+      row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
+        row.returned?wait('原請求を照合（5）'):row.actual.issues.length?wait('修正後'):!board.close_available?wait('開始日待ち'):wait('照合して締める')],
+    calculation:()=>[closed,note('指摘なし'),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
+    cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),note('指摘なし'),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
+    submission:()=>[row.reviewed?ok('確認済'):row.finalized?note('確定済'):wait('確認前'),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
+    acceptance:()=>[row.submitted?ok():note('提出記録なし'),receipt,note(),note()],
+    guardian_invoice:()=>[receipt,issued?ok(yen(row.guardian_total)):note('作成前'),done(stage)?ok():note(issued?'配布前':'作成待ち')],
+    guardian_payment:()=>[note(yen(row.guardian_total)),done(stage)?ok(yen(row.guardian_paid||0)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
+    grant:()=>[note(yen(row.insurance)),note(yen(row.grant_amount)),grant],
+    proxy:()=>[grant,row.proxy_ready||done(stage)?ok('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
+  }[stage]()
+  for(const task of stageTasks(row,stage)){
+    if(task.mode==='action'||task.key==='opening')continue
+    const i=column(stage,task)
+    const cell=entries[i]
+    if(!cell.tasks)cell.tasks=[]
+    cell.tasks.push(task)
+  }
+  return entries
+}
+export function taskLabel(task){
+  const day=task.title.match(/\d{4}-(\d\d)-(\d\d)/)
+  const shortDay=day?Number(day[1])+'/'+Number(day[2]):''
+  if(task.key.startsWith('guardian:'))return shortDay+(task.item.blocking?' 相違':'')
+  if(task.key==='overpayment')return '入金記録が請求額を'+task.item.title.split(' ').at(-1)+'超えています。'
+  if(task.key.startsWith('record:'))return shortDay+' '+task.title.replace(/^.*時刻が未入力$/, '未入力').replace(day?.[0],'').trim()
+  if(task.key.startsWith('missing:'))return shortDay+' 未登録'
+  if(['preflight','payment','grant'].includes(task.key))return task.button
+  if(task.key==='receipt')return '結果を照合'
+  return task.title
+}
+
+// Only a server finding may introduce an unregistered day. A booking does
+// not imply attendance, nor is a missing date a synthetic UsageRecord.
+export function dailyRows(row) {
+  const days=new Map()
+  const ensure=date=>{
+    if(!days.has(date))days.set(date,{date,records:[],checks:[],problems:[]})
+    return days.get(date)
+  }
+  for(const record of row.actual.snapshot[0])ensure(record.date).records.push(record)
+  for(const item of row.work){
+    if(item.missing)ensure(item.missing).missing=item
+    if(item.record){
+      const record=row.actual.snapshot[0].find(r=>r.id===item.record)
+      if(record)ensure(record.date).problems.push(item)
+    }
+    const [type,date]=item.key.split(':')
+    if(['guardian','reservation','transport'].includes(type)&&/^\d{4}-\d\d-\d\d$/.test(date))ensure(date).checks.push(item)
+  }
+  return [...days.values()].sort((a,b)=>a.date.localeCompare(b.date)).flatMap(day=>
+    (day.records.length?day.records:[null]).map((record,i)=>({
+      date:day.date,record,missing:day.missing,checks:i?[]:day.checks,
+      problems:day.problems.filter(w=>w.record===record?.id)
+    })))
+}
+export function dayColumn(item){
+  if(item.record||item.field)return item.field==='check_out_time'?2:1
+  if(item.missing)return 0
+  return item.key.startsWith('guardian:')?4:3
+}

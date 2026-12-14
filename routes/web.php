@@ -247,6 +247,7 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::post('/workflow/invoices/{guardianInvoice}/correction', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'record'])->name('billing.board.invoice-correction.record');
     Route::get('/workflow/invoices/{guardianInvoice}/correction.pdf', [\App\Http\Controllers\Billing\GuardianInvoiceCorrectionController::class,'pdf'])->name('billing.board.invoice-correction.pdf');
     Route::get('/workflow/invoices/{guardianInvoice}/payment-review', [\App\Http\Controllers\Billing\BillingBoardController::class,'paymentReview'])->name('billing.board.payment-review');
+    Route::post('/workflow/actual', [\App\Http\Controllers\Billing\BillingBoardController::class,'registerActual'])->name('billing.board.actual.register');
     Route::patch('/workflow/actual/{usageRecord}', [\App\Http\Controllers\Billing\BillingBoardController::class,'actual'])->name('billing.board.actual');
     Route::post('/workflow/notices', [\App\Http\Controllers\Billing\BillingBoardController::class,'notice'])->name('billing.board.notice');
     Route::patch('/workflow/guide-mode', [\App\Http\Controllers\Billing\BillingBoardController::class,'guideMode'])->name('billing.board.guide-mode');

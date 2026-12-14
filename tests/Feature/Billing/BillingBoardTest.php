@@ -25,6 +25,55 @@ class BillingBoardTest extends TestCase {
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
  private function state():array {return app(BillingBoard::class)->state($this->facility->id,'2026-07');}
+ public function test_next_work_distinguishes_time_gaps_from_opening_date_and_keeps_parallel_checks(): void
+ {
+  $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));
+  [$first,$second]=$this->ids();
+  $record=UsageRecord::where('child_id',$second)->sole();
+  $record->update(['check_out_time'=>null]);
+  $board=$this->state();
+  $agenda=app(\App\Services\Billing\BillingAgenda::class);
+  $plan=$agenda->project($board,$this->facility->id,null,true);
+  $this->assertSame($second,$plan['agenda']['current']['child']);
+  $this->assertSame('check_out_time',$plan['agenda']['current']['item']['field']);
+  $this->assertCount(3,collect($plan['agenda']['waiting'])->where('wait','date'));
+  $this->assertCount(1,collect($plan['flow'])->where('current',true));
+  $this->assertFalse(collect($plan['agenda']['pending'])->contains('key','close'));
+  $this->assertSame($board['rows'][0]['work'],$plan['rows'][0]['work']);
+  $this->assertSame($first,$agenda->project($board,$this->facility->id,$first,true)['agenda']['current']['child']);
+  $this->assertNull($record->fresh()->check_out_time);
+ }
+
+ public function test_another_month_remains_visible_without_taking_over_the_current_month(): void
+ {
+  $board=$this->state();
+  $board['rows']=[];
+  $board['late']=[['month'=>'2026-06','child_id'=>$this->ids()[0],'name'=>'架空児童']];
+  $agenda=app(\App\Services\Billing\BillingAgenda::class)->project($board,$this->facility->id,null,true)['agenda'];
+  $this->assertNull($agenda['current']);
+  $this->assertSame('2026-06',$agenda['alerts'][0]['month']);
+  $step=app(\App\Services\Billing\BillingAgenda::class)->project($board,$this->facility->id,null,true)['flow'][0];
+  $this->assertSame(1,$step['other_months']);
+  $this->assertSame(0,$step['alerts']);
+  $this->assertStringContainsString('month=2026-06',$agenda['alerts'][0]['href']);
+ }
+
+ public function test_next_work_review_precedes_preparation_and_office_blockers_prevent_recommending_it(): void
+ {
+  $this->closeAll();
+  $board=$this->state();
+  $agenda=app(\App\Services\Billing\BillingAgenda::class);
+  $plan=$agenda->project($board,$this->facility->id,null,true);
+  $this->assertSame('preflight',$plan['agenda']['current']['key']);
+  $this->assertCount(2,collect($plan['agenda']['pending'])->where('key','preflight'));
+  $board['office_issues']=[['message'=>'設定を確認']];
+  $plan=$agenda->project($board,$this->facility->id,null,false);
+  $this->assertFalse(collect($plan['agenda']['pending'])->contains('key','prepare'));
+  $this->assertSame('external',collect($plan['agenda']['waiting'])->firstWhere('key','office')['wait']);
+  $this->assertSame('office',$agenda->project($board,$this->facility->id,null,true)['agenda']['current']['key']);
+  $this->assertSame(0,BillingExport::count());
+ }
+
  private function ids():array {return array_map(fn($c)=>$c->id,$this->fixture['children']);}
  private function act(string $action,array $ids,array $data=[]){
   $rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
@@ -90,6 +139,32 @@ class BillingBoardTest extends TestCase {
   $this->get($childPage($second))->assertInertia(fn($p)=>$p->where('selected.past',true)
    ->where('selected.can_record',false)->where('selected.history.0.kind','finalize')
    ->where('selected.history.0.actor',auth()->user()->name)->where('selected.days.0.level','review'));
+ }
+
+ public function test_reviewed_sources_keep_their_links_in_the_correct_stage_without_recommending_a_second_review(): void
+ {
+  [$first]=$this->ids();
+  UsageRecord::where('child_id',$first)->sole()->update(['pickup_done'=>false,'dropoff_done'=>false]);
+  $this->closeAll();
+  $this->recordGuardian($first,'confirmed')->assertRedirect()->assertSessionHasNoErrors();
+  $basis=app(\App\Services\Billing\BillingPreflight::class)->assess($this->facility,'2026-07',[$first])->get($first)['basis'];
+  $this->postJson('/billing/workflow/preflight/'.$first,['month'=>'2026-07','basis'=>$basis])->assertRedirect()->assertSessionHasNoErrors();
+  $board=$this->state();
+  $stages=['guardian'=>'actual','reservation'=>'actual','transport'=>'actual','extension'=>'calculation','professional'=>'calculation','interoffice'=>'cap'];
+  foreach($board['rows'] as &$entry){
+   if($entry['child_id']!==$first)continue;
+   foreach($stages as $key=>$stage)$entry['work'][]=['key'=>$key.':example','title'=>$key,'kind'=>'check','href'=>'#'.$key];
+  }
+  unset($entry);
+  $plan=app(\App\Services\Billing\BillingAgenda::class)->project($board,$this->facility->id,$first,true);
+  $row=collect($plan['rows'])->firstWhere('child_id',$first);
+  $this->assertTrue($row['reviewed']);
+  foreach($stages as $key=>$stage){
+   $task=collect([$row['lead'],...$row['steps'],...$row['reference_tasks']])->where('key',$key.':example')->sole();
+   $this->assertSame($stage,$task['stage']);
+   $this->assertSame('#'.$key,$task['item']['href']);
+  }
+  $this->assertDatabaseCount('billing_preflight_records',1);
  }
 
  public function test_preflight_manual_history_checks_freshness_and_cannot_override_new_findings_or_read_another_facility(): void
@@ -471,6 +546,24 @@ class BillingBoardTest extends TestCase {
   try{app(\App\Services\Billing\NhifCsvExportService::class)->generateBillingCsv($this->fixture['period']);$this->fail('Omitted child was accepted.');}
   catch(\Illuminate\Validation\ValidationException $e){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);$this->assertSame('billing_detail_missing',$e->issueCode);$this->assertStringNotContainsString('billing_detail_missing',$e->getMessage());}
  }
+ public function test_single_time_repair_preserves_valid_seconds_and_ignores_unrelated_fields(): void
+ {
+  $child=$this->ids()[0];
+  $record=UsageRecord::where('child_id',$child)->sole();
+  $record->update(['check_in_time'=>'15:05:27','check_out_time'=>null]);
+  $record->refresh();
+  $unchanged=fn()=>collect($record->fresh()->getRawOriginal())->except(['check_out_time','updated_at'])->all();
+  $before=$unchanged();
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$child);
+  $payload=['month'=>'2026-07','child_id'=>$child,'token'=>$row['token'],'check_in_time'=>'15:05','check_out_time'=>'17:00','status'=>'absent','shortening_reason'=>'traffic','billing_target'=>false,'pickup_done'=>true,'dropoff_done'=>true,'school_day'=>false];
+  $url=route('billing.board.actual',$record);
+  $this->patchJson($url,$payload+['repair_time'=>'check_in_time'])->assertUnprocessable();
+  $this->patchJson($url,$payload+['repair_time'=>'check_out_time'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame('17:00',$record->fresh()->check_out_time);
+  $this->assertSame($before,$unchanged());
+  $this->patchJson($url,$payload+['repair_time'=>'check_out_time'])->assertUnprocessable();
+ }
+
  public function test_inline_actual_change_is_scoped_and_preserves_other_children_and_existing_context():void {
   $ids=$this->ids();$this->closeAll();$record=UsageRecord::where('child_id',$ids[0])->firstOrFail();$record->update(['billing_context'=>['extension_requested'=>false,'actual_support_minutes'=>120]]);
   $row=collect($this->state()['rows'])->firstWhere('child_id',$ids[0]);$other=UsageRecord::where('child_id',$ids[1])->firstOrFail()->getRawOriginal();
@@ -560,6 +653,135 @@ class BillingBoardTest extends TestCase {
   foreach(['facility_code_invalid'=>'error','area_category_missing'=>'error','quantity_exceeded'=>'error','municipality_code_invalid'=>'warning'] as $code=>$level){
    $warning=collect($warnings)->firstWhere('code',$code);$this->assertNotNull($warning,$code);$this->assertSame($level,$warning['level']);
    $this->assertSame($level==='error'?'submission':'warning',$warning['issue']['blocks']);$this->assertStringNotContainsString($child->name,$warning['message']);
+  }
+ }
+
+ public function test_guided_registration_only_fills_the_selected_gap_and_rejects_replays():void {
+  [$child,$other]=$this->fixture['children'];
+  $date='2026-07-02';
+  $sibling=UsageRecord::create(['facility_id'=>$this->facility->id,'child_id'=>$other->id,'date'=>$date,'status'=>'cancel','memo'=>'既存の原簿']);
+  $original=$sibling->refresh()->getRawOriginal();
+  DB::table('daily_transport_assignments')->insert([
+   'facility_id'=>$this->facility->id,'child_id'=>$child->id,'staff_id'=>auth()->user()->staff->id,
+   'service_date'=>$date,'direction'=>'pickup','scheduled_time'=>'14:30','location'=>'学校','created_at'=>now(),'updated_at'=>now()]);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$child->id);
+  $input=['month'=>'2026-07','date'=>$date,'child_id'=>$child->id,'status'=>'cancel','confirmed'=>true,'token'=>$row['token']];
+  $url=route('billing.board.actual.register');
+  foreach([['date'=>'2026-07-03'],['child_id'=>$other->id],['status'=>'attended'],['confirmed'=>false]] as $invalid){
+   $this->postJson($url,$invalid+$input)->assertUnprocessable();
+  }
+  $this->assertSame(1,UsageRecord::whereDate('date',$date)->count());
+  $this->postJson($url,$input)->assertRedirect();
+  $this->postJson($url,['status'=>'absent']+$input)->assertUnprocessable();
+  $record=UsageRecord::whereDate('date',$date)->where('child_id',$child->id)->sole();
+  $this->assertSame('cancel',$record->status);
+  $this->assertFalse($record->pickup_done);
+  $this->assertSame($original,$sibling->refresh()->getRawOriginal());
+  $this->assertDatabaseHas('audit_logs',['auditable_type'=>UsageRecord::class,'auditable_id'=>$record->id,'action'=>'created']);
+ }
+
+ public function test_guided_review_separates_month_boundary_from_missing_data_and_guardian_evidence():void {
+  $id=$this->ids()[0];
+  $record=UsageRecord::where('child_id',$id)->sole();
+  $original=$record->getRawOriginal();
+  $get=fn()=>collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->travelTo(Carbon::parse('2026-07-31 23:59:59','Asia/Tokyo'));
+  $row=$get();
+  $this->assertSame('date',$row['kind']);
+  $this->assertContains('opening',array_column($row['work'],'key'));
+  $this->assertContains('guardian:2026-07-01',array_column($row['work'],'key'));
+  $this->assertSame('detail',$row['diagnostics'][0]['fixes'][0]['action']);
+  $this->assertStringNotContainsString('未入力',$row['diagnostics'][0]['why']);
+  $this->travelTo(Carbon::parse('2026-08-01 00:00:00','Asia/Tokyo'));
+  $this->assertSame('ready',$get()['kind']);
+  $this->assertNotContains('opening',array_column($get()['work'],'key'));
+  $this->assertSame($original,$record->fresh()->getRawOriginal());
+  $this->assertFalse($get()['actual']['done']);
+ }
+
+ public function test_guided_review_reports_each_field_and_all_changed_days_before_reclosing():void {
+  $id=$this->ids()[0];
+  $first=UsageRecord::where('child_id',$id)->sole();
+  $second=$first->replicate();
+  $second->date='2026-07-02';$second->save();
+  $this->act('close',[$id])->assertSessionHasNoErrors();
+  $first->update(['check_in_time'=>null,'check_out_time'=>null]);
+  $second->update(['check_out_time'=>'14:00']);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->assertTrue($row['actual']['changed']);
+  $this->assertCount(3,array_filter($row['work'],fn($w)=>isset($w['field'])));
+  $this->assertContains('changed',array_column($row['work'],'key'));
+  $this->assertStringContainsString('2026-07-01 来所',implode(' ',$row['differences']));
+  $this->assertStringContainsString('2026-07-02 退所',implode(' ',$row['differences']));
+  $this->assertSame('fix',$row['kind']);
+  $this->assertSame('review',$row['action']);
+ }
+
+ public function test_guided_review_distinguishes_format_deleted_visits_school_and_transport_changes():void {
+  $id=$this->ids()[0];
+  $first=UsageRecord::where('child_id',$id)->sole();
+  $second=$first->replicate();
+  $second->date='2026-07-02';$second->save();
+  $this->act('close',[$id])->assertSessionHasNoErrors();
+  $second->delete();
+  $first->update(['check_in_time'=>'25:15']);
+  DB::table('child_school_days')->where('child_id',$id)->update(['is_school_day'=>false]);
+  DB::table('daily_transport_assignments')->insert([
+   'facility_id'=>$this->facility->id,'child_id'=>$id,'staff_id'=>auth()->user()->staff->id,
+   'service_date'=>'2026-07-03','direction'=>'pickup','scheduled_time'=>'14:30','location'=>'学校','created_at'=>now(),'updated_at'=>now()]);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->assertContains('2026-07-01 来所時刻の形式が不正',array_column($row['work'],'title'));
+  $this->assertContains('2026-07-02 実績の削除',$row['differences']);
+  $this->assertContains('2026-07-03 送迎予定の追加',$row['differences']);
+  $this->assertContains('2026-07-01 学校日 あり → なし',$row['differences']);
+  $this->assertContains('missing:2026-07-03',array_column($row['work'],'key'));
+ }
+
+ public function test_guided_review_keeps_concurrent_returns_and_claim_separate_and_scoped():void {
+  [$id,$other]=$this->ids();
+  $detail=BillingDetail::where('child_id',$id)->sole();
+  $base=['facility_id'=>$this->facility->id,'child_id'=>$id,'billing_detail_id'=>$detail->id];
+  $return=\App\Models\ClaimReturn::create($base+['year_month'=>'2026-07','status'=>'resubmitted','original_amount'=>900,'return_reason'=>'再提出後']);
+  $open=\App\Models\ClaimReturn::create($base+['year_month'=>'2026-07','status'=>'returned','original_amount'=>900,'return_reason'=>'別の返戻']);
+  $claim=\App\Models\ErrorClaim::create($base+['original_year_month'=>'2026-07','claim_type'=>'partial_correction','reason'=>'申立','status'=>'draft']);
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $items=collect($row['work'])->keyBy('key');
+  $this->assertSame('actual',$row['progress']);
+  $plan=app(\App\Services\Billing\BillingAgenda::class)->project($this->state(),$this->facility->id,null,true);
+  $flow=collect($plan['flow'])->keyBy('key');
+  $this->assertSame(['actual'],$flow->where('current',true)->keys()->all());
+  foreach(['actual','calculation','submission','acceptance'] as $key){
+   $this->assertNotContains($id,$flow[$key]['completed_ids']);
+   $this->assertSame(0,$flow[$key]['done']);
+  }
+  $this->assertGreaterThan(0,$flow['acceptance']['alerts']);
+  $this->assertSame('external',$items['return:'.$return->id]['kind']);
+  $this->assertSame('fix',$items['return:'.$open->id]['kind']);
+  $this->assertSame('check',$items['claim:'.$claim->id]['kind']);
+  $this->get($items['return:'.$open->id]['href'])->assertOk()->assertInertia(fn($p)=>$p->has('returns.data',1)->where('returns.data.0.id',$open->id));
+  $this->get($items['claim:'.$claim->id]['href'])->assertOk()->assertInertia(fn($p)=>$p->has('claims.data',1)->where('claims.data.0.id',$claim->id));
+  $this->get('/billing/returns?month=2026-07&child_id='.$other.'&case_id='.$return->id)->assertInertia(fn($p)=>$p->has('returns.data',0));
+ }
+
+ public function test_guided_review_preserves_all_export_reasons_and_never_sends_grant_to_parent_history():void {
+  $this->closeAll();
+  $id=$this->ids()[0];
+  $ctx=['child_id'=>$id,'month'=>'2026-07','invoice_id'=>$this->fixture['invoices'][0]->id];
+  $warnings=[];
+  foreach(['municipality_code_invalid'=>'warning','certificate_number_missing'=>'error','quantity_exceeded'=>'error'] as $code=>$level){
+   $warnings[]=\App\Services\Billing\IssueCatalog::warning($code,['days'=>2,'limit'=>1],$level,$ctx);
+  }
+  $this->mock(\App\Services\Billing\BillingExportBundleService::class,fn($mock)=>$mock->shouldReceive('validate')->once()->andReturn($warnings));
+  $row=collect($this->state()['rows'])->firstWhere('child_id',$id);
+  $this->assertSame('output_error',$row['state']);
+  $this->assertSame('certificate_number_missing',$row['issue']['code']);
+  $this->assertSame(['submission','submission','warning'],array_column($row['diagnostics'],'blocks'));
+  $this->assertContains('hold',array_column($row['diagnostics'][1]['fixes'],'action'));
+  $this->assertEqualsCanonicalizing(array_column($warnings,'code'),array_column($row['diagnostics'],'code'));
+  foreach(['grant_amount_mismatch','grant_difference_reason','state_grant_wait'] as $code){
+   $issue=\App\Services\Billing\IssueCatalog::describe($code,[],$ctx);
+   $this->assertSame('detail',$issue['fixes'][0]['action']);
+   $this->assertStringContainsString('国保連',$issue['fixes'][0]['label']);
   }
  }
 }

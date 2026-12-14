@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import EvidenceHistory from '@/Components/InterofficeEvidenceHistory.vue'
@@ -34,7 +35,9 @@ const officeLabel = office => office.facility_number ? `${office.name}（${offic
 const visitLabel = visit => `${visit.provider}・${props.services[visit.type]}${visit.start && visit.end ? `（${visit.start}〜${visit.end}）` : ''}`
 const contactKey = (item, office) => `${item.kind}-${item.id}-${office.id}`
 const due = days => days < 0 ? `${-days}日超過` : days === 0 ? '本日が期限' : `あと${days}日`
+const mayLeave=useBillingDraft(()=>editing.value && (editing.value.startsWith('usage-')?usage:contact).isDirty,()=>usage.processing||contact.processing)
 function editUsage(office) {
+  if(!mayLeave())return
   editing.value = `usage-${office.id}`
   usage.clearErrors()
   Object.assign(usage, {
@@ -42,14 +45,17 @@ function editUsage(office) {
     reference: office.reference, zero_confirmed: office.status === 'complete' && office.visits.length === 0,
     visits: office.visits.map(visit => ({...visit})),
   })
+  usage.defaults()
 }
 function editContact(item, office) {
+  if(!mayLeave())return
   editing.value = contactKey(item, office)
   contact.clearErrors()
   Object.assign(contact, {
     provider_id: office.id, kind: item.kind, case_id: item.id, revision: office.revision,
     status: office.status === 'pending' ? '' : office.status, reference: office.reference, contact_date: office.contact_date ?? '',
   })
+  contact.defaults()
 }
 function save(form, operation) {
   form.transform(values => ({...values, month: props.month, child_id: props.focus}))
@@ -60,11 +66,11 @@ watch(() => [props.month, props.focus], () => { monthInput.value = props.month; 
 
 <template>
   <Head title="他事業所との請求整合性" />
-  <Layout>
-    <template #header>
+  <Layout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div><h1 class="text-xl font-bold">他事業所との請求整合性</h1><p class="mt-1 text-sm text-slate-600">{{ monthLabel }}</p></div>
-        <Link :href="boardHref('billing.workflow.index')" class="text-blue-800 underline">請求ボードへ戻る</Link>
+        <Link v-if="!boardReturn" :href="boardHref('billing.workflow.index')" class="text-blue-800 underline">請求ボードへ戻る</Link>
       </div>
     </template>
     <main class="mx-auto max-w-6xl space-y-5 px-4 py-6">
@@ -115,7 +121,7 @@ watch(() => [props.month, props.focus], () => { monthInput.value = props.month; 
               <button type="button" class="rounded border px-3 py-2 text-blue-800" @click="usage.visits.push({date: '', type: 'unknown', start: '', end: ''}); usage.zero_confirmed = false">利用日を追加</button>
               <label v-if="usage.status === 'complete' && !usage.visits.length" class="block"><input v-model="usage.zero_confirmed" type="checkbox" required /> 資料で対象月の利用が0日と確認した</label>
               <ul v-if="usage.hasErrors" role="alert" class="space-y-1 text-red-800"><li v-for="(error, field) in usage.errors" :key="field">{{ error }}</li></ul>
-              <div class="flex gap-3"><button :class="button" :disabled="usage.processing">実績を保存</button><button type="button" class="underline" @click="editing = null">キャンセル</button></div>
+              <div class="flex gap-3"><button :class="button" :disabled="usage.processing">実績を保存</button><button type="button" class="underline" @click="mayLeave() && (editing = null)">キャンセル</button></div>
             </form>
             <EvidenceHistory :entries="office.history" :statuses="usageStatus" :services="services" />
           </article>
@@ -125,7 +131,7 @@ watch(() => [props.month, props.focus], () => { monthInput.value = props.month; 
           <h3 id="checks-title" class="font-semibold">同日利用とサービス種別ごとの支給量</h3>
           <p v-if="!review.same_day.length" class="text-sm text-slate-600">入力済みの実績に同日利用は見つかっていません。</p>
           <ul v-else class="space-y-2 text-sm">
-            <li v-for="(item, index) in review.same_day" :key="index" class="rounded border p-3" :class="item.status === 'exception' ? 'bg-slate-50' : 'bg-amber-50'">
+            <li tabindex="-1" :id="review.same_day.findIndex(d=>d.date===item.date)===index?'interoffice-'+item.date:undefined" v-for="(item, index) in review.same_day" :key="index" class="rounded border p-3" :class="item.status === 'exception' ? 'bg-slate-50' : 'bg-amber-50'">
               <p class="font-medium">{{ item.date }}　{{ visitLabel(item.left) }} / {{ visitLabel(item.right) }}</p><p class="mt-1">{{ sameDayReason[item.status] }}</p>
             </li>
           </ul>
@@ -172,7 +178,7 @@ watch(() => [props.month, props.focus], () => { monthInput.value = props.month; 
                 <label v-if="showContactDate" class="block">連絡日<input v-model="contact.contact_date" :class="input" type="date" required /></label>
                 <label class="block">影響の根拠・連絡内容<textarea v-model="contact.reference" :class="input" rows="2" maxlength="1000" required /></label>
                 <ul v-if="contact.hasErrors" role="alert" class="space-y-1 text-red-800"><li v-for="(error, field) in contact.errors" :key="field">{{ error }}</li></ul>
-                <div class="flex gap-3"><button :class="button" :disabled="contact.processing">確認結果を保存</button><button type="button" class="underline" @click="editing = null">キャンセル</button></div>
+                <div class="flex gap-3"><button :class="button" :disabled="contact.processing">確認結果を保存</button><button type="button" class="underline" @click="mayLeave() && (editing = null)">キャンセル</button></div>
               </form>
               <EvidenceHistory :entries="office.history" :statuses="contactStates" :services="services" />
             </div>

@@ -3,56 +3,84 @@
 // The checklist is the user's own setting; no scores, ranks, rates or comparisons are shown (handoff phase 6-2).
 import {billingText} from '@/billing/text'
 import Layout from '@/Layouts/Authenticated.vue'
-import {Head,Link,router} from '@inertiajs/vue3'
+import {returnContext} from '@/billing/boardVisit'
+import {Head,Link,router,usePage} from '@inertiajs/vue3'
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 const props=defineProps({experience:Object,guide:Object,openScenario:String,decisions:Object})
 const t=(key,values={})=>billingText(props.guide,key,values)
+const page=usePage()
+const origin=returnContext(page)
+const requestedMonth=new URL(page.url,'https://local.invalid').searchParams.get('month')
+const month=origin?.month || (/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)?requestedMonth:undefined)
 const busy=ref(null)
+const saveError=ref(false)
 const answers=ref({})
 const nextScenario=computed(()=>props.experience.practice.find(scenario=>!scenario.checked))
-const openScenario=(key, fromLink=false)=>{
+const openScenario=key=>{
  const el=document.getElementById('scenario-'+key)
  if(!el)return
  el.open=true
- if(fromLink)el.scrollIntoView({block:'start'})
+ el.querySelector('summary').focus({preventScroll:true})
+ el.closest('li').scrollIntoView({block:'start'})
 }
-const revealLinkedScenario=()=>{if(props.openScenario)nextTick(()=>openScenario(props.openScenario,true))}
+const revealLinkedScenario=()=>{if(props.openScenario)nextTick(()=>openScenario(props.openScenario))}
 onMounted(revealLinkedScenario)
 watch(()=>props.openScenario,revealLinkedScenario)
-function check(scenario,checked){
+function check(scenario,event){
+ const checked=event.target.checked
+ if(busy.value){event.target.checked=scenario.checked;return}
+ saveError.value=false
  busy.value=scenario.key
- router.patch(route('billing.experience.check'),{scenario:scenario.key,checked},{preserveScroll:true,preserveState:true,onFinish:()=>busy.value=null})
+ router.patch(route('billing.experience.check'),{scenario:scenario.key,checked},{
+  preserveScroll:true,
+  preserveState:true,
+  onError:()=>{saveError.value=true;event.target.checked=scenario.checked},
+  onFinish:()=>busy.value=null,
+ })
 }
 </script>
 
 <template>
  <Head :title="t('page_title')" />
  <Layout>
-  <template #header><div class="flex flex-wrap items-center justify-between gap-3"><h1 class="text-xl font-bold">{{t('page_title')}}</h1><Link :href="route('billing.workflow.index')" class="text-sm text-blue-800 underline">{{t('back_to_board')}}</Link></div></template>
-  <div class="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
-   <section class="rounded-lg border border-slate-200 bg-white p-5">
-    <p class="text-sm text-slate-700">{{t('page_lead')}}</p>
-    <p class="mt-3 text-sm text-slate-700">{{t('environment_note')}}</p>
-    <p data-testid="experience-private-note" class="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-700">{{t('private_note')}}</p>
+  <template #header>
+   <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+     <span class="rounded bg-emerald-800 px-3 py-1 text-sm font-semibold text-white" data-testid="practice-mode">{{t('practice_mode')}}</span>
+     <h1>{{t('page_title')}}</h1>
+    </div>
+    <Link :href="route('billing.workflow.index',{month,child_id:origin?.focus||undefined})" data-testid="practice-back" class="billing-secondary">{{t('practice_back')}}</Link>
+   </div>
+  </template>
+  <div class="mx-auto max-w-4xl space-y-5 px-4 py-5 sm:px-6">
+   <section class="space-y-2 text-sm">
+    <p>{{t('practice_scope')}}</p>
+    <p data-testid="experience-private-note" class="text-slate-600">{{t('private_note')}}</p>
+    <details><summary class="cursor-pointer py-2 text-slate-700">{{t('practice_help')}}</summary>
+     <p>{{t('page_lead')}}</p>
+     <p class="mt-2">{{t('environment_note')}}</p>
+     <p class="mt-2">{{t('checklist_lead')}}</p>
+    </details>
    </section>
-
-   <section data-testid="practice-order" class="rounded-lg border border-blue-200 bg-white p-5">
-    <h2 class="font-semibold">{{t('checklist_title')}}</h2>
-    <p class="mt-1 text-sm text-slate-700">{{t('checklist_lead')}}</p>
-    <a v-if="nextScenario" :href="'#scenario-'+nextScenario.key" class="mt-4 inline-block rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" @click="openScenario(nextScenario.key)">{{t('resume_scenario')}} ／ {{nextScenario.title}}</a>
-    <ol class="mt-4 space-y-2 text-sm">
-     <li v-for="(scenario,index) in experience.practice" :key="scenario.key" :data-checklist="scenario.key" class="flex items-start gap-3">
-      <input :id="'check-'+scenario.key" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-400" :checked="scenario.checked" :disabled="busy===scenario.key" :aria-label="scenario.title+' '+t('check_label')" @change="check(scenario,$event.target.checked)" />
-      <span class="w-5 shrink-0 text-right tabular-nums text-slate-500">{{index+1}}.</span>
-      <a :href="'#scenario-'+scenario.key" class="min-w-0 flex-1 text-blue-800 underline" :class="scenario.checked?'text-slate-500':''" @click="openScenario(scenario.key)">{{scenario.title}}</a>
-     </li>
-    </ol>
-    <p v-if="experience.all_checked" data-testid="practice-all-checked" class="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{t('all_checked')}}</p>
-   </section>
-
-   <div class="space-y-3">
-    <details v-for="(scenario,index) in experience.practice" :id="'scenario-'+scenario.key" :key="scenario.key" :data-scenario="scenario.key" class="rounded-lg border border-slate-200 bg-white p-5">
-     <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2"><span class="font-semibold">{{index+1}}. {{scenario.title}}</span><span class="text-xs text-blue-800 underline">{{t('open_steps')}}</span></summary>
+   <section data-testid="practice-order">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+     <h2>{{t('checklist_title')}}</h2>
+     <a v-if="nextScenario" :href="'#scenario-'+nextScenario.key" class="inline-flex items-center bg-blue-700 px-4 py-2 text-sm text-white" @click.prevent="openScenario(nextScenario.key)">{{t('resume_scenario')}} ／ {{nextScenario.title}}</a>
+    </div>
+    <p v-if="saveError" role="alert" class="my-3 text-red-800">{{t('practice_save_error')}}</p>
+    <p v-if="experience.all_checked" data-testid="practice-all-checked" class="mt-4 text-emerald-900">{{t('all_checked')}}</p>
+    <ol class="mt-4 divide-y border-y text-sm">
+     <li v-for="(scenario,index) in experience.practice" :key="scenario.key" :data-checklist="scenario.key" :class="{'lesson-next':nextScenario?.key===scenario.key}" class="relative py-2 pl-3">
+      <div class="lesson-row">
+       <span class="tabular-nums text-slate-600">{{index+1}}.</span>
+       <a :href="'#scenario-'+scenario.key" class="lesson-title" @click.prevent="openScenario(scenario.key)">{{scenario.title}}</a>
+       <label class="flex min-h-[44px] cursor-pointer items-center gap-2 text-slate-700">
+        <input :id="'check-'+scenario.key" type="checkbox" class="h-5 w-5 shrink-0 rounded border-slate-400" :checked="scenario.checked" :disabled="!!busy && busy!==scenario.key" :aria-label="scenario.title+' '+t('check_label')" @change="check(scenario,$event)" />
+        {{t('check_label')}}
+       </label>
+      </div>
+      <details :id="'scenario-'+scenario.key" :data-scenario="scenario.key" class="lesson">
+       <summary class="cursor-pointer text-blue-800"><span>{{t('open_steps')}}</span><span>{{t('practice_close')}}</span></summary>
      <dl class="mt-4 space-y-4 text-sm">
       <div><dt class="font-semibold">{{t('goal')}}</dt><dd class="mt-1">{{scenario.goal}}</dd></div>
       <div class="grid gap-3 sm:grid-cols-3">
@@ -76,17 +104,22 @@ function check(scenario,checked){
         </p>
        </fieldset>
       </details>
-      <div data-testid="scenario-steps" class="rounded-md bg-blue-50 p-4"><dt class="font-semibold text-blue-900">{{t('steps')}}</dt><dd class="mt-2"><ol class="list-decimal space-y-2 pl-5"><li v-for="line in scenario.steps" :key="line">{{line}}</li></ol></dd></div>
+      <div data-testid="scenario-steps" class="border-l-2 border-blue-600 pl-4"><dt class="font-semibold text-blue-900">{{t('steps')}}</dt><dd class="mt-2"><ol class="list-decimal space-y-2 pl-5"><li v-for="line in scenario.steps" :key="line">{{line}}</li></ol></dd></div>
       <div><dt class="font-semibold">{{t('done')}}</dt><dd class="mt-1">{{scenario.done}}</dd></div>
       <div><dt class="font-semibold">{{t('hints')}}</dt><dd class="mt-1"><ul class="list-disc space-y-1 pl-5"><li v-for="line in scenario.hints" :key="line">{{line}}</li></ul></dd></div>
       <div><dt class="font-semibold">{{t('reflection')}}</dt><dd class="mt-1"><ul class="list-disc space-y-1 pl-5"><li v-for="line in scenario.reflection" :key="line">{{line}}</li></ul></dd></div>
      </dl>
      <p v-if="scenario.practiced" class="mt-4 text-xs text-emerald-700">{{t('practiced_note')}}</p>
-     <label class="mt-4 flex items-center gap-3 rounded-md border border-slate-200 p-3 text-sm font-semibold"><input type="checkbox" class="h-5 w-5 rounded border-slate-400" :checked="scenario.checked" :disabled="busy===scenario.key" @change="check(scenario,$event.target.checked)" />{{t('check_label')}}</label>
+     <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <label class="flex min-h-[44px] cursor-pointer items-center gap-3"><input type="checkbox" class="h-5 w-5 rounded border-slate-400" :checked="scenario.checked" :disabled="!!busy && busy!==scenario.key" @change="check(scenario,$event)" />{{t('check_label')}}</label>
+      <button v-if="scenario.checked && nextScenario" class="bg-blue-700 px-4 py-2 text-white" @click="openScenario(nextScenario.key)">{{t('practice_next')}} ／ {{nextScenario.title}}</button>
+     </div>
     </details>
-   </div>
+   </li>
+  </ol>
+ </section>
 
-   <section v-if="experience.experienced.length" data-testid="experience-done" class="rounded-lg border border-slate-200 bg-white p-5">
+   <section v-if="experience.experienced.length" data-testid="experience-done" class="py-3">
     <h2 class="font-semibold">{{t('experienced_title')}}</h2>
     <p class="mt-1 text-sm text-slate-600">{{t('experienced_lead')}}</p>
     <ul class="mt-3 space-y-2 text-sm">
@@ -96,3 +129,22 @@ function check(scenario,checked){
   </div>
  </Layout>
 </template>
+
+<style scoped>
+.lesson-next {box-shadow:inset 3px 0 var(--bill-action); background:#f6f9ff}
+.lesson-row {display:grid;grid-template-columns:2rem 1fr auto;align-items:center;padding-right:8rem}
+.lesson-title {display:flex;align-items:center;min-height:44px;color:var(--bill-ink);font-weight:600}
+.lesson {padding-inline:2rem;scroll-margin-top:9rem}
+.lesson > summary {position:absolute;top:.5rem;right:.75rem;padding-block:.7rem;min-height:44px}
+.lesson[open] > summary span:first-child,.lesson:not([open]) > summary span:last-child {display:none}
+.lesson[open] {padding-bottom:1rem}
+[data-checklist] {scroll-margin-top:8rem}
+@media(max-width:639px){
+ .lesson-row {grid-template-columns:1.5rem 1fr;padding-right:0}
+ .lesson-row label {grid-column:2;padding-right:0}
+ .lesson {padding-inline:0 .5rem}
+ .lesson-title {padding-right:6rem}
+ .lesson > summary {right:.25rem}
+ [data-checklist] {scroll-margin-top:1rem}
+}
+</style>

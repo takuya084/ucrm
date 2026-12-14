@@ -29,9 +29,11 @@ class ErrorClaimController extends Controller
         $filters = $request->validate([
             'month' => ['nullable', 'date_format:Y-m'],
             'child_id' => ['nullable', 'integer', 'min:1'],
+            'case_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $claims = ErrorClaim::where('facility_id', $facilityId)
+            ->when($filters['case_id'] ?? null, fn ($query, $case) => $query->whereKey($case))
             ->when($filters['month'] ?? null, fn ($query, $month) => $query->where('original_year_month', $month))
             ->when($filters['child_id'] ?? null, fn ($query, $child) => $query->where('child_id', $child))
             ->with(['child:id,name,name_kana', 'billingDetail'])

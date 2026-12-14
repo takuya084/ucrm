@@ -33,7 +33,9 @@ final class IssueCatalog
  public static function describe(string $code,array $values=[],array $context=[],?string $level=null):array {
   if(!self::has($code))$code='calculation_unknown';
   $d=IssueDefinitions::all()[$code];
+  if(isset($values['date'])&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',(string)$values['date']))$context['date']=$values['date'];
   $fix=self::fix($d['fix'],$d['fix_label'],$context);
+  if(in_array($code,['facility_code_invalid','area_category_missing'],true))$fix['href'].=$code==='facility_code_invalid'?'#facility-code':'#area-category';
   $fixes=[$fix];
   if($code==='quantity_exceeded'){
    $fixes=[self::fix('actual',BillingGuide::text('quantity_fix_actual'),$context),self::fix('certificate',BillingGuide::text('quantity_fix_certificate'),$context)];
@@ -54,8 +56,8 @@ final class IssueCatalog
    $date=$context['date']??($month?($month.'-01'):now('Asia/Tokyo')->toDateString());
    return $fix+['href'=>route('shifts.index',['year'=>(int)substr($date,0,4)]).'#shift-month-'.(int)substr($date,5,2)];
   }
-  if($kind==='certificate'&&$child)return $fix+['href'=>route('children.show',$child)];
-  if($kind==='actual'&&!empty($context['date']))return $fix+['href'=>route('usage-records.index',['date'=>$context['date'],'billing_month'=>$month])];
+  if($kind==='certificate'&&$child)return $fix+['href'=>route('children.show',['child'=>$child,'tab'=>'cert'])];
+  if($kind==='actual'&&!empty($context['date']))return $fix+['href'=>route('usage-records.index',['date'=>$context['date'],'billing_month'=>$month,'child_id'=>$child]).($child?'#usage-'.$child:'')];
   if($kind==='guardian_confirmation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'guardian'=>'pending']).'#guardian-confirmations'];
   if($kind==='billing_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null])];
   if($kind==='billing_calculation')return $fix+['href'=>route('billing.workflow.index',['month'=>$month,'child_id'=>$child])];
@@ -106,7 +108,7 @@ final class IssueCatalog
   return ['code'=>$code,'values'=>$values,'level'=>$level,'message'=>self::message($code,$values),'issue'=>self::describe($code,$values,$context,$level)]+array_intersect_key($context,array_flip(['child_id','date']));
  }
  public static function forRow(array $row,string $month):?array {
-  $context=['service_type'=>$row['service_type']??null,'child_id'=>$row['child_id'],'invoice_id'=>$row['invoice_id'],'month'=>$month,'date'=>$row['actual']['issues'][0]['date']??$row['guardian_dispute_date']??null,'can_hold'=>$row['can_hold']];
+  $context=['service_type'=>$row['service_type']??null,'child_id'=>$row['child_id'],'invoice_id'=>$row['invoice_id'],'month'=>$month,'date'=>$row['state']==='guardian_review'?($row['guardian_dispute_date']??null):null,'can_hold'=>$row['can_hold']];
   if(isset($row['issue']))return self::describe($row['issue']['code'],$row['issue']['values'],$context);
   if($row['state']==='calculation_error')return self::unpack($row['reason'],$context);
   if($row['state']==='actual_error'&&!empty($row['actual']['issues'][0]['code'])){$actual=$row['actual']['issues'][0];return self::describe($actual['code'],$actual['values'],$context);}

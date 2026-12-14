@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import MonthlyReduction from './MonthlyReduction.vue'
@@ -30,11 +31,16 @@ const save = (form, operation, onSuccess) => form
   .transform(values => ({...values, month: props.month, service_type: props.serviceType}))
   .post(route('billing.reductions.' + operation), {preserveScroll: true, onSuccess})
 const findingStatus = row => row.unknown ? '判定不能' : row.rate ? '減算対象' : '当月の減算なし'
+let originalFinding
+const mayChangeFinding=useBillingDraft(()=>editing.value&&JSON.stringify(finding.data())!==originalFinding,()=>finding.processing)
+useBillingDraft(()=>scope.isDirty||confirmation.isDirty,()=>scope.processing||confirmation.processing)
 function edit(row) {
+  if(!mayChangeFinding())return
   editing.value = row
   finding.reset()
   finding.clearErrors()
   Object.assign(finding, {kind: row.kind, child_id: row.scope_id || null, ...row.fact})
+  originalFinding=JSON.stringify(finding.data())
 }
 watch(() => [props.month, props.serviceType, props.selected], () => {
   scope.defaults(scopeValues()).reset()
@@ -65,11 +71,11 @@ const source = {
 
 <template>
   <Head title="減算の確認" />
-  <Layout>
-    <template #header>
+  <Layout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-xl font-bold">減算の確認</h1>
-        <Link :href="route('billing.workflow.index', {month: props.month})" class="text-sm text-blue-800 underline">請求ボードへ戻る</Link>
+        <Link v-if="!boardReturn" :href="route('billing.workflow.index', {month: props.month})" class="text-sm text-blue-800 underline">請求ボードへ戻る</Link>
       </div>
     </template>
     <main class="mx-auto max-w-6xl space-y-5 px-4 py-5">
@@ -174,7 +180,7 @@ const source = {
         <div v-if="review.dayRows.length" class="overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50"><tr><th class="p-2">利用日</th><th class="p-2">出席</th><th class="p-2">定員</th><th class="p-2">定員の超過</th><th class="p-2">日別減算の基準</th><th class="p-2">日別判定</th></tr></thead>
-            <tbody class="divide-y"><tr v-for="row in review.dayRows" :key="row.date">
+            <tbody class="divide-y"><tr tabindex="-1" :id="'reduction-'+row.date" v-for="row in review.dayRows" :key="row.date">
               <th scope="row" class="p-2 font-medium">{{ row.date }}</th><td class="p-2">{{ row.attendance }}人</td><td class="p-2">{{ row.capacity ?? '未確認' }}</td>
               <td class="p-2">{{ row.above_capacity === null ? '判定不能' : row.above_capacity ? '超過あり' : '超過なし' }}</td>
               <td class="p-2">{{ row.limit === null ? '判定不能' : row.limit + '人を超える' }}</td>
@@ -232,7 +238,7 @@ const source = {
           </div>
           <label class="block text-sm">確認資料・判断理由<textarea v-model="finding.reference" required maxlength="500" :class="inputClass" /></label>
           <ul v-if="finding.hasErrors" role="alert" class="text-sm text-red-800"><li v-for="error in finding.errors" :key="error">{{ error }}</li></ul>
-          <div class="flex gap-3"><button :class="button" :disabled="finding.processing">確認結果を保存</button><button type="button" class="text-sm underline" @click="editing = null">取り消す</button></div>
+          <div class="flex gap-3"><button :class="button" :disabled="finding.processing">確認結果を保存</button><button type="button" class="text-sm underline" @click="mayChangeFinding() && (editing = null)">取り消す</button></div>
         </form>
       </section>
 

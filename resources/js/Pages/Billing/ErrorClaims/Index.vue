@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { ref, nextTick } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
@@ -9,6 +10,10 @@ const selected = ref(null)
 const dialog = ref(null)
 const form = useForm({ submission_date: '', submission_reference: '' })
 
+const mayClose=useBillingDraft(()=>dialog.value?.open && form.isDirty,()=>form.processing)
+function closeRecord(){
+  if(mayClose())dialog.value.close()
+}
 async function openSubmission(claim) {
   selected.value = claim
   form.reset()
@@ -33,12 +38,12 @@ const STATUS_COLOR = {
 
 <template>
   <Head title="過誤申立" />
-  <BreezeAuthenticatedLayout>
-    <template #header>
+  <BreezeAuthenticatedLayout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">過誤申立</h2>
         <div class="flex flex-wrap gap-2">
-          <Link :href="route('billing.workflow.index', month ? { month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
+          <Link v-if="!boardReturn" :href="route('billing.workflow.index', month ? { month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
           <a :href="route('billing.error-claims.export')" class="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">下書き全件をCSV出力</a>
         </div>
       </div>
@@ -70,7 +75,7 @@ const STATUS_COLOR = {
               </tr>
             </thead>
             <tbody class="divide-y">
-              <tr v-for="claim in claims.data" :key="claim.id" class="hover:bg-gray-50">
+              <tr v-for="claim in claims.data" tabindex="-1" :id="'claim-'+claim.id" :key="claim.id" class="hover:bg-gray-50">
                 <td class="px-4 py-3 font-medium">{{ claim.child?.name }}</td>
                 <td class="px-4 py-3 text-xs">{{ claim.original_year_month }}</td>
                 <td class="px-4 py-3 text-xs">{{ TYPE_LABEL[claim.claim_type] }}</td>
@@ -96,7 +101,7 @@ const STATUS_COLOR = {
         </div>
       </div>
     </div>
-    <dialog ref="dialog" aria-labelledby="record-claim-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel="form.processing && $event.preventDefault()">
+    <dialog ref="dialog" aria-labelledby="record-claim-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel.prevent="closeRecord">
       <form v-if="selected" class="space-y-4" @submit.prevent="recordSubmission">
         <h2 id="record-claim-title" class="font-semibold">過誤申立の提出を記録</h2>
         <p>{{ selected.child?.name }} ／ {{ selected.original_year_month }} ／ {{ TYPE_LABEL[selected.claim_type] }}</p>
@@ -111,7 +116,7 @@ const STATUS_COLOR = {
         </label>
         <p v-if="form.errors.submission_reference" role="alert" class="text-sm text-red-700">{{ form.errors.submission_reference }}</p>
         <div class="flex justify-end gap-4">
-          <button type="button" :disabled="form.processing" @click="dialog.close()">戻る</button>
+          <button type="button" :disabled="form.processing" @click="closeRecord">戻る</button>
           <button type="submit" :disabled="form.processing" class="rounded bg-blue-700 px-4 py-2 text-white">この1件の提出を記録</button>
         </div>
       </form>
