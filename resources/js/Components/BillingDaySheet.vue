@@ -1,0 +1,71 @@
+<script setup>
+import {computed} from 'vue'
+import {dailyRows} from '@/billing/stageSheet.mjs'
+const props=defineProps({row:Object,board:Object})
+defineEmits(['open','edit','check'])
+const days=computed(()=>dailyRows(props.row))
+const labels={attended:'出席',absent:'欠席',absent_notice:'欠席連絡',cancel:'取消'}
+const fields=['check_in_time','check_out_time']
+const problem=(day,field)=>day.problems.find(w=>w.field===field)
+const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違を照合':'保護者未確認'):item.title.replace(/^\d{4}-\d\d-\d\d /,'')
+</script>
+<template>
+ <div class="flex flex-wrap items-baseline justify-between gap-1 py-2 text-sm">
+  <p><b>登録{{row.actual.snapshot[0].length}}日分</b>　{{row.actual.issues.length?'原簿で確認し、×の項目を選択してください。':'時刻の自動検査で不備なし。原簿と一致すれば修正不要です。'}}</p>
+  <p class="text-slate-700">{{row.actual.done&&!row.actual.issues.length?'実績締め済み':board.close_available?'職員の照合・締めは未完了':board.close_from+' から締め可能'}}</p>
+ </div>
+ <div v-if="row.actual.changed" role="alert" class="mb-2 border-l-4 border-amber-600 bg-amber-50 p-2">
+  <b>締め後の変更を再確認</b>
+  <p v-if="!row.differences.length">変更箇所を特定できません。前回の原簿と照合してください。</p>
+  <p v-for="diff in row.differences"  :key="diff">{{diff}}</p>
+ </div>
+ <table class="days w-full table-fixed text-left text-sm" aria-label="出欠と利用実績を確認">
+  <thead class="bg-slate-100 text-slate-700"><tr>
+   <th scope="col">日付</th><th scope="col">出欠</th><th scope="col">来所</th><th scope="col">退所</th><th scope="col" class="w-1/4">照合・確認</th><th scope="col">登録内容</th>
+  </tr></thead>
+  <tbody>
+   <tr v-for="day in days" :key="day.date+'-'+day.record?.id" :data-day="day.date" class="border-b"
+       :class="day.missing||day.problems.length||day.checks.some(w=>w.blocking)?'bg-amber-50/50':'bg-white'">
+    <th scope="row"><time :datetime="day.date">{{day.date.slice(5)}}</time></th>
+    <td data-label="出欠">
+     <button v-if="day.missing&&!row.finalized" type="button" class="fix" :aria-label="day.missing.title+'　'+day.missing.link" @click="$emit('open',day.missing)">× 未登録<span class="sr-only">{{day.missing.title}}</span></button>
+     <span v-else>{{day.missing?'未登録・確定済み':labels[day.record?.status]||'記録なし'}}</span>
+     <small v-if="day.missing" class="block text-amber-950">送迎予定あり</small>
+    </td>
+    <td v-for="(field,i) in fields" :key="field" :data-label="i?'退所':'来所'">
+     <span v-if="!day.record" class="text-xs text-slate-600">{{day.missing?'出欠登録後':'記録なし'}}</span>
+     <template v-else-if="problem(day,field)">
+      <button v-if="!row.finalized" type="button" class="fix" :aria-label="problem(day,field).title+'　'+problem(day,field).link" @click="$emit('open',problem(day,field))">
+       × {{day.record[field]||'未入力'}}<small :class="day.record[field]?'block':'sr-only'">{{problem(day,field).title}}</small>
+      </button>
+      <span v-else class="text-red-900">{{problem(day,field).title}}（確定済み）</span>
+     </template>
+     <span v-else>{{day.record[field]?.slice(0,5)||'—'}}</span>
+    </td>
+    <td data-label="照合・確認">
+     <a v-for="item in day.checks" :key="item.key" :href="item.href"
+        :data-testid="item.key.startsWith('guardian:')?'guardian-day':undefined"
+        :aria-label="item.title+'　'+item.link" class="inline-flex min-h-[44px] items-center underline underline-offset-2"
+        :class="item.blocking?'font-bold text-red-900':'text-blue-900'" @click.prevent="$emit('check',item)">{{item.blocking?'× ':''}}{{correction(item)}}</a>
+     <span v-if="row.confirmed_days.includes(day.date)" class="text-emerald-900">保護者確認済み</span>
+     <span v-else-if="!day.checks.length" class="text-slate-600">—</span>
+    </td>
+    <td data-label="登録内容">
+     <button v-if="day.record&&!row.finalized" type="button" :title="day.date+'の登録内容を修正'" class="min-h-[44px] text-xs text-slate-700 underline" @click="$emit('edit',day.record)">修正</button>
+     <span v-else class="text-xs text-slate-600">{{row.finalized?'確定済み':'—'}}</span>
+    </td>
+   </tr>
+  </tbody>
+ </table>
+</template>
+<style scoped>
+.days th,.days td {padding:.35rem .5rem;overflow-wrap:anywhere}
+.fix {border:1px solid #e88b87;background:#fff1f2;color:#991b1b;border-radius:.4rem;padding:.25rem .45rem;min-height:44px;font-weight:700;text-decoration:underline}
+@media (max-width:767px) {
+ .days,.days tbody {display:block}
+ .days thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .days tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:.35rem 0}
+ .days th {grid-column:1/-1;background:#f1f5f9}
+ .days td::before {content:attr(data-label);display:block;font-size:.75rem;color:#475569}
+}
+</style>

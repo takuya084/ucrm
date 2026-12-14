@@ -80,6 +80,7 @@ final class BillingAgenda
             $action = $row['action'];
             $due = ['due' => $board['deadline']];
             $list = [];
+            $row['reference_tasks'] = [];
             $row['reviewed'] = $checks[$id]['recorded'] ?? false;
             foreach ($row['work'] as $item) {
                 $key = $item['key'];
@@ -87,7 +88,16 @@ final class BillingAgenda
                 $wait = $item['kind'] === 'external';
                 $extra = $base + ['item' => $item];
                 $rank = self::order($item);
+                // A reviewed preflight suppresses recommendations, not the underlying
+                // evidence or day-specific links in the corresponding stage.
                 if ($row['reviewed'] && $rank >= 70 && ! in_array($type, ['opening', 'reduction'], true)) {
+                    $stage = match ($type) {
+                        'professional', 'extension' => 'calculation',
+                        'interoffice' => 'cap',
+                        default => 'actual',
+                    };
+                    $row['reference_tasks'][] = $new($key, $stage, $rank, $item['title'], $item['detail'] ?? $item['title'],
+                        $item['link'] ?? null, 'work', $extra);
                     continue;
                 }
                 if ($state === 'no_claim' && $rank >= 70) {

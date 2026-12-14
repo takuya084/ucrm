@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import { ref } from 'vue'
@@ -13,6 +14,8 @@ const form = ref({
   reason: '',
 })
 
+const initial=JSON.stringify(form.value)
+useBillingDraft(()=>JSON.stringify(form.value)!==initial)
 const submit = () => {
   router.post(route('billing.error-claims.store'), form.value)
 }

@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -24,6 +25,7 @@ const values = () => ({
   })),
 })
 const form = useForm(values())
+useBillingDraft(()=>form.isDirty,()=>form.processing)
 watch(() => [props.month, props.selected, props.staffing], () => { monthInput.value = props.month; form.defaults(values()).reset(); form.clearErrors() })
 const save = () => form.post(route('billing.extension-support.staffing', props.selected), {preserveScroll:true})
 const person = id => props.staffing?.staff.find(staff => staff.id === Number(id))

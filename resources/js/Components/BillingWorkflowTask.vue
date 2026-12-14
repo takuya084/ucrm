@@ -2,11 +2,14 @@
 import {billingText} from '@/billing/text'
 import ActionGuide from '@/Components/BillingActionGuide.vue'
 import IssuePanel from '@/Components/BillingIssuePanel.vue'
-import {reactive,computed} from 'vue'
+import {reactive,computed,watch} from 'vue'
 import {Link,router} from '@inertiajs/vue3'
-const props=defineProps({task:Object,month:String,revision:Number,compact:Boolean,hideReason:Boolean,initialOpen:Boolean,calculation:Object,guide:Object})
+const props=defineProps({onRecorded:Function,task:Object,month:String,revision:Number,compact:Boolean,hideReason:Boolean,initialOpen:Boolean,calculation:Object,guide:Object})
 const t=(key,values={})=>billingText(props.guide,key,values)
 const form=reactive({reference:'',total_amount:'',copayment_amount:'',amount:props.task.amount??'',result_code:props.task.result_code??'2',date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}),receipt_status:'accepted',waived:false,reason:''})
+const emit=defineEmits(['dirty','saving'])
+const initial=JSON.stringify(form)
+watch(form,()=>emit('dirty',JSON.stringify(form)!==initial),{flush:'sync'})
 const sending=reactive({busy:false})
 const title=computed(()=>props.task.name?`${props.task.name}${props.task.party_name?' ／ '+props.task.party_name:''}`:props.task.label)
 const money=value=>value==null?t('ui_0532228251'):Number(value).toLocaleString()+t('ui_08002c6675')
@@ -25,8 +28,10 @@ function save(undo=false){
   if(props.task.action==='grant')Object.assign(data,{amount:form.amount,date:form.date})
   if(!confirm(props.task.action==='actual'?t('ui_85defd9fb2'):t('ui_810d46a74b', {value1:(saveLabel.value)})))return
  }
+ if(sending.busy)return
+ emit('saving',true)
  sending.busy=true
- router.post(route('billing.workflow.record'),{month:props.month,key:props.task.key,token:props.task.token,event_revision:props.task.event_revision,revision:props.revision,confirmed:true,undo,data},{preserveScroll:true,onFinish:()=>sending.busy=false})
+ router.post(route('billing.workflow.record'),{month:props.month,key:props.task.key,token:props.task.token,event_revision:props.task.event_revision,revision:props.revision,confirmed:true,undo,data},{preserveScroll:true,onSuccess:p=>{if(!p.props.billingIssue)props.onRecorded?.()},onFinish:()=>{sending.busy=false;emit('saving',false)}})
 }
 </script>
 <template>

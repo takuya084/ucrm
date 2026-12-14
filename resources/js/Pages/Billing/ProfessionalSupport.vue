@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -26,6 +27,9 @@ const save = (form, action, onSuccess) => form
   .transform(values => ({ ...values, month: props.month, child_id: props.childId }))
   .post(route('billing.professional-support.' + action), { preserveScroll: true, onSuccess })
 
+let originalSession
+const mayChangeSession=useBillingDraft(()=>selected.value&&JSON.stringify(session.data())!==originalSession,()=>session.processing)
+useBillingDraft(()=>plan.isDirty||count.isDirty,()=>plan.processing||count.processing)
 function openSession(day) {
   usageId.value = day?.id ?? ''
   session.reset()
@@ -40,6 +44,7 @@ function openSession(day) {
     claim_choice: saved?.claim_choice ?? 'auto',
     ...saved?.evidence,
   })
+  originalSession=JSON.stringify(session.data())
 }
 watch(() => [props.childId, props.month], () => {
   openSession(null)
@@ -119,7 +124,7 @@ const buttonClass = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-whit
                   <td class="p-2">{{ day.session ? day.session.evidence.start + '〜' + day.session.evidence.end : '記録なし' }}</td>
                   <td class="p-2">{{ day.expected ? '算定対象' : (choices[day.session?.claim_choice] ?? '—') }}</td>
                   <td class="p-2">
-                    <button v-if="data.editable && day.status === 'attended' && day.records.length && data.plans.length" type="button" class="text-blue-800 underline" @click="openSession(day)">実施を{{ day.session ? '編集' : '記録' }}</button>
+                    <button v-if="data.editable && day.status === 'attended' && day.records.length && data.plans.length" type="button" class="text-blue-800 underline" @click="mayChangeSession() && openSession(day)">実施を{{ day.session ? '編集' : '記録' }}</button>
                     <Link v-else-if="data.editable && day.status === 'attended' && !day.records.length" :href="route('usage-records.index', { date: day.date, billing_month: props.month })" class="text-blue-800 underline">日別の支援記録を確認</Link>
                     <Link v-if="day.session" :href="route('support-records.show', day.session.support_record_id)" class="ml-2 text-blue-800 underline">支援記録を開く</Link>
                   </td>
@@ -155,7 +160,7 @@ const buttonClass = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-whit
             <label class="block text-sm">実施内容の要点<textarea v-model="session.content" required maxlength="3000" :class="inputClass" /></label>
             <label class="block text-sm">請求日の扱い<select v-model="session.claim_choice" :class="inputClass"><option v-for="(label, value) in choices" :key="value" :value="value">{{ label }}</option></select></label>
             <ul v-if="session.hasErrors" role="alert" class="text-sm text-red-800"><li v-for="error in session.errors" :key="error">{{ error }}</li></ul>
-            <div class="flex gap-3"><button :class="buttonClass" :disabled="session.processing">実施を保存</button><button type="button" class="text-sm underline" @click="openSession(null)">取り消す</button></div>
+            <div class="flex gap-3"><button :class="buttonClass" :disabled="session.processing">実施を保存</button><button type="button" class="text-sm underline" @click="mayChangeSession() && openSession(null)">取り消す</button></div>
           </form>
         </section>
 

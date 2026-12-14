@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {cells,columns,taskLabel} from '../resources/js/billing/stageSheet.mjs'
+import {cells,columns,taskLabel,dailyRows,dayColumn} from '../resources/js/billing/stageSheet.mjs'
 
 const board={close_available:false,flow:Object.keys(columns).map(key=>({key,completed_ids:[]}))}
 const repair=field=>({
@@ -35,4 +35,40 @@ test('two times can need separate repairs, while a valid unclosed month only wai
   assert.equal(clean[2].tone,'ok')
   assert.equal(clean[4].tone,undefined)
   assert.equal(clean.some(c=>c.tasks),false)
+})
+
+test('one chronological table retains both checks and every field, without inventing attendance',()=>{
+ const date='2026-12-03'
+ const work=[
+  {key:'missing:2026-12-05',missing:'2026-12-05'},
+  ...['check_in_time','check_out_time'].map(field=>({record:4,field,key:'record:4:'+field})),
+  {key:'guardian:'+date},{key:'transport:'+date+':pickup'},{key:'transport:'+date+':dropoff'},
+  {key:'reservation:2026-12-04'},{key:'claim:3'},{key:'extension:'+date+':abc'}
+ ]
+ const actual={issues:[work[0]],snapshot:[[{date,id:4,status:'attended'},{date:'2026-12-01',id:2}]]}
+ const input={...row,actual,work}
+ const original=structuredClone(input)
+ const days=dailyRows(input)
+ assert.deepEqual(days.map(d=>d.date),['2026-12-01',date,'2026-12-04','2026-12-05'])
+ assert.deepEqual(days[1].checks,work.slice(3,6))
+ assert.deepEqual(days[1].problems,work.slice(1,3))
+ assert.deepEqual(days[2].checks,[work[6]])
+ assert.equal(days[2].missing,undefined)
+ assert.equal(days[3].missing,work[0])
+ assert.equal(days[3].record,null)
+ assert.deepEqual(work.slice(0,5).map(dayColumn),[0,1,2,4,3])
+ assert.equal(cells(input,'actual',board)[1].text,'出欠登録後')
+ assert.deepEqual(input,original)
+})
+test('reference checks remain in exactly one stage, apart from submission and return cases',()=>{
+ const refs=[['guardian','actual',4],['reservation','actual',3],['transport','actual',3],
+  ['professional','calculation',1],['extension','calculation',1],['interoffice','cap',1]]
+ const input={...row,reference_tasks:refs.map(([key,stage])=>({key:key+':2026-12-03',stage,mode:'work'}))}
+ const seen=[]
+ for(const stage of Object.keys(columns)){
+  cells(input,stage,board).forEach((cell,i)=>{
+   for(const t of cell.tasks||[])if(input.reference_tasks.includes(t))seen.push([t.key.split(':')[0],stage,i])
+  })
+ }
+ assert.deepEqual(seen.sort(),refs.sort())
 })

@@ -19,19 +19,21 @@ const wait = text=>({text,tone:'wait'})
 const yen = n=>n==null?'—':Number(n).toLocaleString('ja-JP')+'円'
 function column(stage,t) {
   const type=t.key.split(':')[0]
-  if(type==='record')return t.item.field==='check_in_time'?1:2
+  if(type==='cap'&&t.item?.target==='role'&&!t.item.href)return 0
+  if(type==='record')return dayColumn(t.item)
   if(type==='issue')return {calculation:2,cap:0,submission:0,acceptance:1}[stage]??0
   return ({missing:0,changed:5,opening:5,held:5,guardian:4,reservation:3,transport:3,
     reduction:1,professional:1,extension:1,cap:2,interoffice:1,preflight:0,
     receipt:1,return:2,claim:3,payment:1,overpayment:2,correction:2,grant:2})[type]??0
 }
 export function stageTasks(row,stage){
-  return [row.lead,...row.steps].filter(t=>t?.stage===stage)
+  return [row.lead,...row.steps,...(row.reference_tasks||[])].filter(t=>t?.stage===stage)
 }
 export function cells(row,stage,board){
   const done=key=>board.flow.find(s=>s.key===key).completed_ids.includes(row.child_id)
   const days=row.actual.snapshot[0]
-  const time=days.some(d=>d.status==='attended')?ok('入力済'):note('出席なし')
+  const missing=row.work?.filter(w=>w.missing).length||0
+  const time=missing?wait('出欠登録後'):days.some(d=>d.status==='attended')?ok('入力済'):note('出席なし')
   const closed=done('actual')?ok('締め済'):wait('未締め')
   const receipt=done('acceptance')?ok('受付済'):wait(row.submitted?'要照合':'未提出')
   const grant=done('grant')?ok('記録済'):wait('記録前')
@@ -39,7 +41,7 @@ export function cells(row,stage,board){
   const entries={
     actual:()=>[
       days.length?ok(days.length+'日分'):note('記録なし'),{...time},{...time},
-      row.reservation_unchecked?wait('未照合'):row.finalized?note('確定済'):note('指摘なし'),
+      row.finalized?note('確定済'):row.reservation_unchecked?wait('未照合'):note('指摘なし'),
       row.guardian_unconfirmed?wait('未確認'):row.confirmed_days.length?ok(row.confirmed_days.length+'日確認'):note('確認記録なし'),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
         row.returned?wait('原請求を照合（5）'):row.actual.issues.length?wait('修正後'):!board.close_available?wait('開始日待ち'):wait('照合して締める')],
@@ -71,4 +73,34 @@ export function taskLabel(task){
   if(['preflight','payment','grant'].includes(task.key))return task.button
   if(task.key==='receipt')return '結果を照合'
   return task.title
+}
+
+// Only a server finding may introduce an unregistered day. A booking does
+// not imply attendance, nor is a missing date a synthetic UsageRecord.
+export function dailyRows(row) {
+  const days=new Map()
+  const ensure=date=>{
+    if(!days.has(date))days.set(date,{date,records:[],checks:[],problems:[]})
+    return days.get(date)
+  }
+  for(const record of row.actual.snapshot[0])ensure(record.date).records.push(record)
+  for(const item of row.work){
+    if(item.missing)ensure(item.missing).missing=item
+    if(item.record){
+      const record=row.actual.snapshot[0].find(r=>r.id===item.record)
+      if(record)ensure(record.date).problems.push(item)
+    }
+    const [type,date]=item.key.split(':')
+    if(['guardian','reservation','transport'].includes(type)&&/^\d{4}-\d\d-\d\d$/.test(date))ensure(date).checks.push(item)
+  }
+  return [...days.values()].sort((a,b)=>a.date.localeCompare(b.date)).flatMap(day=>
+    (day.records.length?day.records:[null]).map((record,i)=>({
+      date:day.date,record,missing:day.missing,checks:i?[]:day.checks,
+      problems:day.problems.filter(w=>w.record===record?.id)
+    })))
+}
+export function dayColumn(item){
+  if(item.record||item.field)return item.field==='check_out_time'?2:1
+  if(item.missing)return 0
+  return item.key.startsWith('guardian:')?4:3
 }

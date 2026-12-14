@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import { Link, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 
@@ -19,11 +20,15 @@ const childrenById = computed(() => new Map(props.children.map(child => [child.i
 const rowKey = row => row.child_id + ':' + row.date
 const active = ref(null)
 const form = useForm({ child_id: null, date: '', token: '', status: '', at: '', method: '', guardian: '', note: '' })
+let original
+const mayLeave=useBillingDraft(()=>active.value && JSON.stringify(form.data())!==original,()=>form.processing)
 const edit = row => {
+  if(!mayLeave())return
   form.reset()
   form.clearErrors()
   active.value = rowKey(row)
   Object.assign(form, { child_id: row.child_id, date: row.date, token: row.token })
+  original=JSON.stringify(form.data())
 }
 const save = () => form.post(route('billing.daily-records.guardian-confirmation'), {
   preserveScroll: true,
@@ -99,7 +104,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
             <li v-for="(message, field) in form.errors" :key="field">{{ message }}</li>
           </ul>
           <div class="flex justify-end gap-2">
-            <button type="button" :disabled="form.processing" class="rounded border px-3 py-2" @click="active = null">取り消す</button>
+            <button type="button" :disabled="form.processing" class="rounded border px-3 py-2" @click="mayLeave() && (active = null)">取り消す</button>
             <button type="submit" :disabled="form.processing || !form.status" class="rounded bg-primary-700 px-3 py-2 font-medium text-white disabled:opacity-50">記録を保存</button>
           </div>
         </form>

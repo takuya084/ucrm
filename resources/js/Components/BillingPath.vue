@@ -1,8 +1,9 @@
 <script setup>
-import {computed} from 'vue'
+import {computed,inject} from 'vue'
 import {Link,usePage} from '@inertiajs/vue3'
 const props=defineProps({context:Object})
 const page=usePage()
+const sheet=inject('billingSheet',null)
 const key=computed(()=>page.component.replace(/^Billing\//,''))
 const titles={
  'Board/Index':'請求ボード','Board/InvoiceCorrection':'入金後訂正','Board/Preflight':'請求前の総合チェック',
@@ -27,6 +28,10 @@ const month=computed(()=>props.context?.month||page.props.board?.month||page.pro
   <span v-if="key!=='Board/Index' && !key.startsWith('Expenses/') && !key.startsWith('Settings/') && ['admin','leader'].includes(page.props.auth.staff_role)">
    ／ <Link class="text-blue-900 underline" :href="route('billing.workflow.index',{month,child_id:context?.focus||undefined})">請求ボード {{month}}<template v-if="context?.stageTitle"> ／ {{context.stageTitle}}</template></Link>
   </span>
-  <span>／</span><span aria-current="page" class="font-semibold text-slate-900">{{titles[key]||'確認画面'}}</span>
+  <span>／</span><template v-if="sheet">
+    <button v-if="sheet.child" type="button" class="min-h-[44px] text-blue-900 underline" @click="sheet.back">請求ボード {{month}} ／ {{sheet.stage}}</button>
+    <span v-else aria-current="page">請求ボード {{month}} ／ {{sheet.stage}}</span>
+    <span v-if="sheet.child" aria-current="page"> ／ {{sheet.child}} {{sheet.date}}</span>
+  </template><span v-else aria-current="page"  class="font-semibold text-slate-900">{{titles[key]||'確認画面'}}</span>
  </nav>
 </template>

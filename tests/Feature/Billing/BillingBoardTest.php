@@ -141,6 +141,32 @@ class BillingBoardTest extends TestCase {
    ->where('selected.history.0.actor',auth()->user()->name)->where('selected.days.0.level','review'));
  }
 
+ public function test_reviewed_sources_keep_their_links_in_the_correct_stage_without_recommending_a_second_review(): void
+ {
+  [$first]=$this->ids();
+  UsageRecord::where('child_id',$first)->sole()->update(['pickup_done'=>false,'dropoff_done'=>false]);
+  $this->closeAll();
+  $this->recordGuardian($first,'confirmed')->assertRedirect()->assertSessionHasNoErrors();
+  $basis=app(\App\Services\Billing\BillingPreflight::class)->assess($this->facility,'2026-07',[$first])->get($first)['basis'];
+  $this->postJson('/billing/workflow/preflight/'.$first,['month'=>'2026-07','basis'=>$basis])->assertRedirect()->assertSessionHasNoErrors();
+  $board=$this->state();
+  $stages=['guardian'=>'actual','reservation'=>'actual','transport'=>'actual','extension'=>'calculation','professional'=>'calculation','interoffice'=>'cap'];
+  foreach($board['rows'] as &$entry){
+   if($entry['child_id']!==$first)continue;
+   foreach($stages as $key=>$stage)$entry['work'][]=['key'=>$key.':example','title'=>$key,'kind'=>'check','href'=>'#'.$key];
+  }
+  unset($entry);
+  $plan=app(\App\Services\Billing\BillingAgenda::class)->project($board,$this->facility->id,$first,true);
+  $row=collect($plan['rows'])->firstWhere('child_id',$first);
+  $this->assertTrue($row['reviewed']);
+  foreach($stages as $key=>$stage){
+   $task=collect([$row['lead'],...$row['steps'],...$row['reference_tasks']])->where('key',$key.':example')->sole();
+   $this->assertSame($stage,$task['stage']);
+   $this->assertSame('#'.$key,$task['item']['href']);
+  }
+  $this->assertDatabaseCount('billing_preflight_records',1);
+ }
+
  public function test_preflight_manual_history_checks_freshness_and_cannot_override_new_findings_or_read_another_facility(): void
  {
   [$first]=$this->ids();

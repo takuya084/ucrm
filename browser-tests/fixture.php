@@ -212,6 +212,19 @@ if ($command === 'reset') {
         $copy->fill(['date'=>'2026-12-0'.$day,'check_in_time'=>'15:00','check_out_time'=>'17:00'])->save();
     }
     echo json_encode(['id'=>$child->id]);exit(0);
+ } elseif ($command === 'billing-december-third') {
+    $office=Facility::where('name','架空事業所a')->sole();
+    $child=Child::where('facility_id',$office->id)->where('name','架空配布児童 03')->sole();
+    $child->update(['name'=>'【練習】普段の月 03']);
+    $record=UsageRecord::where('child_id',$child->id)->sole();
+    foreach(range(1,4) as $day){
+        $copy=$record->replicate();
+        $copy->fill(['date'=>'2026-12-0'.$day,'check_in_time'=>'15:00','check_out_time'=>'17:00'])->save();
+    }
+    \Illuminate\Support\Facades\DB::table('daily_transport_assignments')->insert([
+        'facility_id'=>$office->id,'child_id'=>$child->id,'staff_id'=>Staff::where('facility_id',$office->id)->firstOrFail()->id,
+        'service_date'=>'2026-12-05','direction'=>'pickup','scheduled_time'=>'14:30','location'=>'学校','created_at'=>now(),'updated_at'=>now()]);
+    echo json_encode(['id'=>$child->id]);exit(0);
  } elseif ($command === 'billing-close-future') {
     $first=now('Asia/Tokyo')->startOfMonth()->addMonth();$month=$first->format('Y-m');$date=$first->toDateString();
     $facility=Facility::where('name','架空事業所a')->firstOrFail();

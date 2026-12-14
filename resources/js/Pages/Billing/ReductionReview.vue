@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import MonthlyReduction from './MonthlyReduction.vue'
@@ -30,11 +31,16 @@ const save = (form, operation, onSuccess) => form
   .transform(values => ({...values, month: props.month, service_type: props.serviceType}))
   .post(route('billing.reductions.' + operation), {preserveScroll: true, onSuccess})
 const findingStatus = row => row.unknown ? '判定不能' : row.rate ? '減算対象' : '当月の減算なし'
+let originalFinding
+const mayChangeFinding=useBillingDraft(()=>editing.value&&JSON.stringify(finding.data())!==originalFinding,()=>finding.processing)
+useBillingDraft(()=>scope.isDirty||confirmation.isDirty,()=>scope.processing||confirmation.processing)
 function edit(row) {
+  if(!mayChangeFinding())return
   editing.value = row
   finding.reset()
   finding.clearErrors()
   Object.assign(finding, {kind: row.kind, child_id: row.scope_id || null, ...row.fact})
+  originalFinding=JSON.stringify(finding.data())
 }
 watch(() => [props.month, props.serviceType, props.selected], () => {
   scope.defaults(scopeValues()).reset()
@@ -232,7 +238,7 @@ const source = {
           </div>
           <label class="block text-sm">確認資料・判断理由<textarea v-model="finding.reference" required maxlength="500" :class="inputClass" /></label>
           <ul v-if="finding.hasErrors" role="alert" class="text-sm text-red-800"><li v-for="error in finding.errors" :key="error">{{ error }}</li></ul>
-          <div class="flex gap-3"><button :class="button" :disabled="finding.processing">確認結果を保存</button><button type="button" class="text-sm underline" @click="editing = null">取り消す</button></div>
+          <div class="flex gap-3"><button :class="button" :disabled="finding.processing">確認結果を保存</button><button type="button" class="text-sm underline" @click="mayChangeFinding() && (editing = null)">取り消す</button></div>
         </form>
       </section>
 

@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -35,10 +36,13 @@ const offset = minutes => minutes === null ? '—' : minutes === 0 ? '0分' : mi
 const label = item => item.kana ? `${item.name}（${item.kana}）` : item.name
 const attention = row => !['matches', 'booked_absent'].includes(row.status)
 const button = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50'
+const mayLeave=useBillingDraft(()=>editing.value&&reason.isDirty,()=>reason.processing)
 function edit(row) {
+  if(!mayLeave())return
   editing.value = key(row)
   reason.clearErrors()
   Object.assign(reason, {child_id: row.child_id, date: row.date, basis: row.basis, revision: row.revision, reason: row.reason ?? ''})
+  reason.defaults()
 }
 function save() {
   reason.transform(values => ({...values, month: props.month})).post(route('billing.reservation-review.reason'), {
@@ -97,7 +101,7 @@ watch(() => [props.month, props.child], () => { monthInput.value = props.month; 
           <form v-else class="space-y-2" @submit.prevent="save">
             <label class="block">時刻差の理由<textarea v-model="reason.reason" class="mt-1 block w-full rounded border-slate-300" maxlength="1000" rows="2" required /></label>
             <ul v-if="reason.hasErrors" role="alert" class="text-red-800"><li v-for="(error, field) in reason.errors" :key="field">{{ error }}</li></ul>
-            <div class="flex gap-3"><button :class="button" :disabled="reason.processing">理由を保存</button><button type="button" class="underline" @click="editing = null">キャンセル</button></div>
+            <div class="flex gap-3"><button :class="button" :disabled="reason.processing">理由を保存</button><button type="button" class="underline" @click="mayLeave() && (editing = null)">キャンセル</button></div>
           </form>
         </template>
         <details v-if="row.history.length">

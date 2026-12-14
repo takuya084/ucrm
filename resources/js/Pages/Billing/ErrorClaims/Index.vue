@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import {useReturnBar} from '@/billing/boardVisit'
 const returnToTask = useReturnBar()
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
@@ -11,6 +12,10 @@ const selected = ref(null)
 const dialog = ref(null)
 const form = useForm({ submission_date: '', submission_reference: '' })
 
+const mayClose=useBillingDraft(()=>dialog.value?.open && form.isDirty,()=>form.processing)
+function closeRecord(){
+  if(mayClose())dialog.value.close()
+}
 async function openSubmission(claim) {
   selected.value = claim
   form.reset()
@@ -98,7 +103,7 @@ const STATUS_COLOR = {
         </div>
       </div>
     </div>
-    <dialog ref="dialog" aria-labelledby="record-claim-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel="form.processing && $event.preventDefault()">
+    <dialog ref="dialog" aria-labelledby="record-claim-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel.prevent="closeRecord">
       <form v-if="selected" class="space-y-4" @submit.prevent="recordSubmission">
         <h2 id="record-claim-title" class="font-semibold">過誤申立の提出を記録</h2>
         <p>{{ selected.child?.name }} ／ {{ selected.original_year_month }} ／ {{ TYPE_LABEL[selected.claim_type] }}</p>
@@ -113,7 +118,7 @@ const STATUS_COLOR = {
         </label>
         <p v-if="form.errors.submission_reference" role="alert" class="text-sm text-red-700">{{ form.errors.submission_reference }}</p>
         <div class="flex justify-end gap-4">
-          <button type="button" :disabled="form.processing" @click="dialog.close()">戻る</button>
+          <button type="button" :disabled="form.processing" @click="closeRecord">戻る</button>
           <button type="submit" :disabled="form.processing" class="rounded bg-blue-700 px-4 py-2 text-white">この1件の提出を記録</button>
         </div>
       </form>

@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import ActionGuide from '@/Components/BillingActionGuide.vue'
@@ -11,7 +12,14 @@ const page=usePage(),busy=ref(false),cancel=ref(false),reverseTarget=ref(null)
 const activeKind=computed(()=>reverseTarget.value?'reversed':cancel.value?'cancelled':props.correction.next_kind)
 const t=key=>billingText(props.guide,key),money=value=>Number(value).toLocaleString()+t('ui_08002c6675')
 const form=reactive({reason:'',amount:'',date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'}),confirmed:false})
-watch(()=>props.correction.token,()=>{form.reason='';form.amount='';form.confirmed=false;cancel.value=false;reverseTarget.value=null})
+const initial={...form}
+useBillingDraft(()=>Object.keys(initial).some(key=>initial[key]!==form[key]),()=>busy.value)
+watch(()=>props.correction.token,()=>{
+ if(page.props.billingIssue||Object.keys(page.props.errors||{}).length)return
+ Object.assign(form,initial)
+ cancel.value=false
+ reverseTarget.value=null
+})
 function submit(){
  busy.value=true
  const kind=activeKind.value

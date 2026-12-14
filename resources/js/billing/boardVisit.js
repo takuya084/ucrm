@@ -48,11 +48,12 @@ export function useReturnBar() {
   return context
 }
 
-function snapshot(row) {
+function snapshot(row,stage) {
+  const keys=new Set([row.lead,...row.steps,...(row.reference_tasks||[])].filter(t=>t?.stage===stage).map(t=>t.key))
   return {
     id: row.child_id,
-    items: row.work.map(({key,title,kind}) => ({key,title,kind})),
-    diagnostics: row.diagnostics.map(({code,what}) => ({code,what})),
+    items: row.work.filter(w=>keys.has(w.key)).map(({key,title,kind}) => ({key,title,kind})),
+    diagnostics: (row.flow_stage===stage?row.diagnostics:[]).map(({code,what}) => ({code,what})),
     state: row.state,
   }
 }
@@ -85,7 +86,7 @@ export function compare(before, row) {
   return {cleared,pending}
 }
 
-export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId,selected}) {
+export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId,selected,returnedId,originCell}) {
   const page = usePage()
   const result = ref(null)
   const current = () => props.board.rows.find(row=>row.child_id===expanded.value)
@@ -94,11 +95,12 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
   let requested = null
   const rememberTask = task=>{requested=task}
   function report(before, saved) {
-    const row = current()
+    const row = props.board.rows.find(r=>r.child_id===before?.id)
     if (!row || !before || row.child_id!==before.id) return
     result.value = {...compare(before,row),row,saved}
   }
   const before = router.on('before', event=>{
+    if(event.defaultPrevented)return
     const visit=event.detail.visit
     const task=requested
     requested=null
@@ -107,7 +109,7 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
       const ids=visit.data?.child_ids
       const applies=row && (!ids || ids.includes(row.child_id)) && !visit.url.pathname.endsWith('/guide-mode')
       result.value=null
-      pending=applies ? snapshot(row) : null
+      pending=applies ? snapshot(row,stageFilter.value||props.board.flow.find(s=>s.current)?.key) : null
       return
     }
     if (visit.url.origin!==location.origin) return
@@ -133,8 +135,8 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
       taskKey:task?.key,time:Date.now(),scope:scope(page),month,search:search.value,filter:filter.value,
       stage:stageFilter.value||props.board.flow.find(s=>s.current)?.key,
       stageTitle:props.board.flow.find(s=>stageFilter.value?s.key===stageFilter.value:s.current)?.title,focus:focusId.value,child:row?.child_id,position:window.scrollY,
-      work:row ? snapshot(row) : null,
-      target:visit.url.hash.slice(1),anchor:anchor?.id,offset:anchor?.getBoundingClientRect().top}
+      work:row ? snapshot(row,stageFilter.value||props.board.flow.find(s=>s.current)?.key) : null,
+      target:visit.url.hash.slice(1),anchor:task?.anchor||originCell.value?.id||anchor?.id,offset:task?.offset??originCell.value?.offset??anchor?.getBoundingClientRect().top}
   })
   const success=router.on('success',event=>{
     const saved=pending
@@ -155,13 +157,14 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
       search.value=saved.search
       filter.value=saved.filter
       stageFilter.value=saved.stage
-      expanded.value=saved.child
+      expanded.value=null
+      returnedId.value=saved.child
       focusId.value=saved.focus
       selected.value=[]
       report(saved.work,false)
       nextTick(()=>requestAnimationFrame(()=>{
         window.scrollTo(0,saved.position)
-        const target=document.getElementById(saved.anchor) || document.getElementById('review-result') || document.getElementById('work-'+saved.child) || document.getElementById('plan')
+        const target=document.getElementById(saved.anchor) || document.getElementById('row-'+saved.child) || document.getElementById('review-result') || document.getElementById('plan')
         if (target) {
           locate(target.id,false)
           const top=target.getBoundingClientRect().top

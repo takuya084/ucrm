@@ -1,4 +1,5 @@
 <script setup>
+import {useBillingDraft} from '@/billing/useBillingDraft'
 import {useReturnBar} from '@/billing/boardVisit'
 const returnToTask = useReturnBar()
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
@@ -48,6 +49,13 @@ const form = reactive({
   original_amount: 0, received_at: new Date().toISOString().slice(0, 10),
   remarks: '',
 })
+const blankReturn={...form}
+const mayDropNew=useBillingDraft(()=>showForm.value&&JSON.stringify(form)!==JSON.stringify(blankReturn))
+function toggleNew(){
+  if(!mayDropNew())return
+  Object.assign(form,blankReturn)
+  showForm.value=!showForm.value
+}
 const applyPreset = (code) => {
   form.return_code = code
   if (code !== 'OTHER') form.return_reason = props.codePresets[code]
@@ -61,14 +69,18 @@ const submitReturn = () => {
 // --- 編集 ---
 const editing = ref(null)
 const editForm = reactive({ return_code: '', return_reason: '', remarks: '', received_at: '' })
+let originalReturn
+const mayDropEdit=useBillingDraft(()=>editing.value&&JSON.stringify(editForm)!==originalReturn)
 const startEdit = (ret) => {
+  if(!mayDropEdit())return
   editing.value = ret.id
   editForm.return_code   = ret.return_code ?? ''
   editForm.return_reason = ret.return_reason ?? ''
   editForm.remarks       = ret.remarks ?? ''
   editForm.received_at   = ret.received_at ?? ''
+  originalReturn=JSON.stringify(editForm)
 }
-const cancelEdit = () => { editing.value = null }
+const cancelEdit = () => { if(mayDropEdit())editing.value = null }
 const saveEdit = (id) => {
   router.patch(route('billing.returns.update', id), editForm, {
     onSuccess: () => { editing.value = null }
@@ -102,6 +114,10 @@ const transitionDialog = ref(null)
 const transitionTarget = ref(null)
 const transitionForm = useForm({ action: '', date: '', expected_status: '' })
 
+const mayClose=useBillingDraft(()=>transitionDialog.value?.open && transitionForm.isDirty,()=>transitionForm.processing)
+function closeRecord(){
+  if(mayClose())transitionDialog.value.close()
+}
 const transition = async (record, action, label) => {
   if (action === 'mark_resubmitted' || action === 'mark_resolved') {
     transitionTarget.value = record
@@ -132,7 +148,7 @@ const recordTransition = () => {
         <h2 class="font-semibold text-xl text-gray-800">返戻管理</h2>
         <div class="flex flex-wrap gap-2">
           <Link v-if="!returnToTask" :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
-          <button @click="showForm = !showForm" class="px-4 py-1.5 text-xs bg-primary-500 text-white rounded-md hover:bg-primary-600">
+          <button @click="toggleNew" class="px-4 py-1.5 text-xs bg-primary-500 text-white rounded-md hover:bg-primary-600">
             {{ showForm ? '閉じる' : '＋ 返戻登録' }}
           </button>
         </div>
@@ -363,7 +379,7 @@ const recordTransition = () => {
         </div>
       </div>
     </div>
-    <dialog ref="transitionDialog" aria-labelledby="return-record-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel="transitionForm.processing && $event.preventDefault()">
+    <dialog ref="transitionDialog" aria-labelledby="return-record-title" class="m-auto w-full max-w-md rounded-lg p-5 backdrop:bg-black/40" @cancel.prevent="closeRecord">
       <form v-if="transitionTarget" class="space-y-4" @submit.prevent="recordTransition">
         <h2 id="return-record-title" class="font-semibold">{{ transitionForm.action === 'mark_resubmitted' ? '再請求を記録' : '解決を記録' }}</h2>
         <p>{{transitionTarget.child?.name}} ／ {{transitionTarget.year_month}}</p>
@@ -373,7 +389,7 @@ const recordTransition = () => {
         </label>
         <p v-if="transitionForm.errors.date || transitionForm.errors.action" role="alert" class="text-sm text-red-700">{{transitionForm.errors.date || transitionForm.errors.action}}</p>
         <div class="flex justify-end gap-4">
-          <button type="button" :disabled="transitionForm.processing" @click="transitionDialog.close()">戻る</button>
+          <button type="button" :disabled="transitionForm.processing" @click="closeRecord">戻る</button>
           <button type="submit" :disabled="transitionForm.processing" class="rounded bg-blue-700 px-4 py-2 text-white">この1件を記録</button>
         </div>
       </form>
