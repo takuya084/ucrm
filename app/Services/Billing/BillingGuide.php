@@ -286,7 +286,7 @@ final class BillingGuide
         'cap_csv_resubmission_check' => '提出し直す場合は、対象の児童と利用月の審査結果を確認し、自治体・国保連の案内に沿って手続きしてください。',
         'close_opens_on'=>'{date}から実績を締められます。対象月が終わるまでは、来所・退所などの入力と確認を進めてください。',
         'close_practice_hint'=>'今すぐ締めから先を練習する場合は、終了済みの月の練習データを使ってください。',
-        'practice_link'=>'請求業務のチュートリアル',
+        'practice_link'=>'練習モード',
         'child_focus' => '{child}の請求を表示しています。',
         'child_focus_clear' => '児童の絞り込みを解除',
         'practice_related' => 'この場面の手順を確認',

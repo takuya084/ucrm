@@ -60,7 +60,7 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
 </template>
 <style scoped>
 .days th,.days td {padding:.35rem .5rem;overflow-wrap:anywhere}
-.fix {border:1px solid #e88b87;background:#fff1f2;color:#991b1b;border-radius:.4rem;padding:.25rem .45rem;min-height:44px;font-weight:700;text-decoration:underline}
+.fix {background:#fff0ef;color:var(--bill-error);padding:.25rem .45rem;min-height:44px;font-weight:600}
 @media (max-width:767px) {
  .days,.days tbody {display:block}
  .days thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

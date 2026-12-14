@@ -129,7 +129,7 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
     const anchor=document.activeElement?.closest('[data-work],[data-cell]')
     const key=anchor?.dataset.work?.replace(/^work-\d+-/,'')
     const item=task?.item || row?.work.find(w=>w.key===key)
-    const purpose=task?.title || item?.title || document.activeElement?.innerText?.trim()?.slice(0,100)
+    const purpose=task?.title || item?.title || document.activeElement?.closest('a,button')?.innerText?.trim()?.slice(0,100)
     const date=(purpose||'').match(/\d{4}-\d\d-\d\d/)?.[0]||visit.url.searchParams.get('date')
     origin={purpose,date,name:task?.name||row?.display_name,original:task?.month||month,
       taskKey:task?.key,time:Date.now(),scope:scope(page),month,search:search.value,filter:filter.value,

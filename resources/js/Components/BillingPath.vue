@@ -22,8 +22,8 @@ const root=computed(()=>key.value.startsWith('Settings/')?'設定':key.value.sta
 const month=computed(()=>props.context?.month||page.props.board?.month||page.props.billingMonth)
 </script>
 <template>
- <nav v-if="page.component.startsWith('Billing/')||context" aria-label="パンくず" class="flex flex-wrap items-center gap-x-2 border-b bg-white px-4 py-2 text-xs text-slate-600 sm:px-6">
-  <Link :href="route('dashboard')" class="underline">ホーム</Link>
+ <nav v-if="page.component.startsWith('Billing/')||context" aria-label="パンくず" class="flex flex-wrap items-center gap-x-2 bg-white px-4 pt-2 text-sm text-slate-600 sm:px-6">
+  <Link :href="route('dashboard')" class="text-blue-800">ホーム</Link>
   <span>／ {{root}}</span>
   <span v-if="key!=='Board/Index' && !key.startsWith('Expenses/') && !key.startsWith('Settings/') && ['admin','leader'].includes(page.props.auth.staff_role)">
    ／ <Link class="text-blue-900 underline" :href="route('billing.workflow.index',{month,child_id:context?.focus||undefined})">請求ボード {{month}}<template v-if="context?.stageTitle"> ／ {{context.stageTitle}}</template></Link>
