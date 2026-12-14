@@ -42,6 +42,7 @@ function openNoticeAnchor(){
 const money=v=>v==null?'—':Number(v).toLocaleString()+t('ui_08002c6675')
 const stageFilter=ref(typeof window!=='undefined'&&window.location.hash==='#billing-notices'?'submission':null)
 
+const exceptionId=ref(null)
 const returnedId=ref(null),originCell=ref(null),activeTarget=ref(null),capDirty=ref(false)
 const editError=ref('')
 const chosen=computed(()=>props.board.rows.find(r=>r.child_id===expanded.value))
@@ -66,9 +67,10 @@ provide('billingSheet',computed(()=>({
 function capture(row,node,column){
  const id=row.child_id
  const cell=node||document.getElementById(column==null?'row-'+id:'cell-'+keyNow.value+'-'+id+'-'+column)
- originCell.value={id:cell?.id,offset:cell?.getClientRects().length?cell.getBoundingClientRect().top:originCell.value?.offset,position:window.scrollY}
+ originCell.value={id:cell?.id,offset:cell?.getClientRects().length?cell.getBoundingClientRect().top:originCell.value?.offset}
 }
 function clearDraft(){
+ exceptionId.value=null
  const id=expanded.value
  delete editing[id]
  delete roles[id]
@@ -106,7 +108,7 @@ function saveOptions(row){
  stageFilter.value=keyNow.value
  busy.value=true
  function failed(reason){
-  editError.value=[reason,t('work_failed')].filter(Boolean).join('　')
+  editError.value=reason&&/[\u3040-\u9fff]/.test(reason)?t('work_failed_short')+reason:t('work_failed')
   nextTick(()=>locate('edit-error'))
  }
  return {preserveScroll:true,preserveState:true,
@@ -161,8 +163,9 @@ const canInspect=row=>{
  case 'cap':return row.tasks.length||isHere(row)
  case 'submission':return row.calculated||row.finalized||isHere(row)
  case 'acceptance':return row.acceptance.needed||row.finalized&&row.detail_id
- case 'guardian_invoice':case 'guardian_payment':return !!row.invoice_id
- case 'grant':return row.submitted
+ case 'guardian_invoice':return !!row.invoice_id
+ case 'guardian_payment':return !!row.invoice_id&&(!stageTasks(row,keyNow.value).some(t=>t.key==='payment')||!!row.overpayment)
+ case 'grant':return row.submitted&&!stageTasks(row,keyNow.value).some(t=>t.key==='grant')
  case 'proxy':return !!row.invoice_id&&(row.proxy_ready||row.proxy_delivered)
  }
 }
@@ -240,6 +243,7 @@ function start(action,ids,extra={}){
  if(expanded.value&&ids.length===1&&ids[0]===expanded.value)stageFilter.value=keyNow.value
  else if(expanded.value){clearDraft();expanded.value=null}
  if(action==='hold'&&ids.length===1&&!batch.value){
+  exceptionId.value=null
   stageFilter.value=keyNow.value
   capture(props.board.rows.find(r=>r.child_id===ids[0]))
  }
@@ -302,6 +306,7 @@ const selectable=computed(()=>rows.value.filter(canSelect))
 function toggleAll(){selected.value=selectable.value.every(r=>selected.value.includes(r.child_id))?[]:selectable.value.map(r=>r.child_id)}
 function toggleBatch(){
  if(isEditing.value)return
+ exceptionId.value=null
  if(expanded.value){clearDraft();expanded.value=null}
  selected.value=[];batch.value=!batch.value}
 watch([filter,stageFilter,search,focusId,()=>props.board],()=>{selected.value=[];batch.value=false})
@@ -464,8 +469,8 @@ const batchOptions=computed(()=>{
        <div v-if="isHere(row)&&!editing[row.child_id]" class="text-xs"><span class="inline-block rounded px-1 font-semibold" :class="tone(row)">{{row.label}}</span><p v-if="row.on_hold">{{row.reason}}</p></div>
        <button v-if="canInspect(row)" :disabled="busy||isEditing" type="button" :aria-expanded="expanded===row.child_id" class="block min-h-[44px] text-left text-sm text-blue-800 underline underline-offset-2" @click="toggleRow(row)">{{expanded===row.child_id?t('ui_322134e6c3'):row.overpayment&&keyNow==='guardian_payment'?t('ui_d5765b3ddc'):isHere(row)&&rowAction[row.action]||(keyNow==='actual'?t('sheet_days'):t('sheet_detail'))}}</button>
        <span v-if="returnedId===row.child_id&&!matches(row,filter)" class="block text-xs">{{t('work_returned')}}</span>
-       <details v-if="batchAction(row,'hold')&&!batch" class="text-xs text-slate-600" data-testid="hold-menu">
-        <summary class="cursor-pointer py-2">{{t('work_exception')}}</summary>
+       <details v-if="batchAction(row,'hold')&&!batch" :open="exceptionId===row.child_id" class="text-xs text-slate-600" data-testid="hold-menu">
+        <summary class="cursor-pointer py-2" @click.prevent="exceptionId=exceptionId===row.child_id?null:row.child_id">{{t('work_exception')}}</summary>
         <button v-if="batchAction(row,'hold')" :disabled="busy||isEditing" type="button" class="text-slate-600 underline" @click="start('hold',[row.child_id])">{{t('ui_61d577f14f')}}</button>
        </details>
       </div>
@@ -545,7 +550,7 @@ const batchOptions=computed(()=>{
       <p>{{t('work_more')}} · {{workFor(review.row).length}}</p>
      </div>
      <p v-else>{{t('work_none')}}</p>
-     <p v-if="keyNow==='actual'&&!board.close_available">{{board.close_notice}} {{board.close_from}}</p>
+     <p v-if="keyNow==='actual'&&!board.close_available">{{board.close_from}}　{{t('work_date')}}</p>
      <p v-if="keyNow==='submission'&&review.row.reviewed" >{{t('plan_history')}}</p>
      <p class="font-semibold">{{t('work_next')}}　{{current?.name}} {{current?.title||stageTasks(review.row,keyNow)[0]?.title||(complete?nextStage?.title:stage.title)||t('sheet_back')}}</p>
     </section>

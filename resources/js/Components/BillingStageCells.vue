@@ -21,7 +21,7 @@ const fix=t=>t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'
     <button v-else type="button" :disabled="disabled" :data-task="task.key" :data-work="'work-'+row.child_id+'-'+task.key" :data-testid="first(task)?'start-current':undefined"
       :aria-label="[row.display_name,columns[stage][i],task.title,taskLabel(task)].join('　')"  :title="task.why"
       class="min-h-[44px] min-w-[44px] max-w-full rounded-md border px-1.5 py-1 font-semibold underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-800"
-      :class="[fix(task)?'border-red-300 bg-red-50 text-red-900':task.wait?'border-slate-300 bg-slate-50 text-slate-800':'border-blue-200 bg-blue-50 text-blue-900',first(task)?'ring-2 ring-blue-700':'']"
+      :class="[task.key.startsWith('guardian:')&&!task.item?.blocking?'pending-day':'',fix(task)?'border-red-300 bg-red-50 text-red-900':task.wait?'border-slate-300 bg-slate-50 text-slate-800':'border-blue-200 bg-blue-50 text-blue-900',first(task)?'ring-2 ring-blue-700':'']"
       @click="$emit('begin',{...task,source:$event.currentTarget.closest('[data-cell]')})">
      <span v-if="fix(task)">× </span><span v-else-if="task.wait">待ち </span><template v-if="task.item?.record||task.item?.missing"><span class="whitespace-nowrap">{{taskLabel(task).split(' ')[0]}}</span> <span class="block">{{taskLabel(task).split(' ').slice(1).join(' ')}}</span></template><template v-else>{{taskLabel(task)}}</template>
      <span v-if="/^(return|claim):/.test(task.key)" class="block text-xs">{{task.wait?'外部回答待ち':task.item?.kind==='fix'?'修正が必要':'要対応'}}</span>
@@ -40,3 +40,7 @@ const fix=t=>t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'
   </span>
  </div>
 </template>
+
+<style scoped>
+.pending-day {padding-inline:2px;font-size:.8125rem;font-weight:500;background:white;border-color:#cbd5e1}
+</style>

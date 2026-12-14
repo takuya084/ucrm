@@ -42,6 +42,7 @@ final class BillingGuide
         'work_choose'=>'選択してください',
         'work_register_save'=>'この日の出欠を登録',
         'work_register_note'=>'送迎予定だけでは出席を確定できません。原簿と照合し、送迎実施と学校日は登録後に別途確認してください。',
+        'work_failed_short'=>'保存できませんでした。',
         'work_failed'=>'保存できませんでした。入力値と最新の記録を照合してください。',
         'plan_now'=>'今、あなたがすること','plan_later'=>'この後の作業','plan_done'=>'工程完了・対象外 {count}名',
         'plan_no_action'=>'今は待機中です。下の待ちの理由と、再開に必要な資料を確認してください。',

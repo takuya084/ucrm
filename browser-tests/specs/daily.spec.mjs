@@ -2126,7 +2126,7 @@ test('guided ordinary month completes all nine stages with independent payments 
   await expect(page.getByTestId('billing-agenda').getByRole('button',{name:'保護者の入金を照合'})).toHaveCount(2)
   for(const i of [1,2]){
     await page.getByRole('button',{name:/^待ち/}).click()
-    await expand(i)
+    await row(i).locator('[data-task="payment"]').click()
     const child=row(i)
     await expect(child).toContainText(/保護者の請求額\s*100円/)
     await child.getByLabel('入金額（累計・円）').fill('100')
@@ -2138,7 +2138,7 @@ test('guided ordinary month completes all nine stages with independent payments 
   for(const i of [1,2]){
     const child=row(i)
     await expect(child).toContainText('国保連の入金待ち')
-    await expand(i)
+    await child.locator('[data-task="grant"]').click()
     await expect(child.getByRole('link',{name:'代理受領通知書PDF'})).toHaveCount(0)
     await child.getByRole('button',{name:'児童分の入金を確認して記録'}).click()
     await expect(modal.getByRole('spinbutton')).toHaveValue('900')
@@ -2378,6 +2378,16 @@ test('guided December 03 unregistered fifth day returns to one cell, guards draf
   const day=table.locator('[data-day="2026-12-05"]')
   const writes=[]
   page.on('request',r=>{if(r.method()!=='GET')writes.push(r.method())})
+  const exception=row.getByTestId('hold-menu')
+  await exception.locator('summary').click()
+  await exception.getByRole('button').click()
+  const hold=page.getByRole('dialog')
+  await expect(hold).toContainText('普段の月 03')
+  await expect(hold).toContainText('保留を解除')
+  await expect(hold.getByRole('textbox')).toHaveAttribute('required','')
+  await page.keyboard.press('Escape')
+  await expect(hold).toBeHidden()
+  await expect(exception).not.toHaveAttribute('open','')
   const dialogs=[]
   page.on('dialog',async d=>{dialogs.push(d.message());if(dialogs.length===1)await d.dismiss();else await d.accept()})
   await row.getByRole('button',{name:'日別の実績を見る'}).click()
@@ -2415,6 +2425,8 @@ test('guided December 03 unregistered fifth day returns to one cell, guards draf
   const save=row.getByRole('button',{name:'この日の出欠を登録'})
   await save.click()
   await expect(row.locator('#edit-error')).toContainText('保存できません')
+  await expect(row.locator('#edit-error')).toContainText('退所時刻が来所時刻より後になっていません')
+  await expect(row.locator('#edit-error')).not.toContainText('The check out time')
   await expect(arrival).toHaveValue('15:00')
   await expect(leave).toHaveValue('14:30')
   await leave.fill('17:05')
