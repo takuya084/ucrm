@@ -1,7 +1,5 @@
 <script setup>
 import {useBillingDraft} from '@/billing/useBillingDraft'
-import {useReturnBar} from '@/billing/boardVisit'
-const returnToTask = useReturnBar()
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { ref, nextTick } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
@@ -40,12 +38,12 @@ const STATUS_COLOR = {
 
 <template>
   <Head title="過誤申立" />
-  <BreezeAuthenticatedLayout>
-    <template #header>
+  <BreezeAuthenticatedLayout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">過誤申立</h2>
         <div class="flex flex-wrap gap-2">
-          <Link v-if="!returnToTask" :href="route('billing.workflow.index', month ? { month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
+          <Link v-if="!boardReturn" :href="route('billing.workflow.index', month ? { month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
           <a :href="route('billing.error-claims.export')" class="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">下書き全件をCSV出力</a>
         </div>
       </div>

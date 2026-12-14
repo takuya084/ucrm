@@ -9,6 +9,7 @@ import { Link } from '@inertiajs/vue3'
 import BreezeDropdown from '@/Components/Dropdown.vue'
 import BreezeDropdownLink from '@/Components/DropdownLink.vue'
 import WorkspaceNavigation from '@/Components/WorkspaceNavigation.vue'
+defineProps({hasBoardLink:Boolean})
 const menu = ref(null)
 const menuTrigger = ref(null)
 const restoreScroll = () => { document.body.style.overflow = '' }
@@ -43,7 +44,7 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
       </div>
       <BillingPath :context="boardReturn" />
       <header v-if="$slots.header || boardReturn" class="workspace-page-header sticky top-0 z-20 bg-white border-b px-4 sm:px-6 py-4" :class="{'task-header':boardReturn || $page.component.startsWith('Billing/')}">
-      <slot name="header" />
+      <slot name="header" :boardReturn="boardReturn" />
       <div v-if="boardReturn && $page.component!=='Billing/Experience/Index'" data-testid="task-context" class="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-blue-200 bg-blue-50 px-4 py-3 text-sm">
         <span><b>作業の起点　{{boardReturn.original}}　{{boardReturn.name}}</b>　{{boardReturn.purpose}} <span v-if="boardReturn.date && !boardReturn.purpose?.includes(boardReturn.date)">{{boardReturn.date}}</span></span>
         <Link data-testid="resume-board" :aria-label="$page.component.startsWith('Billing/')?'請求ボードへ戻る':undefined" :href="route('billing.workflow.index',{month:boardReturn.month,child_id:boardReturn.focus || undefined})" class="font-semibold text-blue-900 underline">
@@ -51,7 +52,7 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
         </Link>
       </div>
       </header>
-      <BillingMonthBar v-if="!boardReturn && $page.component!=='Billing/Experience/Index'" />
+      <BillingMonthBar :has-board-link="hasBoardLink" v-if="!boardReturn && $page.component!=='Billing/Experience/Index'" />
       <main id="main-content" tabindex="-1" class="min-w-0">
         <div v-if="$page.props.errors?.billing" role="alert" class="bg-red-50 border border-red-300 text-red-900 p-4 text-sm whitespace-pre-line">
             {{ $page.props.errors.billing }}

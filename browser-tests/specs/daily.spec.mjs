@@ -2476,3 +2476,14 @@ test('visual billing practice is accessible before help, persists only checks an
   await expect(stage).toHaveAttribute('aria-pressed','true')
   expect(writes).toEqual([['PATCH','/billing/my-experience/checks']])
 })
+
+test('visual billing exceptions and review screens keep one explicit board return for the month',async({page})=>{
+  fixture('billing-board')
+  await login(page)
+  for(const [path,title] of [['returns','返戻管理'],['error-claims','過誤申立'],['professional-support','専門的支援実施加算'],['reductions','減算の確認'],['workflow/preflight','請求前の総合チェック']]){
+    await visit(page,'/billing/'+path+'?month=2026-11',title)
+    const back=page.getByRole('link',{name:'請求ボードへ戻る',exact:true})
+    await expect(back).toHaveCount(1)
+    await expect(back).toHaveAttribute('href',/month=2026-11/)
+  }
+})

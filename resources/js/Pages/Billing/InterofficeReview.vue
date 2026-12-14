@@ -66,11 +66,11 @@ watch(() => [props.month, props.focus], () => { monthInput.value = props.month; 
 
 <template>
   <Head title="他事業所との請求整合性" />
-  <Layout>
-    <template #header>
+  <Layout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div><h1 class="text-xl font-bold">他事業所との請求整合性</h1><p class="mt-1 text-sm text-slate-600">{{ monthLabel }}</p></div>
-        <Link :href="boardHref('billing.workflow.index')" class="text-blue-800 underline">請求ボードへ戻る</Link>
+        <Link v-if="!boardReturn" :href="boardHref('billing.workflow.index')" class="text-blue-800 underline">請求ボードへ戻る</Link>
       </div>
     </template>
     <main class="mx-auto max-w-6xl space-y-5 px-4 py-6">

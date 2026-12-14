@@ -1,7 +1,5 @@
 <script setup>
 import {useBillingDraft} from '@/billing/useBillingDraft'
-import {useReturnBar} from '@/billing/boardVisit'
-const returnToTask = useReturnBar()
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
@@ -142,13 +140,13 @@ const recordTransition = () => {
 
 <template>
   <Head title="返戻管理" />
-  <BreezeAuthenticatedLayout>
-    <template #header>
+  <BreezeAuthenticatedLayout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="font-semibold text-xl text-gray-800">返戻管理</h2>
         <div class="flex flex-wrap gap-2">
-          <Link v-if="!returnToTask" :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
-          <button @click="toggleNew" class="px-4 py-1.5 text-xs bg-primary-500 text-white rounded-md hover:bg-primary-600">
+          <Link v-if="!boardReturn" :href="route('billing.workflow.index', props.filters.month ? { month: props.filters.month } : {})" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-blue-800 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">請求ボードへ戻る</Link>
+          <button @click="toggleNew" class="min-h-[44px] rounded-md bg-blue-800 px-4 py-2 text-sm text-white">
             {{ showForm ? '閉じる' : '＋ 返戻登録' }}
           </button>
         </div>
@@ -159,29 +157,17 @@ const recordTransition = () => {
       <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
 
-        <!-- サマリー -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div class="bg-red-50 rounded-lg p-4">
-            <div class="text-xs text-red-600">未対応（返戻）</div>
-            <div class="text-2xl font-bold text-red-700 mt-1">{{ stats.returned }}</div>
+        <dl class="grid grid-cols-2 gap-4 text-sm tabular-nums text-slate-600 sm:grid-cols-5">
+          <div><dt>未対応（返戻）</dt>
+            <dd class="text-xl font-semibold" :class="stats.returned ? 'text-red-800' : ''">{{ stats.returned }}</dd>
           </div>
-          <div class="bg-amber-50 rounded-lg p-4">
-            <div class="text-xs text-amber-700">再請求準備中</div>
-            <div class="text-2xl font-bold text-amber-700 mt-1">{{ stats.resubmitting }}</div>
+          <div><dt>再請求準備中</dt>
+            <dd class="text-xl" :class="stats.resubmitting ? 'text-amber-900' : ''">{{ stats.resubmitting }}</dd>
           </div>
-          <div class="bg-blue-50 rounded-lg p-4">
-            <div class="text-xs text-blue-600">再請求済</div>
-            <div class="text-2xl font-bold text-blue-700 mt-1">{{ stats.resubmitted }}</div>
-          </div>
-          <div class="bg-green-50 rounded-lg p-4">
-            <div class="text-xs text-green-600">解決済</div>
-            <div class="text-2xl font-bold text-green-700 mt-1">{{ stats.resolved }}</div>
-          </div>
-          <div class="bg-gray-50 rounded-lg p-4">
-            <div class="text-xs text-gray-500">累計返戻額</div>
-            <div class="text-2xl font-bold text-gray-700 mt-1">{{ fmt(stats.total_amount) }}<span class="text-sm">円</span></div>
-          </div>
-        </div>
+          <div><dt>再請求済</dt><dd class="text-xl">{{ stats.resubmitted }}</dd></div>
+          <div><dt>解決済</dt><dd class="text-xl">{{ stats.resolved }}</dd></div>
+          <div><dt>累計返戻額</dt><dd class="text-xl">{{ fmt(stats.total_amount) }}<span class="text-sm">円</span></dd></div>
+        </dl>
 
         <!-- フィルタ -->
         <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-wrap gap-3 items-end">

@@ -71,11 +71,11 @@ const source = {
 
 <template>
   <Head title="減算の確認" />
-  <Layout>
-    <template #header>
+  <Layout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-xl font-bold">減算の確認</h1>
-        <Link :href="route('billing.workflow.index', {month: props.month})" class="text-sm text-blue-800 underline">請求ボードへ戻る</Link>
+        <Link v-if="!boardReturn" :href="route('billing.workflow.index', {month: props.month})" class="text-sm text-blue-800 underline">請求ボードへ戻る</Link>
       </div>
     </template>
     <main class="mx-auto max-w-6xl space-y-5 px-4 py-5">

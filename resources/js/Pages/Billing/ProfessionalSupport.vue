@@ -77,11 +77,11 @@ const buttonClass = 'rounded bg-blue-800 px-4 py-2 text-sm font-medium text-whit
 
 <template>
   <Head title="専門的支援実施加算" />
-  <Layout>
-    <template #header>
+  <Layout has-board-link>
+    <template #header="{boardReturn}">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-xl font-bold">専門的支援実施加算</h1>
-        <Link :href="route('billing.workflow.index', { month: props.month, child_id: childId })" class="text-sm text-blue-800 underline">請求ボードへ戻る</Link>
+        <Link v-if="!boardReturn" :href="route('billing.workflow.index', { month: props.month, child_id: childId })" class="text-sm text-blue-800 underline">請求ボードへ戻る</Link>
       </div>
     </template>
     <main class="mx-auto max-w-6xl space-y-5 px-4 py-5">

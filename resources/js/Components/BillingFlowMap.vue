@@ -40,6 +40,7 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
 .stage {padding:.375rem .75rem; border-inline-start:3px solid transparent; border-radius:.35rem; color:var(--bill-ink)}
 .stage:hover {background:var(--bill-soft)}
 .stage[aria-pressed=true] {background:#eef4ff;border-color:var(--bill-action);color:var(--bill-action)}
+.stage-meta > span {margin-right:.35rem}
 .stage-meta {font-size:.8125rem;line-height:1.5;color:var(--bill-muted)}
 .stage-meta strong {font-weight:600}
 .stage[data-status=problem] .stage-meta,.stage-meta .text-red-900 {color:var(--bill-error)}

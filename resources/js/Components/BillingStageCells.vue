@@ -23,7 +23,7 @@ const fix=t=>t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'
       class="task"
       :class="{repair:fix(task), waiting:task.wait, 'pending-day':task.key.startsWith('guardian:')&&!task.item?.blocking}"
       @click="$emit('begin',{...task,source:$event.currentTarget.closest('[data-cell]')})">
-     <span v-if="fix(task)">× </span><span v-else-if="task.wait">待ち </span><template v-if="task.item?.record||task.item?.missing"><span class="whitespace-nowrap">{{taskLabel(task).split(' ')[0]}}</span> <span class="inline">{{taskLabel(task).split(' ').slice(1).join(' ')}}</span></template><template v-else>{{taskLabel(task)}}</template>
+     <span v-if="fix(task)">× </span><span v-else-if="task.wait">待ち </span><template v-if="task.item?.record||task.item?.missing"><span class="whitespace-nowrap">{{taskLabel(task).split(' ')[0]}}</span> <span class="inline-block max-w-full">{{taskLabel(task).split(' ').slice(1).join(' ')}}</span></template><template v-else>{{taskLabel(task)}}</template>
      <span v-if="/^(return|claim):/.test(task.key)" class="block text-xs">{{task.wait?'外部回答待ち':task.item?.kind==='fix'?'修正が必要':'要対応'}}</span>
      <span v-if="task.due && task.key.startsWith('cap:')" class="block text-xs">期限 {{task.due}}</span>
     </button>

@@ -49,7 +49,7 @@
     padding-inline: 0;
   }
   .workspace-shell.billing-ui #main-content :is(button,a,input:not([type=checkbox],[type=radio]),textarea,select):not(.rounded-full) { border-radius: var(--bill-radius) }
-  .billing-ui #main-content :is(button,a):is(.bg-blue-700,.bg-blue-800,.bg-primary-700,.bg-primary-600).text-white {
+  .billing-ui #main-content :is(button,a):is(.bg-blue-700,.bg-blue-800,.bg-primary-700,.bg-primary-600,.bg-primary-500).text-white {
     background-color: var(--bill-action);
     box-shadow: none;
     min-height: 44px;
