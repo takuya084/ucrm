@@ -2490,3 +2490,139 @@ test('visual billing exceptions and review screens keep one explicit board retur
     await expect(back).toHaveAttribute('href',/month=2026-11/)
   }
 })
+
+const practiceCases = {
+  basics:'close calculate', attendance:'attendance arrival departure close', certificate_renewal:'renew calculate',
+  quantity:'limit calculate', cap_other:'send_list allocation', cap_self:'receive cap_result',
+  submission:'review prepare sent', guardian:'invoice deliver paid', grant:'grant', proxy:'proxy',
+  late:'release close calculate review prepare sent', rejected:'reject repair resend receipt', claim:'claim claim_result',
+  guardian_correction:'correct notify refund balance',
+  ordinary:'close calculate review prepare sent receipt invoice deliver paid grant proxy',
+}
+const practiceValues = {
+  close:['2'], calculate:['2026-07'], attendance:['出席','14:30','17:00'], arrival:['14:15'], departure:['17:15'],
+  renew:['新しい証を追加','2026-07-01','2027-06-30'], limit:['月あたり支給量','8'],
+  send_list:['利用者負担額一覧表','2026-08-02'], allocation:['600','2026-08-05'], receive:['30000','0','2026-08-02'],
+  cap_result:['管理結果票','2026-08-04'], review:['10000'], prepare:['青木 そらのみ'], sent:['L-07','2026-08-06'],
+  receipt:['受付完了・エラーなし','2026-08-08'], invoice:['1000'], deliver:['手渡し','2026-08-10'], paid:['1000','2026-08-20'],
+  grant:['9000','2026-09-15'], proxy:['9000','2026-09-16'], release:['2026-06','原本確認済み'],
+  reject:['受付エラーあり','原請求の訂正と再請求'], repair:['0000000123'], resend:['2026-08-07'],
+  claim:['2026-07','重複請求','2026-09-20'], claim_result:['承認','2026-10-15'],
+  correct:['700'], notify:['2026-09-02'], refund:['300','2026-09-05'], balance:['0'],
+}
+async function enterLab(page) {
+  fixture('billing-board')
+  await login(page)
+  await visit(page,'/billing/workflow?month=2026-11','請求ボード')
+  await page.locator('[data-stage="calculation"]').press('Enter')
+  await page.getByTestId('billing-experience-link').press('Enter')
+  await expect(page.locator('[data-course]')).toHaveCount(15)
+}
+test('practice lab completes every exercise via the shared grid and checks results without business writes',async({page})=>{
+  test.setTimeout(180000)
+  await enterLab(page)
+  const initial=snapshot(), writes=new Set()
+  page.on('request',r=>{if(!['GET','HEAD'].includes(r.method()))writes.add(new URL(r.url()).pathname)})
+  const lab=page.getByTestId('practice-board'), form=lab.locator('form')
+  for(const [course,sequence] of Object.entries(practiceCases)){
+    const item=page.locator('[data-course="'+course+'"]')
+    await item.locator('button').press('Enter')
+    if(course==='late'){
+      await expect(lab).toContainText('この月に対象の記録はありません')
+      await expect(lab.locator('[data-task]')).toHaveCount(0)
+      await lab.locator('#practice-month').selectOption('2026-06')
+    }
+    for(const id of sequence.split(' ')){
+      const task=lab.locator('[data-task="exercise-'+id+'"]')
+      await expect(task).toBeVisible()
+      await expect(lab.locator('[data-stage]')).toHaveCount(9)
+      await task.press('Enter')
+      const fields=form.locator('input,select')
+      const values=course==='attendance'&&id==='close'?['3']:course==='late'&&id==='calculate'?['2026-06']:
+        course==='late'&&id==='sent'?['L-07','2026-07-06']:practiceValues[id]
+      await expect(fields).toHaveCount(values.length)
+      for(const [i,value] of values.entries()){
+        const field=fields.nth(i)
+        if(await field.evaluate(e=>e.tagName==='SELECT'))await field.selectOption(value)
+        else {await field.fill(value);await field.press('Tab')}
+      }
+      await form.locator('[type=submit]').click()
+      const result=form.getByRole('status')
+      await expect(result).toContainText('照合できました')
+      await form.locator('select').selectOption((await result.innerText()).replace('照合できました','').trim())
+      await form.locator('[type=submit]').click()
+      await expect(form).toHaveCount(0)
+    }
+    await expect(lab.getByRole('heading',{name:/練習完了/})).toBeVisible()
+    await lab.getByText('練習一覧に戻る').click()
+    await expect(item).toContainText('✓ 完了')
+  }
+  expect([...writes]).toEqual(['/billing/practice/lab'])
+  expect(snapshot()).toEqual(initial)
+  await page.getByTestId('practice-back').press('Enter')
+  await expect(page.locator('[data-stage="calculation"]')).toHaveAttribute('aria-pressed','true')
+  await expect(page).toHaveURL(/month=2026-11/)
+})
+
+
+test('practice lab protects drafts, rejects stale tabs and stops on expired login',async({page,context})=>{
+  await enterLab(page)
+  const item=page.locator('[data-course=proxy] button')
+  const lab=page.getByTestId('practice-board')
+  const second=await context.newPage()
+  const external=[]
+  second.on('request',r=>{if(new URL(r.url()).origin!=='http://127.0.0.1:8765')external.push(r.url())})
+  await second.goto(page.url())
+  await expect(second.locator('[data-course=proxy] button')).toBeEnabled()
+  expect(external).toEqual([])
+  await item.click()
+  await expect(lab).toBeVisible()
+  await second.locator('[data-course=proxy] button').click()
+  await expect(second.getByRole('alert')).toContainText('別の画面')
+  await expect(second.getByTestId('practice-board')).toHaveCount(0)
+  await second.close()
+  const toggle=lab.getByRole('button',{name:'全9工程を見る'})
+  if(await toggle.isVisible()){
+    await toggle.press('Enter')
+    await expect(lab.locator('[data-stage=proxy]')).toBeVisible()
+    await lab.getByRole('button',{name:'全工程を閉じる'}).press('Enter')
+    await expect(lab.locator('[data-stage=proxy]')).not.toBeVisible()
+  }
+  await lab.locator('[data-task=other]').click()
+  await expect(lab.getByRole('alert')).toContainText('変更はありません')
+  await lab.getByText('ヒントを見る').click()
+  await expect(lab).toContainText('「配布記録」と資料')
+  await lab.getByText('操作方法を見る').click()
+  await expect(lab).toContainText('「2026-09-16」')
+  await lab.locator('[data-task=exercise-proxy]').press('Enter')
+  const amount=lab.locator('[type=number]')
+  await expect(amount).toBeFocused()
+  await amount.fill('1000')
+  await lab.locator('[type=date]').fill('2026-09-16')
+  await lab.locator('[type=submit]').click()
+  await expect(lab.getByRole('alert')).toContainText('通知書の受領額')
+  page.once('dialog',d=>d.dismiss())
+  await page.getByTestId('practice-back').click()
+  await expect(amount).toHaveValue('1000')
+  await amount.fill('9000')
+  await lab.locator('[type=submit]').click()
+  await expect(lab).toContainText('照合できました')
+  await lab.getByText('練習一覧に戻る').click()
+  await page.reload()
+  await expect(item).toHaveText('続きから再開')
+  await item.click()
+  await expect(lab).toContainText('照合できました')
+  const restart=lab.getByText('この練習を最初からやり直す')
+  page.once('dialog',d=>d.dismiss())
+  await restart.click()
+  await expect(lab).toContainText('照合できました')
+  page.once('dialog',d=>d.accept())
+  await restart.click()
+  await expect(lab.locator('[data-task=exercise-proxy]')).toBeVisible()
+  await lab.getByText('練習一覧に戻る').click()
+  await context.clearCookies()
+  await item.click()
+  await expect(page.getByRole('alert')).toContainText('操作を中止')
+  await expect(lab).toHaveCount(0)
+  await expect(page.getByTestId('practice-mode')).toBeVisible()
+})

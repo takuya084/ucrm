@@ -2,9 +2,9 @@
 import {computed} from 'vue'
 import {cells,columns,taskLabel} from '@/billing/stageSheet.mjs'
 const reservationHref=id=>route('billing.reservation-review.index',{month:props.board.month,child_id:id})
-const props=defineProps({row:Object,board:Object,stage:String,current:Object,disabled:Boolean})
+const props=defineProps({row:Object,board:Object,stage:String,current:Object,disabled:Boolean,projection:Array})
 defineEmits(['begin'])
-const list=computed(()=>cells(props.row,props.stage,props.board))
+const list=computed(()=>props.projection ?? cells(props.row,props.stage,props.board))
 const first=t=>props.current?.child===props.row.child_id && props.current.key===t.key
 const locked=t=>t.wait && !t.item?.href && !t.target && !t.item?.target
 const fix=t=>t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'

@@ -40,7 +40,8 @@ function openNoticeAnchor(){
  if(window.location.hash==='#billing-notices'&&keyNow.value==='submission')openNotices()
 }
 const money=v=>v==null?'—':Number(v).toLocaleString()+t('ui_08002c6675')
-const stageFilter=ref(typeof window!=='undefined'&&window.location.hash==='#billing-notices'?'submission':null)
+const resumeStage=new URLSearchParams(page.url.split('?')[1]).get('resume_stage')
+const stageFilter=ref(typeof window!=='undefined'&&window.location.hash==='#billing-notices'?'submission':props.board.flow.find(item=>item.key===resumeStage)?.key??null)
 
 const exceptionId=ref(null)
 const returnedId=ref(null),originCell=ref(null),activeTarget=ref(null),capDirty=ref(false)
@@ -414,7 +415,7 @@ const batchOptions=computed(()=>{
  <Head :title="t('ui_a0efb84a65')" />
  <Layout>
   <template #header><div class="board-title"><div><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600">{{board.month_label}}</p></div><label class="text-sm">{{t('ui_bca70ac01c')}}<input :value="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month:$event.target.value},{preserveState:false})" /></label>
-    <Link :href="route('billing.experience',{month})" data-testid="billing-experience-link" class="billing-secondary">{{t('practice_link')}}</Link>
+    <Link :href="route('billing.experience',{month,resume_stage:keyNow})" data-testid="billing-experience-link" class="billing-secondary">{{t('practice_link')}}</Link>
    </div></template>
   <div class="mx-auto max-w-7xl space-y-3 px-4 py-3 sm:px-6">
    <div v-if="page.props.billingIssue||Object.keys(page.props.errors||{}).length" role="alert"><IssuePanel :issue="page.props.billingIssue||board.input_issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
@@ -537,7 +538,7 @@ const batchOptions=computed(()=>{
       </template>
       <details v-if="isHere(row)&&!isEditing" class="text-sm" data-testid="advice"><summary class="cursor-pointer font-semibold text-blue-900">{{t('plan_advice')}}</summary>
       <ActionGuide :action="row.action" :guide="board.guide" :open="guideDetail" />
-      <Link v-if="practiceScenario[row.state]" :href="route('billing.experience',{scenario:practiceScenario[row.state]})" class="inline-block text-sm text-blue-800 underline">{{t('practice_related')}}</Link>
+      <Link v-if="practiceScenario[row.state]" :href="route('billing.experience',{month,resume_stage:keyNow,scenario:practiceScenario[row.state]})" class="inline-block text-sm text-blue-800 underline">{{t('practice_related')}}</Link>
       <p v-if="!row.can_hold&&row.hold_reason&&!row.on_hold" class="text-xs text-slate-600">{{row.hold_reason}}</p>
       </details>
 </div>
