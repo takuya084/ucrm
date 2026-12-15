@@ -124,8 +124,10 @@ function begin(task){
  editing.value=true
  values.value=lesson.value.fields.map(()=>'')
  nextTick(()=>{
-  fieldset.value?.querySelector('input,select')?.focus({preventScroll:true})
+  const field=fieldset.value?.querySelector('input,select')
+  field?.focus({preventScroll:true})
   work.value?.scrollIntoView({block:'center'})
+  field?.scrollIntoView({block:'nearest'})
  })
 }
 function cancel(){

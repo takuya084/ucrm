@@ -2626,3 +2626,18 @@ test('practice lab protects drafts, rejects stale tabs and stops on expired logi
   await expect(lab).toHaveCount(0)
   await expect(page.getByTestId('practice-mode')).toBeVisible()
 })
+
+test('practice lab keeps the focused control in view at high zoom and restores the originating cell',async({page})=>{
+  await enterLab(page)
+  await page.setViewportSize({width:320,height:256})
+  await page.locator('[data-course=attendance] button').press('Enter')
+  const task=page.locator('[data-task=exercise-attendance]')
+  await task.press('Enter')
+  const first=page.getByRole('combobox',{name:'原簿で確認した出欠'})
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport({ratio:1})
+  await page.getByText('保存せずに一覧へ戻る').press('Enter')
+  await expect(task).toBeFocused()
+  await expect(task).toBeInViewport()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
