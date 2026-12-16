@@ -24,7 +24,7 @@ final class PracticeController extends Controller
             $cmd = $request->json()->all();
             $op = $cmd['op'] ?? null;
             $keys = ['op','course','version'];
-            if (!in_array($op,['start','resume','submit','verify','restart','clear'],true)
+            if (!in_array($op,['start','variant','resume','submit','verify','restart','clear'],true)
                 || !is_string($cmd['course'] ?? null) || !isset(Courses::PLAN[$cmd['course']])
                 || !is_string($cmd['version'] ?? null)) abort(422);
 
@@ -35,7 +35,11 @@ final class PracticeController extends Controller
             if (in_array($op,['submit','verify'],true)) {
                 array_push($keys,'stage','child','step','period','values');
                 abort_unless(is_array($cmd['values'] ?? null) && array_is_list($cmd['values']),422);
-                foreach ($cmd['values'] as $value) abort_unless(is_string($value) && strlen($value)<=200,422);
+                // Laravel converts blank optional inputs to null.
+                foreach ($cmd['values'] as $i=>$value) {
+                    abort_unless($value===null || (is_string($value) && strlen($value)<=200),422);
+                    $cmd['values'][$i]=$value ?? '';
+                }
             }
             abort_if(array_diff(array_keys($cmd),$keys) || array_diff($keys,array_keys($cmd)),422);
             return $respond($lab->apply($owner,$session,$cmd));

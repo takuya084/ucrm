@@ -310,6 +310,7 @@ final class BillingGuide
         'flow_status_problem' => '問題あり',
         'flow_status_upcoming' => 'これから',
         'flow_status_none' => '対象なし',
+        'flow_outside' => '練習範囲外',
         'flow_count' => '{done}/{total}名 完了',
         'flow_current' => 'いまここ',
         'flow_filtered' => '「{stage}」の段階にいる児童を表示しています。',

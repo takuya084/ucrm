@@ -83,7 +83,7 @@ final class PracticeLab
             }
             unset($item);
             return ['version'=>$stamp($state['version']), 'catalog'=>$all,
-                'lesson'=>$course && in_array($command['op'],['start','resume','submit','verify','restart'],true)
+                'lesson'=>$course && in_array($command['op'],['start','variant','resume','submit','verify','restart'],true)
                     ? $this->view($course,$state['runs'][$course]) : null];
         } finally {
             fclose($lock);
@@ -98,36 +98,42 @@ final class PracticeLab
             $runs[$key]['completed'] = false;
             return null;
         }
-        if ($op==='restart' || ($op==='start' && !isset($run['at']))) {
-            $runs[$key] = ['at'=>0,'review'=>false,'completed'=>$run['completed']];
+        if ($op==='variant' && (!$run['completed'] || isset($run['at']))) {
+            return '先に今の練習を終えてください。';
+        }
+        if ($op==='restart' || $op==='variant' || ($op==='start' && !isset($run['at']))) {
+            $alternate = $op==='restart' ? ($run['alternate'] ?? false) : $op==='variant';
+            $runs[$key] = ['at'=>0,'alternate'=>$alternate,'review'=>false,'completed'=>$run['completed']];
             return null;
         }
         if (!isset($run['at']) || $op==='start') return '一覧から練習を開始または再開してください。';
         if ($op==='resume') return null;
 
-        $step = Courses::activity($key,$run['at']);
+        $alternate = $run['alternate'] ?? false;
+        $step = Courses::activity($key,$run['at'],$alternate);
         $month = Courses::catalog()[$key]['month'];
-        if ($cmd['period'] !== $month || $cmd['child'] !== 'sora') {
+        if ($cmd['period'] !== $month || $cmd['child'] !== ($alternate?'hinata':'sora')) {
             return '原簿の利用月と児童名を確認しましょう。別の記録は変更しません。';
         }
         if ($cmd['step'] !== $step['id'] || $cmd['stage'] !== $step['stage'] || $op !== ($run['review']?'verify':'submit')) {
             return '先に、一覧に表示された対象の工程と操作を確認してください。';
         }
         if ($op==='submit') {
-            $expected = array_column($step['fields'],2);
-            if ($cmd['values'] !== $expected) {
-                foreach ($expected as $i=>$value) {
-                    if (($cmd['values'][$i] ?? null) !== $value) {
-                        return '「'.$step['fields'][$i][0].'」が資料と一致しません。'.$step['reason'];
-                    }
+            if (count($cmd['values'])!==count($step['fields'])) return '入力項目を確認してください。';
+            foreach ($step['fields'] as $i=>[$label,$type,$expected]) {
+                $value = $cmd['values'][$i];
+                if ($type==='optional') continue; // Never persist notes.
+                if ($type==='reason') {
+                    if (!preg_match('/実績/u',$value)) return '台帳の訂正理由を確認し、何を訂正したか記入してください。';
+                } elseif ($value!==$expected) {
+                    return '「'.$label.'」を見直してください。'.$step['reason'];
                 }
-                return '対象外の入力が含まれています。';
             }
             $runs[$key]['review'] = true;
         } else {
-            if ($cmd['values'] !== [$step['result']]) return '保存結果と資料を見比べ、実際に変わった内容を選びましょう。';
+            if ($cmd['values'] !== [$step['result']]) return '表示された記録が変わりました。保存状態を読み直してください。';
             if ($run['at']+1 === count(Courses::PLAN[$key][1])) {
-                $runs[$key] = ['completed'=>true];
+                $runs[$key] = ['completed'=>true,'alternate'=>$alternate];
             } else {
                 $runs[$key]['at']++;
                 $runs[$key]['review'] = false;
@@ -138,53 +144,59 @@ final class PracticeLab
 
     private function view(string $key, array $run): array
     {
+        $alternate = $run['alternate'] ?? false;
+        $child = $alternate?'hinata':'sora';
         $plan = Courses::PLAN[$key][1];
         $at = $run['at'] ?? count($plan);
         $results = [];
         $stages = [];
         foreach ($plan as $i=>$id) {
-            $activity = Courses::activity($key,$i);
+            $activity = Courses::activity($key,$i,$alternate);
             $stages[$activity['stage']] = $i;
             if ($i<$at || ($i===$at && $run['review'])) {
-                $results[] = ['stage'=>$activity['stage'],'column'=>$activity['column'],'text'=>$activity['result']];
+                $results[] = ['id'=>$id,'stage'=>$activity['stage'],'column'=>$activity['column'],
+                    'text'=>$activity['result'],'after'=>$activity['after']];
             }
         }
-        if (!isset($run['at'])) return ['key'=>$key,'results'=>$results,'finished'=>true];
+        if (!isset($run['at'])) return compact('key','results','child','alternate')+['finished'=>true];
 
-        $step = Courses::activity($key,$at);
+        $step = Courses::activity($key,$at,$alternate);
         $guide = BillingGuide::all();
         $flow = [];
         foreach (BillingFlow::STAGES as $i=>$name) {
             $num=$i+1;
             $status = match (true) {
-                !isset($stages[$num]) => 'none',
+                !isset($stages[$num]) => $num===3 && $key==='ordinary' ? 'none' : 'outside',
                 $stages[$num] < $at => 'complete',
                 $step['stage'] !== $num => 'upcoming',
                 $step['issue'] && !$run['review'] => 'problem',
                 default => 'active',
             };
-            $flow[] = ['key'=>$name,'title'=>$guide['stages'][$name]['title'],'status'=>$status,
+            $flow[] = ['key'=>$name,'title'=>$guide['stages'][$name]['title'],'status'=>$status==='outside'?'none':$status,
+                'outside'=>$status==='outside',
                 'alerts'=>(int)($status==='problem'),'done'=>(int)($status==='complete'),'total'=>1];
         }
-        $fields=[];
-        foreach ($step['fields'] as [$label,$type,$answer]) {
-            if (is_array($type)) sort($type);
-            $fields[] = compact('label','type');
-        }
-        $how = implode('、',array_map(fn($f)=>$f[0].'は「'.$f[2].'」',$step['fields']));
         $review = $run['review'];
-        if ($review) {
-            $choices = [$step['result'],'変更なし','別の児童も更新'];
-            sort($choices);
-            $fields = [['label'=>'今回の保存結果','type'=>$choices]];
+        $context = $step['initial'];
+        foreach ($results as $item) {
+            if ($item['stage']!==$step['stage']) continue;
+            if ($step['stage']===1 && $item['id']!==$step['id']) continue; // Different day.
+            foreach ($item['after'] as $i=>$text) $context[$i]=$text;
         }
-        return [
-            'key'=>$key,'results'=>$results,'finished'=>false,'review'=>$review,'flow'=>$flow,
-            'context'=>Courses::context($key,$step),
-            'id'=>$step['id'],'stage'=>$step['stage'],'column'=>$step['column'],'button'=>$step['button'],
-            'source'=>$step['source'],'issue'=>$step['issue'],'fields'=>$fields,
-            'why'=>$review ? $step['reason'] : null,
-            'hint'=>$review ? '保存した内容と同じものを選びます。' : $how.'。対象と内容を確かめてから記録します。',
+        $fields = [];
+        if (!$review) {
+            foreach ($step['fields'] as $field) {
+                [$label,$type]=$field;
+                $fields[]=['label'=>$label,'type'=>$type,'initial'=>$field[3]??''];
+            }
+        }
+        $next = isset($plan[$at+1]) ? Courses::activity($key,$at+1,$alternate)['button'] : null;
+        $paper = $review && $step['id']==='calculate' ? $step['statement'] : $step['paper'];
+        return compact('key','child','alternate','results','review','flow','fields','context','next','paper')+[
+            'finished'=>false,'id'=>$step['id'],'stage'=>$step['stage'],'column'=>$step['column'],
+            'button'=>$step['button'],'submit'=>$step['submit'],'issue'=>$step['issue'],
+            'current'=>$review ? $step['result'] : $step['current'],
+            'why'=>$step['reason'],
         ];
     }
 }

@@ -79,6 +79,10 @@ class PracticeLabTest extends TestCase
                 $this->send(['values'=>['wrong']]+$answer,422);
                 $saved=$this->send($answer);
                 $this->assertTrue($saved['lesson']['review']);
+                $this->assertSame([], $saved['lesson']['fields']);
+                foreach ($source['after'] as $column=>$text) {
+                    $this->assertSame($text,$saved['lesson']['context'][$column]);
+                }
                 $this->assertFalse($saved['catalog'][$key]['completed']);
                 $this->send($answer,409);
                 $verify=['version'=>$saved['version'],'op'=>'verify','values'=>[$source['result']]]+$base;
@@ -103,6 +107,42 @@ class PracticeLabTest extends TestCase
         }
     }
 
+    public function test_all_variants_use_their_own_child_evidence_and_fields(): void
+    {
+        $data=$this->read();
+        $this->assertSame(['基礎','通常業務','例外対応','総合演習'],array_values(array_unique(array_column($data['catalog'],'group'))));
+        foreach (Courses::PLAN as $key=>[$goal,$steps]) {
+            $this->send(['op'=>'variant','course'=>$key,'version'=>$data['version']],422);
+            foreach (['start'=>'sora','variant'=>'hinata'] as $op=>$child) {
+                $data=$this->send(['op'=>$op,'course'=>$key,'version'=>$data['version']]);
+                foreach ($steps as $i=>$id) {
+                    $s=$data['lesson'];
+                    $this->assertSame($child,$s['child']);
+                    $this->assertCount(3,$s['paper']);
+                    $this->assertArrayNotHasKey('hint',$s);
+                    if (in_array($id,['close','calculate','release','invoice','review','prepare','claim_result'])) {
+                        $this->assertSame([],$s['fields']);
+                    }
+                    $base=['step'=>$id,'course'=>$key,'child'=>$child,'period'=>$data['catalog'][$key]['month'],'stage'=>$s['stage']];
+                    $activity=Courses::activity($key,$i,$op==='variant');
+                    $input=['op'=>'submit','values'=>array_column($activity['fields'],2),'version'=>$data['version']]+$base;
+                    $this->send(['child'=>$child==='sora'?'hinata':'sora']+$input,422);
+                    $this->send(['stage'=>0]+$input,422);
+                    if ($op==='variant') {
+                        $previous=array_column(Courses::activity($key,$i)['fields'],2);
+                        if ($previous!==$input['values']) $this->send(['values'=>$previous]+$input,422);
+                    }
+                    $saved=$this->send($input);
+                    $this->assertSame([],$saved['lesson']['fields']);
+                    $this->assertSame($activity['result'],$saved['lesson']['current']);
+                    $data=$this->send(['op'=>'verify','values'=>[$activity['result']],'version'=>$saved['version']]+$base);
+                }
+                $this->assertTrue($data['lesson']['finished']);
+                $this->assertTrue($data['catalog'][$key]['completed']);
+            }
+        }
+    }
+
     public function test_personal_scope_concurrency_resumption_and_confirmed_resets_are_independent(): void
     {
         $data=$this->read();
@@ -117,7 +157,8 @@ class PracticeLabTest extends TestCase
         $resume=$this->send(['op'=>'resume','version'=>$a['version']]+$start);
         $this->assertSame($a['lesson'],$resume['lesson']);
         $common=['course'=>'proxy','step'=>'proxy','child'=>'sora','period'=>'2026-07','stage'=>9];
-        $a=$this->send(['op'=>'submit','version'=>$a['version'],'values'=>['9000','2026-09-16']]+$common);
+        $this->send(['op'=>'submit','version'=>$a['version'],'values'=>['9000','2026-09-16']]+$common,422);
+        $a=$this->send(['op'=>'submit','version'=>$a['version'],'values'=>['2026-09-16','手渡し']]+$common);
         $a=$this->send(['op'=>'verify','version'=>$a['version'],'values'=>['代理受領通知配布済み']]+$common);
         $this->assertTrue($a['catalog']['proxy']['completed']);
         $this->send(['op'=>'restart','version'=>$a['version']]+$start,422);
