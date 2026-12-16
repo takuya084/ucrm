@@ -83,14 +83,24 @@ final class Courses
         $otherTotal = $alternate?25000:30000;
         $zip = $alternate?'L-02.zip':'L-01.zip';
         $day = fn($date)=>$alternate ? date('Y-m-d',strtotime($date.' +1 day')) : $date;
+        [$firstDay,$secondDay,$thirdDay] = $alternate ? ['7/8','7/9','7/10'] : ['7/3','7/6','7/7'];
         $ledger = $key==='attendance'
-            ? [['7/3','出席',$arrival,'17:00'],['7/6','出席',$start,'17:30'],['7/7','出席','15:00',$end]]
-            : [[$month.'-03','出席','15:00','17:00'],[$month.'-04','出席','15:00','17:00']];
+            ? [[$firstDay,'出席',$arrival,'17:00'],[$secondDay,'出席',$start,'17:30'],[$thirdDay,'出席','15:00',$end]]
+            : [[$day($month.'-03'),'出席','15:00','17:00'],[$day($month.'-04'),'出席','15:00','17:00']];
         $unit = $alternate?600:500;
         $basis = $key==='quantity'
             ? ['利用実績','6日','合計 '.number_format($share).' 単位']
             : ['利用実績','2日 × '.$unit.' 単位',number_format($share).' 単位'];
-        $breakdown = [$basis,['単位単価','教材用の仮定','10円'],['総費用額',number_format($share).' 単位 × 10円',$money($total)],
+        $days = $key==='quantity' ? '6日' : '2日';
+        $basisRows = [
+            '利用月'=>$month, '利用実績'=>$basis[1], '上限管理'=>'対象外',
+            '利用日数'=>'締め済み '.$days, '単位数'=>$key==='quantity' ? $basis[2] : $basis[1],
+            '加算・減算'=>'なし', '単位単価'=>'教材の設定 10円',
+            '総費用額'=>number_format($share).' 単位 × 10円',
+            '保護者負担'=>'事例の負担条件 '.$money($share),
+            '国保連請求'=>$money($total).' − '.$money($share),
+        ];
+        $breakdown = [['利用日数','締め済み',$days],['単位数',$basis[1],$basis[2]],['加算・減算','なし','0 単位'],['単位単価','教材用の仮定','10円'],['総費用額',number_format($share).' 単位 × 10円',$money($total)],
             ['保護者負担','この事例の負担額',$money($share)],['国保連請求','総費用額 − 保護者負担',$money($public)]];
         $statement = ['請求明細書',['項目','内訳','金額・単位'],$breakdown];
         $journal = fn($title,$rows)=>[$title,['項目','記載内容'],$rows];
@@ -100,14 +110,14 @@ final class Courses
         $issue = in_array($id,['attendance','arrival','departure','renew','limit','repair','correct','reject'],true);
         // The displayed record, reference document and editable fields are separate.
         [$stage,$column,$button,$paper,$current,$fields,$result,$reason] = match ($id) {
-            'attendance' => [1,0,'7/3 出欠未登録',['出欠原簿',['利用日','出欠','来所','退所'],$ledger],
-                '7/3　送迎予定あり ／ 出欠・来所・退所は未登録',[
+            'attendance' => [1,0,"{$firstDay} 出欠未登録",['出欠原簿',['利用日','出欠','来所','退所'],$ledger],
+                "{$firstDay}　送迎予定あり ／ 出欠・来所・退所は未登録",[
                     ['原簿で確認した出欠',['出席','欠席','取消'],'出席'],['来所','time',$arrival],['退所','time','17:00']],
-                "7/3 出席 {$arrival}〜17:00",'送迎予定だけで出欠を決めず、同じ日の原簿で両時刻も照合します。'],
-            'arrival' => [1,1,'7/6 来所未入力',['出欠原簿',['利用日','出欠','来所','退所'],$ledger],
-                '7/6　出席 ／ 来所なし ／ 退所 17:30',[['来所','time',$start]],"7/6 来所 {$start}",'来所は利用開始の時刻です。登録済みの退所は変更しません。'],
-            'departure' => [1,2,'7/7 退所未入力',['出欠原簿',['利用日','出欠','来所','退所'],$ledger],
-                '7/7　出席 ／ 来所 15:00 ／ 退所なし',[['退所','time',$end]],"7/7 退所 {$end}",'利用終了時刻を照合します。来所の値は保持します。'],
+                "{$firstDay} 出席 {$arrival}〜17:00",'送迎予定だけで出欠を決めず、同じ日の原簿で両時刻も照合します。'],
+            'arrival' => [1,1,"{$secondDay} 来所未入力",['出欠原簿',['利用日','出欠','来所','退所'],$ledger],
+                "{$secondDay}　出席 ／ 来所なし ／ 退所 17:30",[['来所','time',$start]],"{$secondDay} 来所 {$start}",'来所は利用開始の時刻です。登録済みの退所は変更しません。'],
+            'departure' => [1,2,"{$thirdDay} 退所未入力",['出欠原簿',['利用日','出欠','来所','退所'],$ledger],
+                "{$thirdDay}　出席 ／ 来所 15:00 ／ 退所なし",[['退所','time',$end]],"{$thirdDay} 退所 {$end}",'利用終了時刻を照合します。来所の値は保持します。'],
             'close' => [1,5,$t('ui_0e066a6038'),['出欠原簿',['利用日','出欠','来所','退所'],$ledger],
                 implode('　／　',array_map(fn($r)=>implode(' ',$r),$ledger)),[],'実績締め済み','この児童の実績を計算の基準として固定します。請求額はまだ確定しません。'],
             'calculate' => [2,3,$t('ui_36621d7431'),$journal('算定条件表',[
@@ -132,7 +142,7 @@ final class Courses
             'cap_result' => [3,2,$t('ui_8fe590a8fc'),$record('送付台帳','管理結果票',$day('2026-08-04'),'星の家宛'),
                 '青空教室 '.$money($share).' ／ 星の家 0円 ／ 送付記録なし',[$date($day('2026-08-04'),$t('ui_9fa9c7fbe5'))],
                 '管理結果票送付済み','受領した一覧表と、自事業所から送った結果票を区別します。'],
-            'review' => [4,0,'総合チェック',$statement,'実績・受給者証　照合済み ／ 総費用額 '.$money($total).' ／ 給付 '.$money($public).' ／ 負担 '.$money($share),
+            'review' => [4,0,'総合チェック',$statement,'実績・受給者証　登録あり ／ 総費用額 '.$money($total).' ／ 給付 '.$money($public).' ／ 負担 '.$money($share),
                 [],'総合チェック確認済み','給付分と負担分の合計を照合します。まだ提出データは作成されません。'],
             'prepare' => [4,1,$t('ui_e540762a27'),$statement,'提出対象 1名 ／ 総合チェック済み ／ 未確定',[],
                 '練習用提出控えを作成','対象児童の請求が確定します。ZIP作成と送信は別の手続きです。'],
@@ -168,7 +178,7 @@ final class Courses
                 '支払決定済み ／ 申立データ出力済み',[$date($day('2026-09-20'),'提出日'),['提出控え','text',$alternate?'K-82':'K-57']],
                 '過誤申立済み・結果待ち','申立データ出力と実際の提出は別です。控えの日付と番号を確認します。'],
             'claim_result' => [5,3,'結果通知を開く',$journal('過誤申立結果通知書',[['控え番号',$alternate?'K-82':'K-57'],['通知日',$day('2026-10-15')],['結果','承認']]),
-                '提出記録 '.($alternate?'K-82':'K-57').' ／ '.$day('2026-09-20'),[],'通知を照合・承認','提出控えと結果通知の番号を照合します。ここでは通知の読み取りだけを練習します。'],
+                '提出記録 '.($alternate?'K-82':'K-57').' ／ '.$day('2026-09-20'),[],'結果通知の記載は承認','提出控えと結果通知の番号を照合します。ここでは通知の読み取りだけを練習します。'],
             'correct','notify','refund','balance' => [7,2,match($id){
                 'correct'=>'訂正内容を記録して始める','notify'=>'保護者への案内を記録','refund'=>'返金を記録',default=>'照合して訂正完了を記録'},
                 $journal('保護者請求　訂正台帳',array_slice([
@@ -197,7 +207,7 @@ final class Courses
             4=>['未確認','未確定','未送信'],
             5=>$key==='claim'?['送信済み','支払決定済み','対象なし','未申立']:['送信済み','確認待ち','対象なし','対象なし'],
             6=>['受付完了','未作成','未配布'],
-            7=>[$money($share),$money($paid),'対象なし'],
+            7=>[$money($share),$money($key==='guardian_correction' ? $share : $paid),'対象なし'],
             8=>[$money($public),'未照合','未記録'],
             9=>['入金済み','練習用通知書','未配布'],
         };
@@ -208,11 +218,14 @@ final class Courses
             'reject'=>[1=>'受付エラー',2=>'訂正待ち'],
             default=>[$column=>$result],
         };
+        if ($id==='receipt' && $key==='rejected') {
+            $after[2] = '再請求分を受付';
+        }
         $submit = match($id) {
             'prepare'=>$t('ui_c8fc413e1f'), 'review'=>'確認を終える', 'claim_result'=>'通知を確認',
             'attendance','arrival','departure','renew','limit','repair'=>'保存する',
             default=>$button,
         };
-        return compact('id','stage','column','button','submit','paper','current','fields','result','reason','issue','initial','after','statement');
+        return compact('id','stage','column','button','submit','paper','current','fields','result','reason','issue','initial','after','statement','basisRows');
     }
 }

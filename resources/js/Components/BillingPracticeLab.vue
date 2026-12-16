@@ -4,6 +4,8 @@ import {Link} from '@inertiajs/vue3'
 import {billingText} from '@/billing/text'
 import {columns} from '@/billing/stageSheet.mjs'
 import {useBillingDraft} from '@/billing/useBillingDraft'
+import {prompts,takeaways} from '@/billing/practicePrompts.mjs'
+import {checks,pairFor} from '@/billing/practicePairs.mjs'
 import PracticePaper from '@/Components/BillingPracticePaper.vue'
 import FlowMap from '@/Components/BillingFlowMap.vue'
 import StageCells from '@/Components/BillingStageCells.vue'
@@ -28,13 +30,43 @@ const groups=computed(()=>[...new Set(Object.values(catalog.value).map(c=>c.grou
 const grouped=group=>Object.entries(catalog.value).filter(([,c])=>c.group===group)
 const person=computed(()=>children.find(c=>c.child_id===lesson.value.child))
 const defaults=()=>lesson.value.fields.map(f=>f.initial)
+const selected=ref(null)
+const guideOn=ref(false)
+const prompt=computed(()=>prompts[lesson.value?.id])
+const match=computed(()=>lesson.value?.comparison)
+const aligned=computed(()=>lesson.value && active.value.month===period.value && lesson.value.child===(lesson.value.alternate?'hinata':'sora'))
+const pair=computed(()=>guideOn.value && aligned.value ? pairFor(match.value,lesson.value.paper,selected.value) : null)
+const registry=computed(()=>[match.value.title,match.value.headers,match.value.points.map(point=>point[2])])
+const statement=computed(()=>lesson.value.paper[0]==='請求明細書')
+const amounts=computed(()=>Object.fromEntries(lesson.value.paper[2].map(([name,,amount])=>[name,amount])))
+const bench=ref(null)
 const hintText=computed(()=>{
  const s=lesson.value
- if(period.value!==active.value.month)return '台帳の利用月と上の利用月を合わせてください。'
- if(hints.value===1)return person.value.display_name+'さんの「'+labels.value[s.column]+'」と資料の「'+s.paper[0]+'」を見比べます。'
- const fields=s.fields.filter(f=>!['checkbox','optional','reason'].includes(f.type)).map(f=>f.label).join('・')
- return s.why+' '+(fields?'「'+fields+'」を確認してから':'対象を確かめてから')+'「'+s.submit+'」を押します。'
+ if(!aligned.value)return '資料上部の利用月と、一覧上の選択月を合わせてください。'
+ if(hints.value===1)return person.value.display_name+'さんの「'+labels.value[s.column]+'」と資料「'+s.paper[0]+'」の'+(pair.value?.label||'該当欄')+'を探します。'
+ if(hints.value===2)return prompt.value.tip
+ const fields=s.fields.filter(f=>f.type!=='optional').map(f=>f.label).join('・')
+ return (editing.value?'':'一覧で「'+prompt.value.open+'」を開き、')+(fields?'「'+fields+'」を資料に合わせて':'対象の月と児童を確かめて')+'「'+s.submit+'」を押します。'
 })
+function showPair(index){
+ selected.value=index
+ guideOn.value=true
+ nextTick(()=>{
+  if(!pair.value)return
+  const target=bench.value?.querySelector('[data-match]')
+  if(target)target.scrollIntoView({block:'nearest'})
+ })
+}
+function toggleGuide(){
+ if(guideOn.value)guideOn.value=false
+ else showPair(selected.value??match.value.focus)
+}
+function processing(){
+ if(!busy.value)return ''
+ if(!lesson.value||lesson.value.finished)return '練習を準備中…'
+ if(editing.value)return lesson.value.submit+' ・ 処理中…'
+ return '練習を読み込み中…'
+}
 const mayLeave=useBillingDraft(()=>editing.value&&values.value.some((x,i)=>x!==defaults()[i]),()=>busy.value)
 const children=[
  {child_id:'sora',display_name:'青木 そら'},
@@ -49,7 +81,8 @@ const move=async el=>{
 const help=ref(null), saved=ref(null)
 function showHint(){
  hints.value++
- if(hints.value===2)move(help)
+ if(hints.value===1&&!guideOn.value&&aligned.value){selected.value=match.value.focus;guideOn.value=true}
+ if(hints.value===3)move(help)
 }
 function resetForm(){
  editing.value=false
@@ -77,6 +110,8 @@ async function request(body){
   if(body && lesson.value){
    period.value=lesson.value.id==='release'&&!lesson.value.review?'2026-07':active.value.month
    child.value=lesson.value.review?lesson.value.child:''
+   selected.value=match.value?.focus
+   guideOn.value=!lesson.value.alternate&&lesson.value.key!=='ordinary'
   }
   stopped.value=false
   resetForm()
@@ -92,6 +127,9 @@ async function request(body){
  }catch(e){
   const status=e.response?.status
   if(status===422&&e.response.data.error){
+   const field=lesson.value.fields.findIndex(f=>e.response.data.error.includes('「'+f.label+'」'))
+   const index=match.value.points.findIndex(point=>point[3].includes(field))
+   if(index>=0 && guideOn.value)selected.value=index
    feedback(e.response.data.error)
   }else{
    stopped.value=true
@@ -123,8 +161,8 @@ function choose(key){
 function projection(row){
  const s=lesson.value
  return labels.value.map((_,i)=>{
-  if(row.child_id!==s.child)return i===s.column && !s.review?{tasks:[{key:'other',title:'照合済み',child:row.child_id}]}:{text:i===s.column?'照合済み':'—'}
-  if(i===s.column&&!s.review)return {tasks:[{child:row.child_id,key:'exercise-'+s.id,title:s.button,mode:s.issue?'issue':'exercise'}]}
+  if(row.child_id!==s.child)return i===s.column && !s.review?{tasks:[{key:'other',title:'練習対象外',child:row.child_id}]}:{text:i===s.column?'練習対象外':'—'}
+  if(i===s.column&&!s.review)return {tasks:[{child:row.child_id,key:'exercise-'+s.id,title:[match.value.date,prompt.value.open].filter(Boolean).join(' '),mode:s.issue?'issue':'exercise'}]}
   const changed=s.review && i in s.results.at(-1).after
   return {tone:changed?'ok':undefined,text:s.context[i]}
  })
@@ -132,8 +170,9 @@ function projection(row){
 function begin(task){
  if(busy.value||editing.value)return
  error.value=''
- if(task.child!==lesson.value.child)return feedback('この児童は照合済みです。資料にある児童名を確認しましょう。変更はありません。')
+ if(task.child!==lesson.value.child)return feedback('この児童は練習対象外です。資料にある児童名を確認しましょう。変更はありません。')
  child.value=task.child
+ if(match.value.date)selected.value=match.value.focus
  editing.value=true
  values.value=defaults()
  nextTick(()=>{
@@ -158,7 +197,8 @@ function save(){
  const s=lesson.value
  // Acknowledge the change displayed in the sheet without transcribing it.
  const answers=s.review?[s.current]:values.value.map(v=>String(v??''))
- if(!s.review && answers.some((v,i)=>v==='' && s.fields[i].type!=='optional'))return feedback('未記入の欄があります。資料を確認してください。')
+ const missing=s.review?-1:answers.findIndex((v,i)=>v===''&&s.fields[i].type!=='optional')
+ if(missing>=0)return feedback('「'+s.fields[missing].label+'」が未入力です。'+s.paper[0]+'を確認してください。')
  request({op:s.review?'verify':'submit',course:s.key,child:child.value,period:period.value,stage:s.stage,step:s.id,values:answers})
 }
 function restore(e){if(e.persisted)window.location.reload()}
@@ -185,6 +225,7 @@ onBeforeUnmount(()=>window.removeEventListener('pageshow',restore))
     <div v-show="!lesson" class="pt-6">
      <h2 :ref="e=>{if(e&&!lesson)panel=e}" tabindex="-1" class="text-xl">練習を選ぶ</h2>
      <p class="mt-2 text-sm">{{t('practice_scope')}}</p>
+     <p class="mt-1 text-sm">初めての方は「請求ボードの基本操作」から。完了後は別の事例に挑戦できます。</p>
      <p class="text-sm text-slate-600" data-testid="experience-private-note">{{t('private_note')}}</p>
      <section v-for="group in groups" :key="group" class="group">
       <h3>{{group}}</h3>
@@ -217,14 +258,19 @@ onBeforeUnmount(()=>window.removeEventListener('pageshow',restore))
      </nav>
      <div class="my-3" role="status">
       <h2 :ref="e=>{if(e&&lesson)panel=e}" tabindex="-1" class="text-xl w-fit">{{lesson.finished?'練習完了　':''}}{{active.title}}</h2>
-      <p class="mt-1">{{active.goal}}</p>
+      <p v-if="lesson.finished" class="mt-1">{{active.goal}}</p>
+      <p v-else class="text-sm text-slate-600">{{lesson.key==='ordinary'?'自分で一か月を通して操作':lesson.alternate?'自分で照合':'ガイド付き練習'}} ／ 架空の記録のみ</p>
       <p v-if="lesson.alternate" class="text-sm text-blue-800">応用事例　{{person.display_name}}さん</p>
      </div>
      <template v-if="lesson.finished">
-      <p class="mt-5 font-medium text-emerald-800">{{person.display_name}}さんの資料と照合し、他の児童の記録を変更せずに完了しました。</p>
+      <p class="mt-5 font-medium text-emerald-800">{{person.display_name}}さんの練習記録に反映しました。</p>
       <ol class="my-4 divide-y border-y">
        <li v-for="item in lesson.results" :key="item.text" class="py-3">○　{{item.text}}</li>
       </ol>
+      <h3>覚えておくこと</h3>
+      <p class="my-2">{{takeaways[lesson.key]}}</p>
+      <p class="text-sm text-slate-600">実務では原本と対象月・児童を再確認し、不一致があれば処理を止めてください。</p>
+      <p v-if="next" class="mt-5">次の目標　{{catalog[next].goal}}</p>
       <p class="text-sm text-slate-600">この場面の操作結果を記録しました。実務の確認や資格判定には使いません。</p>
       <button v-if="next" type="button" class="primary mt-5" :disabled="busy" @click="open(next)">次の練習へ　{{catalog[next].title}}</button>
       <button v-if="!lesson.alternate" class="billing-secondary mt-5 ml-2" :disabled="busy" @click="request({op:'variant',course:lesson.key})">別の事例で練習</button>
@@ -250,28 +296,44 @@ onBeforeUnmount(()=>window.removeEventListener('pageshow',restore))
          <StageCells :stage="stage.key" :row="row" :projection="projection(row)" :disabled="busy" @begin="begin" />
         </article>
        </div>
+       <div v-if="aligned" class="flex flex-wrap items-center justify-between gap-x-3 py-2">
+        <p class="instruction"><strong>{{person.display_name}}</strong> さん　{{match.date||''}}
+         {{lesson.review ? (statement?'明細と根拠を見比べてください。':'一覧の ○ で反映内容を確認してください。') : editing && lesson.id==='close'?'全日一致したら、実績を締めてください。':prompt.task}}
+        </p>
+        <button type="button" class="text-sm text-blue-800" :aria-expanded="guideOn" @click="toggleGuide">{{guideOn?'ガイドを閉じる':'確認箇所を見る'}}</button>
+       </div>
+       <section v-if="aligned&&guideOn" aria-label="照合ガイド" class="guide">
+        <div v-if="match.points.length>1&&!match.date" class="flex flex-wrap gap-x-1" role="group" aria-label="比較する項目">
+         <button v-for="([name],i) in match.points" :key="name" type="button" :aria-pressed="selected===i" @click="showPair(i)">{{name}}</button>
+        </div>
+        <p v-if="pair" role="status">比較中　{{pair.label}}　{{statement ? checks[pair.label] : prompt.rule}}
+         <span v-if="statement">違えば確定せず、実績と条件を見直します。</span>
+        </p>
+        <p v-else role="status">対応する記録を特定できません。対象の月と資料を確認してください。</p>
+       </section>
        <dialog v-if="editing" ref="paperDialog" aria-label="照合資料" class="max-w-lg w-11/12 rounded-md p-3">
         <div class="flex items-center justify-between gap-2">
          <span class="text-emerald-800">練習中</span>
          <button type="button" autofocus class="text-blue-800" @click="paperDialog.close()">入力に戻る</button>
         </div>
-        <PracticePaper :paper="lesson.paper" :person="person.display_name" :month="active.month" />
+        <PracticePaper :paper="lesson.paper" :person="person.display_name" :month="active.month" :selected="pair?.source" />
        </dialog>
-       <div class="bench">
-        <PracticePaper :paper="lesson.paper" :person="person.display_name" :month="active.month" data-testid="practice-paper" />
-        <div class="min-w-0">
-         <div v-if="period!==active.month" role="status" class="my-4 text-amber-900">
-          この月に対象の記録はありません。資料の利用月を選び直してください。
-         </div>
-         <form v-else-if="editing" ref="fieldset" class="space-y-3" @submit.prevent="save">
-          <p class="text-sm text-slate-600">{{period}} ／ {{person.display_name}}</p>
+       <div class="bench" ref="bench">
+        <PracticePaper :paper="lesson.paper" :person="person.display_name" :month="active.month" :selected="pair?.source" data-testid="practice-paper" />
+        <PracticePaper v-if="aligned" :paper="registry" :person="person.display_name" :month="active.month" :selected="[pair?.record]" record data-testid="practice-register" />
+        <div v-else role="status" class="my-4 text-amber-900">この月に対象の記録はありません。資料の利用月を選び直してください。</div>
+       </div>
+       <p v-if="statement" class="equation">総費用額 {{amounts.総費用額}} ＝ 国保連 {{amounts.国保連請求}} ＋ 保護者 {{amounts.保護者負担}}</p>
+       <p v-if="aligned&&!lesson.review&&lesson.paper[0]!=='出欠原簿'" class="my-2 text-sm text-slate-700">{{lesson.current}}</p>
+
+       <div class="work-area">
+         <form v-if="editing" ref="fieldset" class="space-y-3" @submit.prevent="save">
           <div class="flex flex-wrap items-center justify-between gap-2">
-           <h4>{{lesson.button}}</h4>
+           <h4>{{lesson.fields.length?'入力':'実行前の確認'}}　{{period}} ／ {{person.display_name}} {{match.date||''}}</h4>
            <button type="button" class="paper-link billing-secondary" @click="paperDialog.showModal()">資料を見直す</button>
           </div>
-          <p class="current"><span>登録内容</span>{{lesson.current}}</p>
           <div v-if="lesson.fields.length" class="fields">
-           <label v-for="(field,i) in lesson.fields" :key="field.label" :class="{wide:['checkbox','reason','optional'].includes(field.type)}">
+           <label v-for="(field,i) in lesson.fields" :key="field.label" :data-compare="pair?.fields.includes(i)||undefined" :class="{wide:['checkbox','reason','optional'].includes(field.type)}">
             <template v-if="field.type==='checkbox'">
              <input type="checkbox" true-value="yes" false-value="" v-model="values[i]" required :disabled="busy" />{{field.label}}
             </template>
@@ -288,32 +350,24 @@ onBeforeUnmount(()=>window.removeEventListener('pageshow',restore))
             </template>
            </label>
           </div>
-          <p v-if="!lesson.fields.length" class="text-sm">{{lesson.why}}</p>
+          <p class="text-sm">{{prompt.effect}}</p>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
            <button type="submit" class="primary" :disabled="busy">{{lesson.submit}}</button>
            <button type="button" class="text-sm text-blue-800" :disabled="busy" @click="cancel">保存せずに一覧へ戻る</button>
           </div>
          </form>
-         <template v-else>
-          <div v-if="lesson.review" class="outcome" data-testid="practice-saved">
-           <h4 ref="saved" role="status" tabindex="-1">照合できました　{{lesson.current}}</h4>
-           <p v-if="lesson.id==='calculate'">自動処理　教材の明細を表示しました。実際の請求額は計算していません。</p>
-           <p>{{lesson.why}}</p>
-          </div>
-          <p v-else class="current"><span>登録内容</span>{{lesson.current}}</p>
-          <p v-if="lesson.id==='calculate' && lesson.review" class="mt-2 text-sm">職員の確認　日数・単位数と、給付分と負担分の合計を照合します。</p>
-         </template>
-       <div v-if="lesson.review" class="mt-4 flex flex-wrap items-center justify-start gap-3">
-        <span class="text-sm text-slate-700">一覧の ○ で反映内容を確認</span>
-        <button class="primary" data-testid="practice-continue" :disabled="busy" @click="save">{{lesson.next?'次へ　'+lesson.next:'振り返りへ'}}</button>
-       </div>
+         <div v-else-if="lesson.review" class="outcome" data-testid="practice-saved">
+          <h4 ref="saved" role="status" tabindex="-1">{{lesson.id==='calculate'?'自動処理完了（模擬）':'練習記録を保存しました'}}　{{lesson.current}}</h4>
+          <p>{{prompt.after}}</p>
+          <button class="primary mt-4" data-testid="practice-continue" :disabled="busy" @click="save">{{lesson.next?'次へ　'+prompts[lesson.next].open:'振り返りへ進む'}}</button>
+         </div>
+         <p v-if="busy" role="status">{{processing()}}</p>
          <p v-if="error" ref="message" role="alert" tabindex="-1" class="my-3 text-red-800">{{error}}</p>
          <div v-if="!lesson.review" class="mt-2 text-sm">
-          <button v-if="hints<2" type="button" class="text-blue-800" @click="showHint">{{hints?'操作方法を見る':'ヒントを見る'}}</button>
+          <button v-if="hints<3" type="button" class="text-blue-800" @click="showHint">{{['ヒントを見る','判断方法を見る','操作方法を見る'][hints]}}</button>
           <p v-if="hints" tabindex="-1" ref="help" role="status" class="hint">{{hintText}}</p>
          </div>
         </div>
-       </div>
        <div class="mt-5 flex flex-wrap items-start justify-between gap-3 border-t text-sm">
         <details v-if="lesson.results.length" class="py-3"><summary>ここまでの操作結果</summary>
          <p v-for="item in lesson.results" :key="item.id" class="py-1">○ {{item.text}}</p>
@@ -351,14 +405,20 @@ dialog::backdrop{background:#14283a66}
 @media(max-width:767px),(max-height:560px){
  .lab .paper-link{display:inline-flex}
 }
-.bench .current{margin-bottom:.5rem}
+.instruction{flex:1 1 25rem}
+.guide{border-inline-start:3px solid var(--bill-action);padding:.5rem .8rem;font-size:.94rem}
+.guide button{padding:.4rem .65rem;color:var(--bill-action)}
+.guide button[aria-pressed=true]{background:#edf4ff;box-shadow:inset 0 -2px currentColor}
+.guide p{line-height:1.7}
+.equation{padding-block:.75rem;font-weight:600;font-variant-numeric:tabular-nums}
+.work-area {border-top:1px solid var(--bill-line);padding-top:1rem}
+.fields label[data-compare]{border-inline-start:3px solid var(--bill-action);padding-inline-start:.6rem}
+.bench :deep([data-match]){scroll-margin-top:9rem}
 [data-testid=practice-sheet]{margin-top:.75rem}
 .group{margin-top:1.6rem}
 .group h3{color:var(--bill-muted);font-size:.9rem;margin-bottom:.5rem}
 h4{font-weight:600}
 .bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2rem;align-items:start;margin-block:.9rem 1.35rem}
-.current{line-height:1.8;font-variant-numeric:tabular-nums}
-.current span{display:block;font-size:.875rem;color:var(--bill-muted);margin-bottom:.25rem}
 .hint{border-left:2px solid #a7bbda;padding-inline:.75rem}
 .outcome h4{color:var(--bill-ok);margin-bottom:.5rem}
 .outcome p{margin-top:.4rem;font-size:.9375rem}

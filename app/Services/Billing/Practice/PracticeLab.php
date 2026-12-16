@@ -126,7 +126,7 @@ final class PracticeLab
                 if ($type==='reason') {
                     if (!preg_match('/実績/u',$value)) return '台帳の訂正理由を確認し、何を訂正したか記入してください。';
                 } elseif ($value!==$expected) {
-                    return '「'.$label.'」を見直してください。'.$step['reason'];
+                    return '「'.$label.'」を見直してください。'.$step['paper'][0].'の記載と一致しません。'.$step['reason'];
                 }
             }
             $runs[$key]['review'] = true;
@@ -180,6 +180,7 @@ final class PracticeLab
         $context = $step['initial'];
         foreach ($results as $item) {
             if ($item['stage']!==$step['stage']) continue;
+            if ($item['id']==='reject' && $step['id']==='receipt') continue;
             if ($step['stage']===1 && $item['id']!==$step['id']) continue; // Different day.
             foreach ($item['after'] as $i=>$text) $context[$i]=$text;
         }
@@ -190,12 +191,13 @@ final class PracticeLab
                 $fields[]=['label'=>$label,'type'=>$type,'initial'=>$field[3]??''];
             }
         }
-        $next = isset($plan[$at+1]) ? Courses::activity($key,$at+1,$alternate)['button'] : null;
+        $next = isset($plan[$at+1]) ? $plan[$at+1] : null;
         $paper = $review && $step['id']==='calculate' ? $step['statement'] : $step['paper'];
         return compact('key','child','alternate','results','review','flow','fields','context','next','paper')+[
             'finished'=>false,'id'=>$step['id'],'stage'=>$step['stage'],'column'=>$step['column'],
             'button'=>$step['button'],'submit'=>$step['submit'],'issue'=>$step['issue'],
             'current'=>$review ? $step['result'] : $step['current'],
+            'comparison'=>PracticeComparison::make($step, $paper, $review),
             'why'=>$step['reason'],
         ];
     }

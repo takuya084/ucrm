@@ -19,6 +19,20 @@ class PracticeLabTest extends TestCase
     private User $first;
     private User $second;
 
+    public function test_guide_tracks_source_entries_and_fails_closed_if_missing_or_ambiguous(): void
+    {
+        $step = Courses::activity('grant', 0);
+        $paper = $step['paper'];
+        $paper[2] = array_reverse($paper[2]);
+        $make = fn($document)=>\App\Services\Billing\Practice\PracticeComparison::make($step,$document,false)['points'];
+        $this->assertSame('支払日', $make($paper)[0][1][0][0]);
+        $this->assertSame('児童別給付額', $make($paper)[1][1][0][0]);
+        array_pop($paper[2]);
+        $this->assertSame([], $make($paper)[0][1]);
+        $paper[2][] = $paper[2][0];
+        $this->assertSame([], $make($paper)[1][1]);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -135,6 +149,26 @@ class PracticeLabTest extends TestCase
                     $saved=$this->send($input);
                     $this->assertSame([],$saved['lesson']['fields']);
                     $this->assertSame($activity['result'],$saved['lesson']['current']);
+                    foreach ([$s, $saved['lesson']] as $view) {
+                        $pairs = $view['comparison'];
+                        $this->assertArrayHasKey($pairs['focus'], $pairs['points']);
+                        foreach ($pairs['points'] as [$label,$source,$registered,$inputs]) {
+                            $this->assertNotEmpty($label);
+                            $this->assertSame($label,$registered[0]);
+                            $this->assertNotEmpty($source);
+                            $this->assertCount(count($pairs['headers']),$registered);
+                            foreach ($source as $entry) $this->assertContains($entry,$view['paper'][2]);
+                            foreach ($inputs as $field) $this->assertArrayHasKey($field,$s['fields']);
+                            if ($view['paper'][0]==='出欠原簿') {
+                                $this->assertSame($source[0][0],$registered[0]);
+                                if ($id==='close') $this->assertSame($source[0],$registered);
+                            }
+                        }
+                    }
+                    if ($id==='calculate') {
+                        $this->assertSame(['利用日数','単位数','加算・減算','単位単価','総費用額','保護者負担','国保連請求'],
+                            array_column($saved['lesson']['comparison']['points'],0));
+                    }
                     $data=$this->send(['op'=>'verify','values'=>[$activity['result']],'version'=>$saved['version']]+$base);
                 }
                 $this->assertTrue($data['lesson']['finished']);

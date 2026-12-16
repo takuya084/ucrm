@@ -2535,10 +2535,19 @@ test('practice lab completes every exercise via the shared grid and checks resul
     for(const id of sequence.split(' ')){
       const task=lab.locator('[data-task="exercise-'+id+'"]')
       await expect(task).toBeVisible()
+      await expect(lab.locator('[data-task=other]')).toHaveText('練習対象外')
       await expect(lab.locator('[data-stage]')).toHaveCount(9)
+      const opening=await task.innerText()
+      if(course==='ordinary'){
+        await expect(lab.locator('[data-match]')).toHaveCount(0)
+        await lab.getByText('確認箇所を見る').press('Enter')
+      }
+      await expect(lab.getByTestId('practice-paper').locator('[data-match]').first()).toBeVisible()
+      await expect(lab.getByTestId('practice-register').locator('[data-match]')).toHaveCount(1)
       await task.press('Enter')
       await expect(form).toBeVisible()
       await expect(lab.getByTestId('practice-paper').locator('table')).toBeVisible()
+      expect(opening.trim()).not.toBe((await form.locator('[type=submit]').innerText()).trim())
       const fields=form.locator('input,select,textarea')
       const values=course==='late'&&id==='sent'?['2026-07-06','L-01.zip']:practiceValues[id]
       await expect(fields).toHaveCount(values.length)
@@ -2550,7 +2559,8 @@ test('practice lab completes every exercise via the shared grid and checks resul
       }
       await form.locator('[type=submit]').click()
       const result=lab.getByTestId('practice-saved').getByRole('status')
-      await expect(result).toContainText('照合できました')
+      await expect(result).toHaveText(id==='calculate'?/^自動処理完了（模擬）\s+計算済み [0-9,]+円$/:/^練習記録を保存しました\s+\S+/)
+      await expect(result).not.toContainText('照合できました')
       await expect(form).toHaveCount(0)
       await expect(lab.getByTestId('practice-sheet').locator('[data-tone=ok]').first()).toBeVisible()
       await expect(lab.getByLabel('今回の保存結果')).toHaveCount(0)
@@ -2603,8 +2613,10 @@ test('practice lab protects drafts, rejects stale tabs and stops on expired logi
   await expect(lab.getByRole('alert')).toContainText('変更はありません')
   await lab.getByText('ヒントを見る').click()
   await expect(lab).toContainText('「配布記録」と資料')
-  await lab.getByText('操作方法を見る').click()
+  await lab.getByText('判断方法を見る').click()
   await expect(lab).toContainText('入金日と配布日を区別')
+  await lab.getByText('操作方法を見る').click()
+  await expect(lab.locator('.hint')).toContainText('代理受領通知の配布を記録する')
   await expect(lab.getByTestId('practice-paper')).toContainText('2026-09-16')
   await lab.locator('[data-task=exercise-proxy]').press('Enter')
   await expect(lab.locator('[type=number]')).toHaveCount(0)
@@ -2621,16 +2633,16 @@ test('practice lab protects drafts, rejects stale tabs and stops on expired logi
   await expect(lab.locator('form input[type=text]')).toHaveValue('手渡し')
   await date.fill('2026-09-16')
   await lab.locator('[type=submit]').click()
-  await expect(lab).toContainText('照合できました')
+  await expect(lab.getByTestId('practice-saved').getByRole('status')).toHaveText('練習記録を保存しました　代理受領通知配布済み')
   await lab.getByText('練習一覧に戻る').click()
   await page.reload()
   await expect(item).toHaveText('続きから再開')
   await item.click()
-  await expect(lab).toContainText('照合できました')
+  await expect(lab.getByTestId('practice-saved').getByRole('status')).toHaveText('練習記録を保存しました　代理受領通知配布済み')
   const restart=lab.getByText('この練習を最初からやり直す')
   page.once('dialog',d=>d.dismiss())
   await restart.click()
-  await expect(lab).toContainText('照合できました')
+  await expect(lab.getByTestId('practice-saved').getByRole('status')).toHaveText('練習記録を保存しました　代理受領通知配布済み')
   page.once('dialog',d=>d.accept())
   await restart.click()
   await expect(lab.locator('[data-task=exercise-proxy]')).toBeVisible()
@@ -2684,4 +2696,37 @@ test('practice lab changes the evidence and learner target for a second case wit
     await expect(lab.getByRole('heading',{name:/練習完了/})).toBeVisible()
     if(name==='青木 そら')await lab.getByText('別の事例で練習').click()
   }
+})
+
+test('practice lab pairs the same day and amount without treating guidance as a write',async({page})=>{
+  await enterLab(page)
+  await page.locator('[data-course=basics] button').press('Enter')
+  const lab=page.getByTestId('practice-board')
+  const task=lab.locator('[data-task=exercise-close]')
+  await expect(task).toHaveText('未締め・内容を確認')
+  const writes=[]
+  page.on('request',r=>{if(r.method()==='POST')writes.push(r.url())})
+  async function pair(name){
+    for(const id of ['practice-paper','practice-register']){
+      await expect(lab.getByTestId(id).locator('[data-match]')).toContainText(name)
+    }
+  }
+  await pair('2026-07-03')
+  await lab.getByRole('button',{name:'2026-07-04'}).press('Enter')
+  await pair('2026-07-04')
+  await lab.getByText('ガイドを閉じる').click()
+  await expect(lab.locator('[data-match]')).toHaveCount(0)
+  await task.press('Enter')
+  await expect(lab.locator('[type=submit]')).toHaveText('実績を締める')
+  expect(writes).toEqual([])
+  await lab.locator('[type=submit]').press('Enter')
+  await lab.getByTestId('practice-continue').press('Enter')
+  await lab.locator('[data-task=exercise-calculate]').press('Enter')
+  await lab.locator('[type=submit]').press('Enter')
+  await expect(lab.getByTestId('practice-saved')).toContainText('職員の照合・確定・提出はまだ')
+  for(const name of ['利用日数','単位数','加算・減算','単位単価','総費用額','保護者負担','国保連請求']){
+    await lab.getByRole('button',{name,exact:true}).press('Enter')
+    await pair(name)
+  }
+  expect(writes).toHaveLength(3)
 })
