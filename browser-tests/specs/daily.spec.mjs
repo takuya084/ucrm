@@ -2517,6 +2517,8 @@ async function enterLab(page) {
   await page.locator('[data-stage="calculation"]').press('Enter')
   await page.getByTestId('billing-experience-link').press('Enter')
   await expect(page.locator('[data-course]')).toHaveCount(15)
+  await expect(page.locator('[data-course=basics] button')).toHaveText('練習を始める')
+  await expect(page.locator('[data-course=proxy] button')).toHaveText('練習を始める')
 }
 test('practice lab completes every exercise via the shared grid and checks results without business writes',async({page})=>{
   test.setTimeout(180000)
