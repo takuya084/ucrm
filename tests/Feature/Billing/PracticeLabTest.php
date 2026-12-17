@@ -1,0 +1,252 @@
+<?php
+
+namespace Tests\Feature\Billing;
+
+use App\Models\{Facility,Staff,User};
+use App\Services\Billing\BillingPractice;
+use App\Services\Billing\Practice\{Courses,PracticeLab};
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{DB,File,Http,Mail,Notification,Queue,Storage};
+use Tests\TestCase;
+
+class PracticeLabTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const URL = '/billing/practice/lab';
+    private const HEADERS = ['X-Ucrm-Practice'=>'1'];
+    private string $root;
+    private User $first;
+    private User $second;
+
+    public function test_guide_tracks_source_entries_and_fails_closed_if_missing_or_ambiguous(): void
+    {
+        $step = Courses::activity('grant', 0);
+        $paper = $step['paper'];
+        $paper[2] = array_reverse($paper[2]);
+        $make = fn($document)=>\App\Services\Billing\Practice\PracticeComparison::make($step,$document,false)['points'];
+        $this->assertSame('支払日', $make($paper)[0][1][0][0]);
+        $this->assertSame('児童別給付額', $make($paper)[1][1][0][0]);
+        array_pop($paper[2]);
+        $this->assertSame([], $make($paper)[0][1]);
+        $paper[2][] = $paper[2][0];
+        $this->assertSame([], $make($paper)[1][1]);
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withCredentials()->withCookie(config('session.cookie'), bin2hex(random_bytes(20)));
+        $this->root = storage_path('framework/testing/lab-'.bin2hex(random_bytes(12)));
+        $this->app->instance(PracticeLab::class,new PracticeLab($this->root));
+        $facility = Facility::create(['designated_date'=>'2020-04-01','service_type'=>'houday','name'=>'架空の青空',
+            'facility_code'=>'1234567890','area_category_code'=>'01','capacity_per_day'=>10,'billing_type'=>'free','is_active'=>true]);
+        foreach (['first'=>'leader','second'=>'admin'] as $name=>$role) {
+            $this->$name=User::factory()->create();
+            Staff::create(['facility_id'=>$facility->id,'user_id'=>$this->$name->id,'name'=>'架空職員','role'=>$role,'is_active'=>true]);
+        }
+        $this->actingAs($this->first);
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->root)) File::deleteDirectory($this->root);
+        parent::tearDown();
+    }
+
+    private function read(): array
+    {
+        return $this->getJson(self::URL,self::HEADERS)->assertOk()->json();
+    }
+
+    private function send(array $command, int $status=200): array
+    {
+        return $this->postJson(self::URL,$command,self::HEADERS)->assertStatus($status)->json();
+    }
+
+    public function test_every_operation_and_result_check_is_required_and_has_no_business_side_effects(): void
+    {
+        Http::fake();
+        Storage::fake('local');
+        Storage::fake('public');
+        $queries=[];
+        DB::listen(function($event) use (&$queries) {
+            if (!preg_match('/^\s*select\b/i',$event->sql)) $queries[]=$event->sql;
+        });
+        $data=$this->read();
+        $this->assertCount(15,$data['catalog']);
+        $this->assertSame([],array_diff_key(BillingPractice::scenarios(),$data['catalog']));
+        foreach (Courses::PLAN as $key=>[$goal,$steps]) {
+            $data=$this->send(['course'=>$key,'op'=>'start','version'=>$data['version']]);
+            foreach ($steps as $i=>$id) {
+                $lesson=$data['lesson'];
+                $this->assertSame($id,$lesson['id']);
+                $this->assertCount(9,$lesson['flow']);
+                $this->assertFalse($lesson['review']);
+                $this->assertFalse($data['catalog'][$key]['completed']);
+                $source=Courses::activity($key,$i);
+                $base=['course'=>$key,'child'=>'sora','period'=>$data['catalog'][$key]['month'],'stage'=>$lesson['stage'],'step'=>$id];
+                $answer=['version'=>$data['version'],'op'=>'submit','values'=>array_column($source['fields'],2)]+$base;
+                $this->send(['child'=>'hinata']+$answer,422);
+                $this->send(['period'=>'2025-01']+$answer,422);
+                $this->send(['op'=>'verify']+$answer,422);
+                $this->send(['values'=>['wrong']]+$answer,422);
+                $saved=$this->send($answer);
+                $this->assertTrue($saved['lesson']['review']);
+                $this->assertSame([], $saved['lesson']['fields']);
+                foreach ($source['after'] as $column=>$text) {
+                    $this->assertSame($text,$saved['lesson']['context'][$column]);
+                }
+                $this->assertFalse($saved['catalog'][$key]['completed']);
+                $this->send($answer,409);
+                $verify=['version'=>$saved['version'],'op'=>'verify','values'=>[$source['result']]]+$base;
+                $this->send(['values'=>['変更なし']]+$verify,422);
+                $data=$this->send($verify);
+            }
+            $this->assertTrue($data['lesson']['finished']);
+            $this->assertTrue($data['catalog'][$key]['completed']);
+        }
+        $this->assertSame([],$queries);
+        $this->assertSame([],Storage::disk('local')->allFiles());
+        $this->assertSame([],Storage::disk('public')->allFiles());
+        Http::assertNothingSent();
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+        Queue::assertNothingPushed();
+        Notification::assertNothingSent();
+        $this->assertCount(2,File::files($this->root));
+        foreach (File::files($this->root) as $file) {
+            $this->assertStringNotContainsString('ordinary',$file->getContents());
+            $this->assertStringNotContainsString('wrong',$file->getContents());
+        }
+    }
+
+    public function test_all_variants_use_their_own_child_evidence_and_fields(): void
+    {
+        $data=$this->read();
+        $this->assertSame(['基礎','通常業務','例外対応','総合演習'],array_values(array_unique(array_column($data['catalog'],'group'))));
+        foreach (Courses::PLAN as $key=>[$goal,$steps]) {
+            $this->send(['op'=>'variant','course'=>$key,'version'=>$data['version']],422);
+            foreach (['start'=>'sora','variant'=>'hinata'] as $op=>$child) {
+                $data=$this->send(['op'=>$op,'course'=>$key,'version'=>$data['version']]);
+                foreach ($steps as $i=>$id) {
+                    $s=$data['lesson'];
+                    $this->assertSame($child,$s['child']);
+                    $this->assertCount(3,$s['paper']);
+                    $this->assertArrayNotHasKey('hint',$s);
+                    if (in_array($id,['close','calculate','release','invoice','review','prepare','claim_result'])) {
+                        $this->assertSame([],$s['fields']);
+                    }
+                    $base=['step'=>$id,'course'=>$key,'child'=>$child,'period'=>$data['catalog'][$key]['month'],'stage'=>$s['stage']];
+                    $activity=Courses::activity($key,$i,$op==='variant');
+                    $input=['op'=>'submit','values'=>array_column($activity['fields'],2),'version'=>$data['version']]+$base;
+                    $this->send(['child'=>$child==='sora'?'hinata':'sora']+$input,422);
+                    $this->send(['stage'=>0]+$input,422);
+                    if ($op==='variant') {
+                        $previous=array_column(Courses::activity($key,$i)['fields'],2);
+                        if ($previous!==$input['values']) $this->send(['values'=>$previous]+$input,422);
+                    }
+                    $saved=$this->send($input);
+                    $this->assertSame([],$saved['lesson']['fields']);
+                    $this->assertSame($activity['result'],$saved['lesson']['current']);
+                    foreach ([$s, $saved['lesson']] as $view) {
+                        $pairs = $view['comparison'];
+                        $this->assertArrayHasKey($pairs['focus'], $pairs['points']);
+                        foreach ($pairs['points'] as [$label,$source,$registered,$inputs]) {
+                            $this->assertNotEmpty($label);
+                            $this->assertSame($label,$registered[0]);
+                            $this->assertNotEmpty($source);
+                            $this->assertCount(count($pairs['headers']),$registered);
+                            foreach ($source as $entry) $this->assertContains($entry,$view['paper'][2]);
+                            foreach ($inputs as $field) $this->assertArrayHasKey($field,$s['fields']);
+                            if ($view['paper'][0]==='出欠原簿') {
+                                $this->assertSame($source[0][0],$registered[0]);
+                                if ($id==='close') $this->assertSame($source[0],$registered);
+                            }
+                        }
+                    }
+                    if ($id==='calculate') {
+                        $this->assertSame(['利用日数','単位数','加算・減算','単位単価','総費用額','保護者負担','国保連請求'],
+                            array_column($saved['lesson']['comparison']['points'],0));
+                    }
+                    $data=$this->send(['op'=>'verify','values'=>[$activity['result']],'version'=>$saved['version']]+$base);
+                }
+                $this->assertTrue($data['lesson']['finished']);
+                $this->assertTrue($data['catalog'][$key]['completed']);
+            }
+        }
+    }
+
+    public function test_personal_scope_concurrency_resumption_and_confirmed_resets_are_independent(): void
+    {
+        $data=$this->read();
+        $start=['op'=>'start','course'=>'proxy','version'=>$data['version']];
+        $a=$this->send($start);
+        $this->actingAs($this->second);
+        $this->assertFalse($this->read()['catalog']['proxy']['active']);
+        $this->send($start,409);
+        $b=$this->send(['version'=>$this->read()['version']]+$start);
+        $this->actingAs($this->first);
+        $this->send(['op'=>'resume','version'=>$b['version']]+$start,409);
+        $resume=$this->send(['op'=>'resume','version'=>$a['version']]+$start);
+        $this->assertSame($a['lesson'],$resume['lesson']);
+        $common=['course'=>'proxy','step'=>'proxy','child'=>'sora','period'=>'2026-07','stage'=>9];
+        $this->send(['op'=>'submit','version'=>$a['version'],'values'=>['9000','2026-09-16']]+$common,422);
+        $a=$this->send(['op'=>'submit','version'=>$a['version'],'values'=>['2026-09-16','手渡し']]+$common);
+        $a=$this->send(['op'=>'verify','version'=>$a['version'],'values'=>['代理受領通知配布済み']]+$common);
+        $this->assertTrue($a['catalog']['proxy']['completed']);
+        $this->send(['op'=>'restart','version'=>$a['version']]+$start,422);
+        $a=$this->send(['op'=>'restart','version'=>$a['version'],'confirmed'=>true]+$start);
+        $this->assertTrue($a['catalog']['proxy']['completed']);
+        $this->send(['op'=>'clear','version'=>$a['version'],'confirmed'=>false]+$start,422);
+        $a=$this->send(['op'=>'clear','version'=>$a['version'],'confirmed'=>true]+$start);
+        $this->assertFalse($a['catalog']['proxy']['completed']);
+        $this->assertTrue($a['catalog']['proxy']['active']);
+        $this->actingAs($this->second);
+        $this->assertSame($b['version'],$this->read()['version']);
+        $this->assertTrue($this->read()['catalog']['proxy']['active']);
+    }
+
+    public function test_stamp_is_bound_to_facility_and_login_and_preparation_failure_does_not_create_a_run(): void
+    {
+        $lab = app(PracticeLab::class);
+        $state = $lab->read('1:7','login-a');
+        $start = ['op'=>'start','course'=>'attendance','version'=>$state['version']];
+        $this->assertSame(409,$lab->apply('2:7','login-a',$start)['status']);
+        $this->assertSame(409,$lab->apply('1:7','login-b',$start)['status']);
+        $lab->apply('1:7','login-a',$start);
+        $this->assertTrue($lab->read('1:7','login-b')['catalog']['attendance']['active']);
+        $this->assertFalse($lab->read('2:7','login-a')['catalog']['attendance']['active']);
+
+        $blocked = $this->root.'/unavailable';
+        file_put_contents($blocked,'keep');
+        $this->app->instance(PracticeLab::class,new PracticeLab($blocked));
+        $this->getJson(self::URL,self::HEADERS)->assertStatus(503)->assertJsonMissingPath('catalog');
+        $this->send($start,503);
+        $this->assertSame('keep',file_get_contents($blocked));
+        $this->app->instance(PracticeLab::class,$lab);
+        $this->assertFalse($this->read()['catalog']['attendance']['active']);
+    }
+
+    public function test_rejects_direct_routes_wrong_role_invalid_commands_and_corrupt_storage(): void
+    {
+        $this->getJson(self::URL)->assertForbidden();
+        $this->getJson(self::URL.'?user_id=2',self::HEADERS)->assertStatus(400);
+        $data=$this->read();
+        $start=['op'=>'start','course'=>'attendance','version'=>$data['version']];
+        foreach ([['user_id'=>2],['path'=>'other'],['op'=>'publish'],['course'=>'none'],['facility_id'=>1]] as $bad) {
+            $this->send($bad+$start,422);
+        }
+        $this->postJson('/billing/workflow/action',$start,self::HEADERS)->assertForbidden();
+        $this->send($start);
+        $file=collect(File::files($this->root))->first(fn($f)=>!str_ends_with($f->getFilename(),'.lock'));
+        file_put_contents($file->getPathname(),'damaged');
+        $this->getJson(self::URL,self::HEADERS)->assertStatus(503);
+        $this->send($start,503);
+        $this->assertSame('damaged',$file->getContents());
+        $this->first->staff()->update(['role'=>'staff']);
+        $this->getJson(self::URL,self::HEADERS)->assertForbidden();
+        auth()->logout();
+        $this->getJson(self::URL,self::HEADERS)->assertUnauthorized();
+    }
+}

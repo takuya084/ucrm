@@ -1,6 +1,7 @@
 <script setup>
 import {useBillingDraft} from '@/billing/useBillingDraft'
 import {billingText} from '@/billing/text'
+import BillingCheckGuide from '@/Components/BillingCheckGuide.vue'
 import StageCells from '@/Components/BillingStageCells.vue'
 import {columns,stageTasks,actionStage,dayColumn} from '@/billing/stageSheet.mjs'
 import DaySheet from '@/Components/BillingDaySheet.vue'
@@ -40,7 +41,8 @@ function openNoticeAnchor(){
  if(window.location.hash==='#billing-notices'&&keyNow.value==='submission')openNotices()
 }
 const money=v=>v==null?'—':Number(v).toLocaleString()+t('ui_08002c6675')
-const stageFilter=ref(typeof window!=='undefined'&&window.location.hash==='#billing-notices'?'submission':null)
+const resumeStage=new URLSearchParams(page.url.split('?')[1]).get('resume_stage')
+const stageFilter=ref(typeof window!=='undefined'&&window.location.hash==='#billing-notices'?'submission':props.board.flow.find(item=>item.key===resumeStage)?.key??null)
 
 const exceptionId=ref(null)
 const returnedId=ref(null),originCell=ref(null),activeTarget=ref(null),capDirty=ref(false)
@@ -414,7 +416,7 @@ const batchOptions=computed(()=>{
  <Head :title="t('ui_a0efb84a65')" />
  <Layout>
   <template #header><div class="board-title"><div><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600">{{board.month_label}}</p></div><label class="text-sm">{{t('ui_bca70ac01c')}}<input :value="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month:$event.target.value},{preserveState:false})" /></label>
-    <Link :href="route('billing.experience',{month})" data-testid="billing-experience-link" class="billing-secondary">{{t('practice_link')}}</Link>
+    <Link :href="route('billing.experience',{month,resume_stage:keyNow})" data-testid="billing-experience-link" class="billing-secondary">{{t('practice_link')}}</Link>
    </div></template>
   <div class="mx-auto max-w-7xl space-y-3 px-4 py-3 sm:px-6">
    <div v-if="page.props.billingIssue||Object.keys(page.props.errors||{}).length" role="alert"><IssuePanel :issue="page.props.billingIssue||board.input_issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
@@ -441,6 +443,7 @@ const batchOptions=computed(()=>{
      <button v-else-if="keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
      <button v-else-if="complete && nextStage"  type="button" class="rounded-lg bg-blue-800 px-4 py-3 font-bold text-white" @click="selectStage(nextStage.key);nextTick(()=>locate('plan'))">{{t('sheet_next',{title:nextStage.title})}}</button>
     </div>
+   <BillingCheckGuide :stage="keyNow" />
    <div v-if="keyNow==='actual'&&!board.close_available&&board.rows.some(row=>row.action==='close')" id="close-availability" data-testid="close-availability" role="status" class="py-1 text-sm text-slate-700"><p>{{board.close_notice}}</p><p v-if="board.practice_close_hint" class="mt-2">{{board.practice_close_hint}}</p></div>
    <div v-if="keyNow==='submission'&&pendingExports.length" id="exports" tabindex="-1" class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm"><p class="font-semibold">{{t('ui_8feb05313a')}}</p><ul class="mt-2 space-y-2"><li v-for="file in pendingExports" :key="file.id" class="flex flex-wrap items-center gap-3"><a :href="route('billing.board.download',file.id)" class="text-blue-800 underline">{{file.child_ids?.length||t('ui_b8e1cf9f89')}}{{t('ui_14ebd81073')}}</a><button type="button" class="text-blue-800 underline" @click="start('send',file.child_ids||[],{export_id:file.id})">{{t('ui_98c1687b6e')}}</button></li></ul><p class="mt-2 text-xs text-slate-600">{{t('ui_ce7176014b')}}</p></div>
     <div v-if="!focusedRow" class="flex flex-wrap items-center justify-between gap-2 py-2"><nav :aria-label="t('ui_343fd6093d')" class="flex flex-wrap gap-1"><button v-for="(label,key) in filters" :key="key" type="button" :aria-pressed="filter===key" class="min-h-[2.75rem] rounded-md px-3 py-2 text-sm" :class="filter===key?'border-b-2 border-blue-700 font-semibold text-blue-800':'text-slate-600 hover:bg-slate-50'" :disabled="isEditing" @click="returnedId=null;clearDraft();expanded=null;review=null;filter=key">{{label}} <span class="ml-1 text-xs">{{counts[key]}}</span></button></nav><label class="ml-auto text-sm"><span class="sr-only">{{t('ui_639969ccf4')}}</span><input :disabled="isEditing" v-model="search" :placeholder="t('ui_639969ccf4')" type="search" class="w-44 rounded-md border-slate-300 text-sm" /></label>
@@ -537,7 +540,7 @@ const batchOptions=computed(()=>{
       </template>
       <details v-if="isHere(row)&&!isEditing" class="text-sm" data-testid="advice"><summary class="cursor-pointer font-semibold text-blue-900">{{t('plan_advice')}}</summary>
       <ActionGuide :action="row.action" :guide="board.guide" :open="guideDetail" />
-      <Link v-if="practiceScenario[row.state]" :href="route('billing.experience',{scenario:practiceScenario[row.state]})" class="inline-block text-sm text-blue-800 underline">{{t('practice_related')}}</Link>
+      <Link v-if="practiceScenario[row.state]" :href="route('billing.experience',{month,resume_stage:keyNow,scenario:practiceScenario[row.state]})" class="inline-block text-sm text-blue-800 underline">{{t('practice_related')}}</Link>
       <p v-if="!row.can_hold&&row.hold_reason&&!row.on_hold" class="text-xs text-slate-600">{{row.hold_reason}}</p>
       </details>
 </div>

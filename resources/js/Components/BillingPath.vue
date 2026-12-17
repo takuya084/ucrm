@@ -10,7 +10,7 @@ const titles={
  'Board/PaymentReview':'入金履歴','CapManagement/Index':'上限管理','CapManagement/Show':'上限管理の明細',
  'DailyRecords/Index':'月別の利用実績・請求確認','Detail/Show':'明細','Detail/Edit':'明細の編集',
  'ErrorClaims/Index':'過誤申立','ErrorClaims/Create':'過誤申立の作成','Expenses/Index':'経費管理',
- 'Experience/Index':'請求業務のチュートリアル',ExtensionSupport:'延長支援','GuardianPrint/Index':'保護者向け帳票',
+ 'Experience/Index':'請求の実技練習',ExtensionSupport:'延長支援','GuardianPrint/Index':'保護者向け帳票',
  Index:'月次請求',InterofficeReview:'他事業所との照合','Invoices/Index':'利用者請求','Invoices/Show':'保護者の請求書',
  ProfessionalSupport:'専門的支援実施加算',ReductionReview:'減算の確認',ReservationAttendanceReview:'予約と実績の照合',
  'Returns/Index':'返戻管理','Settings/Rules':'請求ルール','Settings/ServiceCodes':'加算・減算設定',Show:'月次請求の詳細',

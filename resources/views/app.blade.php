@@ -13,6 +13,7 @@
         <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('hagukumu_favicon-16x16.png') }}">
         <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('hagukumu_apple-touch-icon.png') }}">
 
+        @unless(request()->routeIs('billing.experience'))
         <!-- Fonts -->
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap">
 
@@ -20,6 +21,7 @@
         <!-- Stripe.js -->
         <script src="https://js.stripe.com/v3/"></script>
 
+        @endunless
         @routes
         @vite('resources/js/app.js')
         @inertiaHead
