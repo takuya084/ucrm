@@ -20,9 +20,9 @@ final class BillingPractice
     public static function ui(): array
     {
         return [
-            'page_title' => '請求業務のチュートリアル',
+            'page_title' => '請求の実技練習',
             'page_lead' => '練習用のデータを使って、請求ボードの基本操作と、請求業務でよくある場面の操作を、実際に手を動かして身につけます。上から順に進め、操作を覚えたらチェックを入れてください。',
-            'private_note' => 'チェックと記録はあなただけが見られます。管理者を含むほかの職員には表示されず、評価には使いません。',
+            'private_note' => '進捗はあなただけが見られます。評価には使いません。',
             'environment_note' => '練習画面は架空の資料だけを使います。通常業務の画面に戻ったら、練習の入力をしないでください。',
             'try_judgment' => '短い判断練習',
             'try_again' => '選び直す',

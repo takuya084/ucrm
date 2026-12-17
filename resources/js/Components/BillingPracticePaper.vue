@@ -1,12 +1,10 @@
 <script setup>
-defineProps({paper:Array,person:String,month:String,selected:Array,record:Boolean})
+defineProps({paper:Array,person:String,month:String,selected:Array,standalone:Boolean})
 </script>
 <template>
  <section class="paper" :aria-label="paper[0]">
-  <div class="flex items-center justify-between gap-2">
-   <h4 class="font-semibold">{{paper[0]}}</h4><span class="stamp">{{record?'練習中':'架空資料'}}</span>
-  </div>
-  <p class="my-2 text-sm">{{person}}　{{month}} 利用分</p>
+  <h4 class="mb-2 font-semibold">{{paper[0]}}</h4>
+  <p :class="standalone?'my-2 text-sm':'sr-only print:not-sr-only'">{{person}}　{{month}} 利用分<span class="hidden print:inline">（練習用）</span></p>
   <table>
    <thead><tr><th v-for="h in paper[1]" :key="h" scope="col">{{h}}</th></tr></thead>
    <tbody>
@@ -17,12 +15,11 @@ defineProps({paper:Array,person:String,month:String,selected:Array,record:Boolea
     </tr>
    </tbody>
   </table>
-  <p v-if="paper[0]==='請求明細書'||paper[0]==='算定条件表'" class="mt-2 text-sm text-slate-600">模擬計算です。単価・負担条件は教材用で、実際の制度の固定値ではありません。</p>
+  <p v-if="paper[0]==='請求明細書'||paper[0]==='算定条件表'" class="mt-2 text-sm text-slate-600">教材用の模擬計算です。単価・負担条件は事例ごとに異なります。</p>
  </section>
 </template>
 <style scoped>
 .paper {min-width:0;overflow-wrap:anywhere}
-.stamp {flex:none;color:#455a71;font-size:.85rem}
 table {width:100%;font-size:.925rem;font-variant-numeric:tabular-nums}
 td,th {padding:.6rem .4rem;text-align:left;border-bottom:1px solid #dae1eb;font-weight:400}
 thead th {background:#f4f6f9;font-size:.875rem;color:#47556a}

@@ -12,21 +12,21 @@ final class Courses
 {
     // Lesson => [learning goal, ordered operations, optional new title]
     public const PLAN = [
-        'basics' => ['原簿を照合し、実績を締めて計算する', ['close','calculate']],
-        'attendance' => ['送迎予定と原簿を見比べ、出欠と時刻の抜けだけを直す', ['attendance','arrival','departure','close'], '出欠・来所・退所の修正'],
-        'certificate_renewal' => ['期限切れの証を残し、新しい有効期間を登録する', ['renew','calculate']],
-        'quantity' => ['利用日数と支給量を照合し、誤った登録だけを直す', ['limit','calculate']],
-        'cap_other' => ['一覧表を渡し、届いた結果票から自事業所の負担額を反映する', ['send_list','allocation']],
-        'cap_self' => ['他事業所の一覧表を受け取り、管理結果を返す', ['receive','cap_result']],
-        'submission' => ['総合チェックから提出控えの記録までを区別する', ['review','prepare','sent'], '確定・提出'],
-        'guardian' => ['請求書の作成・配布と累計入金を区別する', ['invoice','deliver','paid'], '保護者への請求と入金'],
-        'grant' => ['支払通知から国保連の入金を記録する', ['grant'], '国保連の入金'],
-        'proxy' => ['入金後の通知書を照合して配布を記録する', ['proxy'], '代理受領通知'],
-        'late' => ['元の利用月に戻って保留を解除し、提出まで進める', ['release','close','calculate','review','prepare','sent']],
-        'rejected' => ['返戻理由を照合し、原請求を訂正して再請求する', ['reject','repair','resend','receipt']],
-        'claim' => ['決定済みの誤りを特定し、申立と結果の記録を分ける', ['claim','claim_result'], '過誤申立て'],
-        'guardian_correction' => ['訂正額を確認し、案内・返金・精算を記録する', ['correct','notify','refund','balance']],
-        'ordinary' => ['実績から通知まで、架空の1か月を通して体験する', ['close','calculate','review','prepare','sent','receipt','invoice','deliver','paid','grant','proxy']],
+        'basics' => ['原簿と登録内容を照合し、実績を締めて請求を計算してください。', ['close','calculate']],
+        'attendance' => ['出欠と時刻の不足だけを直し、全日を確認して実績を締めてください。', ['attendance','arrival','departure','close'], '出欠・来所・退所の修正'],
+        'certificate_renewal' => ['以前の証を残して新しい期間を登録し、請求を計算してください。', ['renew','calculate']],
+        'quantity' => ['支給量の超過が表示された原因を調べ、正しい条件で計算してください。', ['limit','calculate']],
+        'cap_other' => ['管理先に一覧表を渡し、届いた結果から自事業所の負担額を反映してください。', ['send_list','allocation']],
+        'cap_self' => ['他事業所の一覧表を受け取り、管理結果を返すまでを記録してください。', ['receive','cap_result']],
+        'submission' => ['提出対象を確認し、確定から送信控えの記録まで進めてください。', ['review','prepare','sent'], '確定・提出'],
+        'guardian' => ['保護者への請求書の作成から配布、入金の記録まで進めてください。', ['invoice','deliver','paid'], '保護者への請求と入金'],
+        'grant' => ['支払通知と照合し、国保連からの入金を記録してください。', ['grant'], '国保連の入金'],
+        'proxy' => ['入金後の代理受領通知を確認し、配布を記録してください。', ['proxy'], '代理受領通知'],
+        'late' => ['元の利用月の保留を解いて、送信の記録まで進めてください。', ['release','close','calculate','review','prepare','sent']],
+        'rejected' => ['通知から元の請求を特定し、訂正・再請求後の受付まで確認してください。', ['reject','repair','resend','receipt']],
+        'claim' => ['支払決定後の誤りについて、過誤申立の提出と結果を確認してください。', ['claim','claim_result'], '過誤申立て'],
+        'guardian_correction' => ['入金後の請求を訂正し、案内と返金を記録して精算してください。', ['correct','notify','refund','balance']],
+        'ordinary' => ['一か月分の請求を実績確認から代理受領通知まで進めてください。', ['close','calculate','review','prepare','sent','receipt','invoice','deliver','paid','grant','proxy']],
     ];
 
     public const GROUPS = [

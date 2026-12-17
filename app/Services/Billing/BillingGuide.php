@@ -289,7 +289,7 @@ final class BillingGuide
         'practice_link'=>'練習モード',
         'child_focus' => '{child}の請求を表示しています。',
         'child_focus_clear' => '児童の絞り込みを解除',
-        'practice_related' => 'この場面の手順を確認',
+        'practice_related' => 'この場面の練習を一覧で見る',
         'flow_title' => '今月の請求の流れ',
         'flow_hint' => '工程を選ぶと、下の一覧が切り替わります。',
         'sheet_help'=>'補足　工程の説明・用語・帳票・期限',

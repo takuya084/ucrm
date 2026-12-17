@@ -1691,19 +1691,29 @@ test('a linked child opens its row and a linked lesson opens the related steps',
  await enableBatch(page)
  await expect(page.getByLabel('架空配布児童 01を選択',{exact:true})).toBeVisible();
 
- await visit(page,'/billing/my-experience?scenario=rejected','請求業務のチュートリアル');
- const lesson = page.locator('[data-scenario="rejected"]');
- await expect(lesson.getByTestId('scenario-steps')).toBeVisible();
- const decision = lesson.getByTestId('practice-decision');
- await decision.locator('summary').click();
- await decision.getByRole('button',{name:'現在開いている月の請求だけ',exact:true}).click();
- await expect(decision.getByRole('status')).toHaveText('選び直す');
- await decision.getByRole('button',{name:'通知の児童・利用月・返戻理由と元の請求',exact:true}).click();
- await expect(decision.getByRole('status')).toContainText('通知から元の請求を特定します');
-
- const resume = page.getByRole('link',{name:/次の練習を開く/});
- await resume.click();
- await expect(page.locator('[data-scenario="basics"]').getByTestId('scenario-steps')).toBeVisible();
+ await visit(page,'/billing/my-experience?scenario=rejected','請求の実技練習');
+ const course=page.locator('[data-course=rejected] button')
+ await expect(course).toBeFocused()
+ await expect(page.getByTestId('practice-board')).toHaveCount(0)
+ await course.press('Enter')
+ const lab=page.getByTestId('practice-board')
+ await expect(lab.getByTestId('practice-rule')).toContainText('通知の児童・利用月・理由から元の請求を特定')
+ await expect(lab.getByTestId('practice-paper')).toContainText('受給者証番号の相違')
+ await lab.locator('[data-task=exercise-reject]').click()
+ await lab.locator('form input[type=date]').fill('2026-08-06')
+ const decision=lab.locator('form select')
+ await decision.selectOption('受付完了・エラーなし')
+ await lab.locator('form [type=submit]').click()
+ await expect(lab.getByRole('alert')).toContainText('受付結果')
+ await expect(lab.getByTestId('practice-saved')).toHaveCount(0)
+ await decision.selectOption('受付エラーあり')
+ await lab.locator('form [type=submit]').click()
+ await expect(lab.getByTestId('practice-saved')).toContainText('受付エラー・証番号相違')
+ await lab.getByTestId('practice-continue').click()
+ await expect(lab.locator('[data-task=exercise-repair]')).toBeVisible()
+ await lab.getByText('練習一覧に戻る').click()
+ await page.locator('[data-course=basics] button').click()
+ await expect(lab.getByTestId('practice-rule')).toContainText('出欠・来所・退所')
 });
 
 test('phase 4 flow map, calendar, glossary and before/after explanations guide a novice through closing',async({page},testInfo)=>{
@@ -1884,7 +1894,7 @@ for(const scenario of [{fixture:'billing-ux-charge-change',action:'追加の入�
  await expect(page.getByText('元の累計入金',{exact:true}).locator('..')).toContainText('100円');expect(await page.locator('main').innerText()).not.toMatch(/児童ID|paid_copayment_change|SQLSTATE|pii:v1:/);
 });
 
-test('phase 6 billing tutorial shows ordered checklist with steps and keeps the user own checks',async({page},testInfo)=>{
+test('phase 6 billing courses replace the checklist and preserve personal checks without changing practice',async({page},testInfo)=>{
  const practice=fixture('billing-practice').billing_practice
  await visit(page,'/login');await page.locator('#email').fill(practice.email);await page.locator('#password').fill(password)
  await page.getByRole('button',{name:'ログイン',exact:true}).click();await expect(page.getByRole('heading',{name:'今日の業務',exact:true})).toBeVisible()
@@ -1892,22 +1902,43 @@ test('phase 6 billing tutorial shows ordered checklist with steps and keeps the 
  await expect(page.getByRole('article',{name:'【練習】普段の月 01の請求',exact:true})).toBeVisible()
  await openPanel(page.getByTestId('supplements'))
  await page.getByTestId('billing-experience-link').click()
- await expect(page.getByRole('heading',{name:'請求業務のチュートリアル',exact:true})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'請求の実技練習',exact:true})).toBeVisible()
  await expect(page.getByTestId('experience-private-note')).toContainText('あなただけが見られます')
  await expect(page.getByText('まだ経験していない場面')).toHaveCount(0)
  await expect(page.getByTestId('experience-done')).toHaveCount(0)
- const checklist=page.getByTestId('practice-order');await expect(checklist.getByRole('listitem')).toHaveCount(9)
- await expect(checklist.getByRole('progressbar')).toHaveCount(0)
- await expect(checklist.getByRole('link', {name: /^次の練習を開く/})).toContainText('請求ボードの基本操作')
- await expect(checklist.getByRole('listitem').first()).toContainText('請求ボードの基本操作')
- await checklist.getByRole('link',{name:'請求ボードの基本操作',exact:true}).click()
- const basics=page.locator('[data-scenario="basics"]');await expect(basics).toHaveAttribute('open','')
- await expect(basics.getByTestId('scenario-steps')).toContainText('主ボタン「実績を締める」を押します')
- await checklist.getByRole('checkbox',{name:'請求ボードの基本操作 この操作を覚えた',exact:true}).check()
- await page.reload();await expect(page.getByTestId('practice-order').getByRole('checkbox',{name:'請求ボードの基本操作 この操作を覚えた',exact:true})).toBeChecked()
+ const list=page.getByTestId('course-list')
+ await expect(list.getByRole('listitem')).toHaveCount(15)
+ await expect(list.locator('section h3')).toHaveText(['基礎','通常業務','例外対応','総合演習'])
+ await expect(list.getByRole('progressbar')).toHaveCount(0)
+ await expect(list.locator('input[type=checkbox],[data-testid=practice-order],[data-scenario],[data-checklist],[data-testid=practice-decision]')).toHaveCount(0)
+ await expect(list).not.toContainText('次の練習を開く')
+ await expect(list).not.toContainText('この操作を覚えた')
+ await expect(list).not.toContainText('参考資料')
+ await expect(list.getByRole('listitem').first()).toContainText('請求ボードの基本操作')
+ const basics=list.locator('[data-course=basics]')
+ await expect(basics).toContainText('おすすめ')
+ // Keep testing the old authenticated setting and its persistence without shipping the old controls.
+ const legacy=await page.evaluate(async()=>{
+   const version=JSON.parse(document.querySelector('[data-page]').dataset.page).version
+   const headers={'X-Inertia':'true','X-Inertia-Version':version}
+   await window.axios.patch('/billing/my-experience/checks',{scenario:'basics',checked:true},{headers})
+   const {data}=await window.axios.get('/billing/my-experience',{headers})
+   return data.props.experience
+ })
+ expect(legacy.practice).toHaveLength(9)
+ expect(legacy.practice.filter(row=>row.checked).map(row=>row.key)).toEqual(['basics'])
+ expect(legacy.all_checked).toBe(false)
+ await page.reload()
+ await expect(basics).toContainText('未練習')
+ await expect(basics).toContainText('おすすめ')
  await expect(page.getByTestId('practice-all-checked')).toHaveCount(0)
  expect(await page.locator('main').innerText()).not.toMatch(/%|順位|達成率|ランキング|児童ID|SQLSTATE/)
- await page.locator('[data-scenario="certificate_renewal"] summary').click()
+ await basics.locator('button').click()
+ await page.locator('[data-task=exercise-close]').click()
+ await expect(page.locator('form [type=submit]')).toHaveText('実績を締める')
+ await page.getByText('練習一覧に戻る').click()
+ await page.locator('[data-course=certificate_renewal] button').click()
+ await expect(page.getByTestId('practice-paper')).toContainText('通所受給者証')
  mkdirSync('previews',{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`previews/experience-${testInfo.project.name}.png`,fullPage:true})
 });
 
@@ -2443,7 +2474,7 @@ test('guided December 03 unregistered fifth day returns to one cell, guards draf
   await expect(table.locator('tbody tr')).toHaveCount(5)
 })
 
-test('visual billing practice is accessible before help, persists only checks and restores the selected sheet',async({page})=>{
+test('visual billing practice is accessible before help, isolates progress and restores the selected sheet',async({page})=>{
   fixture('billing-board')
   await login(page)
   await visit(page,'/billing/workflow?month=2026-11','請求ボード')
@@ -2461,23 +2492,31 @@ test('visual billing practice is accessible before help, persists only checks an
   await expect(page.getByTestId('practice-mode')).toHaveText('練習中')
   await expect(page.getByTestId('task-context')).toHaveCount(0)
   await expect(page.getByTestId('practice-back')).toHaveAccessibleName('練習を終了して請求ボードに戻る')
-  const resume=page.getByRole('link',{name:/^次の練習を開く/})
-  await resume.press('Enter')
-  const basics=page.locator('[data-scenario="basics"]')
-  await expect(basics.locator(':scope > summary')).toBeFocused()
-  await expect(basics.getByTestId('scenario-steps')).toContainText('利用実績の確認・締め')
-  await expect(basics.getByTestId('scenario-steps')).not.toContainText('次に行うこと')
-  const lessons=page.getByTestId('practice-order').getByTestId('scenario-steps')
-  await expect(lessons).toHaveCount(9)
+  const list=page.getByTestId('course-list')
+  const lessons=list.locator('[data-course]')
+  await expect(lessons).toHaveCount(15)
   for(const steps of await lessons.allTextContents())expect(steps).not.toMatch(/次に必要なこと|次に行うこと|行の右側/)
+  await expect(list.getByRole('checkbox')).toHaveCount(0)
   expect(writes).toEqual([])
-  await page.locator('#check-basics').press('Space')
-  await expect(resume).toContainText('受給者証の更新月')
-  await expect(basics.getByRole('checkbox')).toBeChecked()
+  const basics=list.locator('[data-course=basics]')
+  await basics.locator('button').press('Enter')
+  const lab=page.getByTestId('practice-board')
+  await expect(lab.getByRole('heading',{name:'請求ボードの基本操作'})).toBeFocused()
+  await expect(lab.getByRole('heading',{name:/利用実績の確認・締め/})).toBeVisible()
+  for (const id of ['close','calculate']){
+    await lab.locator('[data-task=exercise-'+id+']').press('Enter')
+    await lab.locator('form [type=submit]').press('Enter')
+    await lab.getByTestId('practice-continue').press('Enter')
+  }
+  await expect(lab.getByRole('heading',{name:/練習完了/})).toBeVisible()
+  await lab.getByText('練習一覧に戻る').press('Enter')
+  await page.reload()
+  await expect(basics).toContainText('✓ 完了')
+  await expect(list.locator('[data-course=attendance]')).toContainText('おすすめ')
   await page.getByTestId('practice-back').press('Enter')
   await expect(page).toHaveURL(/billing\/workflow\?month=2026-11/)
   await expect(stage).toHaveAttribute('aria-pressed','true')
-  expect(writes).toEqual([['PATCH','/billing/my-experience/checks']])
+  expect(writes).toEqual(Array.from({length:5},()=>['POST','/billing/practice/lab']))
 })
 
 test('visual billing exceptions and review screens keep one explicit board return for the month',async({page})=>{
@@ -2539,6 +2578,10 @@ test('practice lab completes every exercise via the shared grid and checks resul
       await expect(task).toBeVisible()
       await expect(lab.locator('[data-task=other]')).toHaveText('練習対象外')
       await expect(lab.locator('[data-stage]')).toHaveCount(9)
+      await expect(lab.getByTestId('practice-rule')).toBeVisible()
+      await expect(lab.getByTestId('practice-task')).toContainText('青木 そら')
+      await expect(lab.locator('.hint')).toHaveCount(0)
+      expect(await task.evaluate(button=>button.getBoundingClientRect().top>=document.querySelector('[data-testid=practice-register]').getBoundingClientRect().bottom)).toBe(true)
       const opening=await task.innerText()
       if(course==='ordinary'){
         await expect(lab.locator('[data-match]')).toHaveCount(0)
@@ -2684,7 +2727,12 @@ test('practice lab changes the evidence and learner target for a second case wit
   const lab=page.getByTestId('practice-board')
   for(const [name,amount] of [['青木 そら','10,000円'],['白井 ひなた','12,000円']]){
     for(const id of ['close','calculate']){
-      const action=lab.getByRole('article',{name}).locator('[data-task=exercise-'+id+']')
+      const inspect=lab.getByRole('article',{name}).locator('[data-task=inspect-'+id+']')
+      await inspect.press('Enter')
+      await expect(lab.getByTestId('practice-task')).toBeFocused()
+      await expect(lab.getByTestId('practice-task')).toContainText(name)
+      const action=lab.locator('[data-task=exercise-'+id+']')
+      await expect(action).toHaveAccessibleName(new RegExp(name))
       await action.press('Enter')
       await expect(lab.getByTestId('practice-paper')).toContainText(name)
       const form=lab.locator('form')
@@ -2705,7 +2753,15 @@ test('practice lab pairs the same day and amount without treating guidance as a 
   await page.locator('[data-course=basics] button').press('Enter')
   const lab=page.getByTestId('practice-board')
   const task=lab.locator('[data-task=exercise-close]')
-  await expect(task).toHaveText('未締め・内容を確認')
+  await expect(task).toHaveText('実績締めの確認へ')
+  await expect(lab.getByTestId('course-goal')).toHaveText('原簿と登録内容を照合し、実績を締めて請求を計算してください。')
+  await expect(lab.locator('[data-task=inspect-close]')).toContainText('未締め・照合へ')
+  await expect(lab.getByTestId('practice-rule')).toContainText('違えば締めず')
+  await expect(lab.getByTestId('practice-rule')).toContainText('片方だけ')
+  for(const key of ['practice-paper','practice-register']){
+    await expect(lab.getByTestId(key)).not.toContainText('架空資料')
+    await expect(lab.getByTestId(key)).not.toContainText('練習中')
+  }
   const writes=[]
   page.on('request',r=>{if(r.method()==='POST')writes.push(r.url())})
   async function pair(name){
@@ -2716,6 +2772,14 @@ test('practice lab pairs the same day and amount without treating guidance as a 
   await pair('2026-07-03')
   await lab.getByRole('button',{name:'2026-07-04'}).press('Enter')
   await pair('2026-07-04')
+  await lab.getByText('ヒントを見る').press('Enter')
+  await expect(lab.locator('.hint')).toContainText('2026-07-04')
+  await expect(lab.locator('.hint')).not.toContainText('探')
+  const gap=await lab.locator('.help').evaluate(el=>{
+    const b=el.querySelector('button').getBoundingClientRect(), p=el.querySelector('p').getBoundingClientRect()
+    return Math.max(p.left-b.right,p.top-b.bottom)
+  })
+  expect(gap).toBeGreaterThanOrEqual(8)
   await lab.getByText('ガイドを閉じる').click()
   await expect(lab.locator('[data-match]')).toHaveCount(0)
   await task.press('Enter')
