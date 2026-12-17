@@ -244,8 +244,26 @@ function save(){
  request({op:s.review?'verify':'submit',course:s.key,child:child.value,period:period.value,stage:s.stage,step:s.id,values:answers})
 }
 function restore(e){if(e.persisted)window.location.reload()}
-onMounted(()=>{request();window.addEventListener('pageshow',restore)})
-onBeforeUnmount(()=>window.removeEventListener('pageshow',restore))
+// Rotation or zoom can move the active keyboard control outside the new viewport.
+function keepFocusVisible(){
+ const target=document.activeElement
+ if(!target?.matches('.lab :focus-visible')||target.closest('dialog'))return
+ const bar=document.querySelector('.lab-bar')
+ const top=bar&&getComputedStyle(bar).position==='sticky'?bar.getBoundingClientRect().bottom:0
+ const rect=target.getBoundingClientRect()
+ if(rect.height>0&&rect.height+12<=window.innerHeight-top&&(rect.top<top+6||rect.bottom>window.innerHeight-6)){
+  target.scrollIntoView({block:'center',behavior:'instant'})
+ }
+}
+onMounted(()=>{
+ request()
+ window.addEventListener('pageshow',restore)
+ window.addEventListener('resize',keepFocusVisible)
+})
+onBeforeUnmount(()=>{
+ window.removeEventListener('pageshow',restore)
+ window.removeEventListener('resize',keepFocusVisible)
+})
 </script>
 
 <template>

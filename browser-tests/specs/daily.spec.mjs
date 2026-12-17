@@ -2720,6 +2720,35 @@ test('practice lab keeps the focused control in view at high zoom and restores t
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
+test('practice hint retains keyboard focus and clears the text after tablet rotation',async({page})=>{
+  await enterLab(page)
+  await page.setViewportSize({width:820,height:1180})
+  await page.locator('[data-course=basics] button').press('Enter')
+  const lab=page.getByTestId('practice-board')
+  await lab.getByRole('button',{name:'2026-07-04'}).press('Enter')
+  await lab.locator('[data-task=exercise-close]').focus()
+  await page.keyboard.press('Tab')
+  const hint=lab.locator('.help button')
+  await expect(hint).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(lab.locator('.hint')).toContainText('2026-07-04')
+  for(const size of [{width:1180,height:820},{width:320,height:256}]){
+    await page.setViewportSize(size)
+    await expect(hint).toBeFocused()
+    await expect(hint).toBeInViewport({ratio:1})
+    await expect.poll(()=>hint.evaluate(el=>{
+      const box=el.getBoundingClientRect(), note=el.nextElementSibling.getBoundingClientRect()
+      const css=getComputedStyle(el)
+      const focus=parseFloat(css.outlineWidth)+parseFloat(css.outlineOffset)
+      return focus>0&&Math.max(note.left-box.right,note.top-box.bottom)>focus
+        && el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2))
+    })).toBe(true)
+  }
+  await page.keyboard.press('Enter')
+  await expect(hint).toHaveText('操作方法を見る')
+  await expect(lab.getByTestId('practice-saved')).toHaveCount(0)
+})
+
 test('practice lab changes the evidence and learner target for a second case without real billing inputs',async({page})=>{
   await enterLab(page)
   for(const group of ['基礎','通常業務','例外対応','総合演習'])await expect(page.getByRole('heading',{name:group,exact:true})).toBeVisible()
