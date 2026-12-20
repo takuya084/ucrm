@@ -49,4 +49,11 @@ $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 \Illuminate\Support\Facades\Notification::fake();
 \Illuminate\Support\Facades\Queue::fake();
 \Stripe\ApiRequestor::setHttpClient(new \Tests\Support\DenyStripeHttpClient());
+$app->singleton(\App\Services\Billing\Practice\PracticeLab::class, static function () use ($dir) {
+    $run = file_get_contents($dir.'/lesson-run');
+    if (!is_string($run) || !preg_match('/^[a-f0-9]{32}$/D', $run)) {
+        throw new RuntimeException('browser_fixture_progress_unavailable');
+    }
+    return new \App\Services\Billing\Practice\PracticeLab($dir.'/lessons-'.$run);
+});
 return $app;

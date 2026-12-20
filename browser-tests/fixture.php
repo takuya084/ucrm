@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\{Artisan, Hash};
 
 $command = $argv[1] ?? '';
 if ($command === 'reset') {
+    // The database reuses user and facility IDs. Give the encrypted progress store
+    // a new namespace for this test, shared by all its tabs, reloads and sessions.
+    if (file_put_contents($dir.'/lesson-run', bin2hex(random_bytes(16)), LOCK_EX) !== 32) {
+        throw new RuntimeException('browser_fixture_progress_unavailable');
+    }
     // Guarded bootstrap forces this freshly allocated CI-only SQLite file.
     Artisan::call('migrate:fresh', ['--force'=>true]);
     foreach (['a','b'] as $tenant) {

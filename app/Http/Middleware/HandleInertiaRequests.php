@@ -38,6 +38,9 @@ class HandleInertiaRequests extends Middleware
      */
     public function handle($request, \Closure $next)
     {
+        // A practice command must never be handled by a normal web action.
+        abort_if($request->headers->has('X-Ucrm-Practice') && !$request->routeIs('practice.lab'), 403);
+
         if ($request->user()?->staff && $request->routeIs('billing.*')) {
             $period=$request->route('billingPeriod');
             $detail=$request->route('billingDetail');if($detail instanceof \App\Models\BillingDetail)$period=$detail->billingPeriod;

@@ -2,9 +2,9 @@
 import {computed} from 'vue'
 import {cells,columns,taskLabel} from '@/billing/stageSheet.mjs'
 const reservationHref=id=>route('billing.reservation-review.index',{month:props.board.month,child_id:id})
-const props=defineProps({row:Object,board:Object,stage:String,current:Object,disabled:Boolean})
+const props=defineProps({row:Object,board:Object,stage:String,current:Object,disabled:Boolean,projection:Array})
 defineEmits(['begin'])
-const list=computed(()=>cells(props.row,props.stage,props.board))
+const list=computed(()=>props.projection ?? cells(props.row,props.stage,props.board))
 const first=t=>props.current?.child===props.row.child_id && props.current.key===t.key
 const locked=t=>t.wait && !t.item?.href && !t.target && !t.item?.target
 const fix=t=>t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'
@@ -18,8 +18,8 @@ const fix=t=>t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'
    <span v-if="cell.tasks[0].key.startsWith('guardian:')" class="w-full text-sm text-slate-600">確認待ち {{cell.tasks.length}}日</span>
    <template v-for="task in cell.tasks"  :key="task.key">
     <span v-if="locked(task)||(row.finalized&&(task.item?.record||task.item?.missing))" class="text-amber-950">{{task.title}}　{{task.why}}</span>
-    <button v-else type="button" :disabled="disabled" :data-task="task.key" :data-work="'work-'+row.child_id+'-'+task.key" :data-testid="first(task)?'start-current':undefined"
-      :aria-label="[row.display_name,columns[stage][i],task.title,taskLabel(task)].join('　')"  :title="task.why"
+    <button v-else type="button" :disabled="disabled" :aria-expanded="task.expanded" :aria-controls="task.controls" :data-tone="task.tone" :data-task="task.key" :data-work="'work-'+row.child_id+'-'+task.key" :data-testid="first(task)?'start-current':undefined"
+      :aria-label="[row.display_name,columns[stage][i],...new Set([task.title,taskLabel(task)])].join('　')"  :title="task.why"
       class="task"
       :class="{repair:fix(task), waiting:task.wait, 'pending-day':task.key.startsWith('guardian:')&&!task.item?.blocking}"
       @click="$emit('begin',{...task,source:$event.currentTarget.closest('[data-cell]')})">
@@ -50,6 +50,7 @@ const fix=t=>t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'
 .task.pending-day:not(.repair) {padding:.25rem; background:transparent; color:var(--bill-action); text-decoration:underline; text-decoration-color:#b1c6e9; text-underline-offset:.25em}
 .task.repair {color:var(--bill-error);background:#fff0ef;font-weight:600}
 .task[data-testid=start-current] {border-inline-start:3px solid currentColor}
+.task[data-tone=ok] {color:var(--bill-ok)}
 .task:hover {box-shadow:inset 0 0 0 1px currentColor}
 .value {color:var(--bill-muted)}
 .value[data-tone=wait] {color:var(--bill-wait)}
