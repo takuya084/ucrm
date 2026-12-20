@@ -102,4 +102,17 @@ class NhifContractEntryTest extends TestCase
         $fresh = $this->certificate->fresh();
         $this->assertSame(['2026-04-01', '2027-03-31', '2026-03-20'], [$fresh->valid_from?->format('Y-m-d'), $fresh->valid_to?->format('Y-m-d'), $fresh->issue_date?->format('Y-m-d')]);
     }
+
+    public function test_画面の選択肢の決定サービスコードは文字列で選んだ値のまま保存できる(): void
+    {
+        $page = $this->get(route('children.certificates.edit', ['child' => $this->child->id, 'certificate' => $this->certificate->id]))->assertOk();
+        $codes = collect($page->viewData('page')['props']['decisionCodes']);
+        $this->assertTrue($codes->every(fn ($c) => is_string($c['code'])), '631000 などの数字だけのコードも文字列で渡す（数値になると保存時に「文字列」の検証で止まる）');
+
+        // 画面（JSON）から送られる値のまま保存する
+        $this->patchJson(route('children.certificates.update', ['child' => $this->child->id, 'certificate' => $this->certificate->id]),
+            ['monthly_limit' => 15, 'status' => 'active', 'service_type' => 'houday', 'valid_from' => '2026-04-01', 'decision_service_code' => $codes->firstWhere('code', '631000')['code'] ?? null])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('631000', $this->certificate->fresh()->decision_service_code);
+    }
 }

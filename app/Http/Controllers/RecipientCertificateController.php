@@ -137,7 +137,7 @@ class RecipientCertificateController extends Controller
     private function decisionCodeOptions(): array
     {
         return collect(config('nhif.decision_service_codes'))
-            ->map(fn ($d, $code) => ['code' => $code, 'service_type' => $d[0], 'name' => $d[1]])->values()->all();
+            ->map(fn ($d, $code) => ['code' => (string) $code, 'service_type' => $d[0], 'name' => $d[1]])->values()->all();
     }
 
     /** 自施設の他社事業所一覧（選択肢用） */
