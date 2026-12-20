@@ -20,12 +20,14 @@ class Contract extends Model
         'contracted_amount',
         'contract_start_date',
         'contract_end_date',
+        'first_service_date',
         'record_number',
     ];
 
     protected $casts = [
         'contract_start_date' => 'date',
         'contract_end_date'   => 'date',
+        'first_service_date'  => 'date',
     ];
 
     public function child(): BelongsTo

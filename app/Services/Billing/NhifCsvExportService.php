@@ -4,10 +4,10 @@ namespace App\Services\Billing;
 
 use App\Models\BillingDetail;
 use App\Models\BillingPeriod;
-use App\Models\Contract;
 use App\Models\CopaymentCapManagement;
 use App\Models\ExternalFacility;
 use App\Models\Facility;
+use App\Services\Billing\Nhif\NhifClaimBasis;
 use App\Services\Billing\Nhif\NhifExchangeFileBuilder;
 use App\Services\TransportEvidence;
 use Carbon\Carbon;
@@ -33,8 +33,8 @@ class NhifCsvExportService
     /** 実績記録票 様式種別番号（事業所編 2.1.3.6(4): 児発=0301, 放デイ=0501） */
     private const FORM_TYPE_CODES = ['jidou' => '0301', 'houday' => '0501'];
 
-    /** 基本決定サービスコード（共通編1.4: 611000=児発基本決定, 631000=放デイ基本決定） */
-    private const DECISION_SERVICE_CODES = ['jidou' => '611000', 'houday' => '631000'];
+    /** @var array<int, array> 明細ID => 明細書の根拠（受給者証・日数情報・契約情報） */
+    private array $bases = [];
 
     /**
      * 請求書・明細書情報（K112+K122）を生成
@@ -50,6 +50,7 @@ class NhifCsvExportService
             'billingDetails.recipientCertificate',
             'billingDetails.billingDetailLines',
         ]);
+        $this->loadBases($period);
 
         $facility  = $period->facility;
         $serviceYm = str_replace('-', '', $period->year_month);
@@ -57,15 +58,15 @@ class NhifCsvExportService
 
         // 市町村（都道府県等番号）ごとに請求書を作成し、続けて明細書を編綴する
         $byMunicipality = $period->billingDetails
-            ->sortBy(fn (BillingDetail $d) => $d->recipientCertificate?->certificate_number ?? '')
-            ->groupBy(fn (BillingDetail $d) => $d->recipientCertificate?->municipality_code ?? '');
+            ->sortBy(fn (BillingDetail $d) => $this->cert($d)['certificate_number'] ?? '')
+            ->groupBy(fn (BillingDetail $d) => $this->cert($d)['municipality_code'] ?? '');
 
         foreach ($byMunicipality as $municipality => $details) {
             $this->addInvoiceRecords($builder, $details->values(), (string) $municipality, $facility, $serviceYm);
         }
 
         foreach ($byMunicipality as $municipality => $details) {
-            foreach ($details->sortBy(fn ($d) => $d->recipientCertificate?->certificate_number ?? '') as $detail) {
+            foreach ($details->sortBy(fn ($d) => $this->cert($d)['certificate_number'] ?? '') as $detail) {
                 $this->addStatementRecords($builder, $detail, (string) $municipality, $facility, $serviceYm);
             }
         }
@@ -88,12 +89,13 @@ class NhifCsvExportService
             'billingDetails.dailyServiceRecords.usageRecord',
             'billingDetails.dailyServiceRecords.serviceCodeMaster',
         ]);
+        $this->loadBases($period);
 
         $facility  = $period->facility;
         $serviceYm = str_replace('-', '', $period->year_month);
         $builder   = new NhifExchangeFileBuilder('K61', $facility->facility_code ?? '', $period->processingMonth??$this->processingYm($period->year_month));
 
-        foreach ($period->billingDetails->sortBy(fn ($d) => $d->recipientCertificate?->certificate_number ?? '') as $detail) {
+        foreach ($period->billingDetails->sortBy(fn ($d) => $this->cert($d)['certificate_number'] ?? '') as $detail) {
             $this->addPerformanceRecords($builder, $detail, $facility, $serviceYm, $period->year_month);
         }
 
@@ -102,15 +104,22 @@ class NhifCsvExportService
 
     /**
      * 利用者負担上限額管理結果票情報（K411）を生成
+     *
+     * 上限額管理を行っていない月（対象なし・上限月額0円）は結果票を送信しないため null を返す（事業所編 2.1.3.4 注）。
      */
-    public function generateCapManagementCsv(int $facilityId, string $yearMonth, ?array $childIds=null, ?string $processingMonth=null): string
+    public function generateCapManagementCsv(int $facilityId, string $yearMonth, ?array $childIds=null, ?string $processingMonth=null): ?string
     {
         $facility = Facility::findOrFail($facilityId);
         $managements = CopaymentCapManagement::where('managing_facility_id', $facilityId)
             ->where('year_month', $yearMonth)
             ->when($childIds!==null,fn($q)=>$q->whereIn('child_id',$childIds))
             ->with(['child.recipientCertificates', 'child.guardians', 'details'])
-            ->get();
+            ->get()
+            ->filter(fn (CopaymentCapManagement $m) => (int) $m->cap_amount > 0);
+
+        if ($managements->isEmpty()) {
+            return null;
+        }
 
         $serviceYm = str_replace('-', '', $yearMonth);
         $builder   = new NhifExchangeFileBuilder('K41', $facility->facility_code ?? '', $processingMonth??$this->processingYm($yearMonth));
@@ -179,6 +188,8 @@ class NhifCsvExportService
     private function addStatementRecords($builder, BillingDetail $detail, string $municipality, Facility $facility, string $serviceYm): void
     {
         $cert       = $detail->recipientCertificate;
+        $basis      = $this->bases[$detail->id];
+        $certNo     = $basis['certificate']['certificate_number'] ?? null;
         $child      = $detail->child;
         $typeCode   = self::SERVICE_TYPE_CODES[$detail->service_type] ?? '';
         $capManaged = $detail->cap_management_result_code !== null;
@@ -197,7 +208,7 @@ class NhifCsvExportService
             3  => $serviceYm,
             4  => $municipality,
             5  => $facility->facility_code,
-            6  => $cert?->certificate_number,
+            6  => $certNo,
             8  => NhifExchangeFileBuilder::kana($guardian?->name_kana, 25),
             9  => NhifExchangeFileBuilder::kana($child->name_kana, 25),
             10 => $facility->area_category_code,
@@ -213,16 +224,8 @@ class NhifCsvExportService
             28 => (int) $detail->insurance_amount,
         ]));
 
-        // 日数情報レコード（02・全12項目）
-        $contract = Contract::where('child_id', $child->id)
-            ->where('facility_id', $facility->id)
-            ->orderByDesc('contract_start_date')
-            ->first();
-
-        $monthStart = Carbon::createFromFormat('Ym', $serviceYm)->startOfMonth();
-        $monthEnd   = $monthStart->copy()->endOfMonth();
-        $startDate  = $contract?->contract_start_date ?? $monthStart;
-        $endDate    = $contract?->contract_end_date;
+        // 日数情報レコード（02・全12項目）: 開始＝一連の契約の下で最初に提供した日、終了＝契約解消月の最後の提供日
+        $contract = $basis['contract'];
 
         $builder->addRecord($this->record(12, [
             1  => 'K122',
@@ -230,10 +233,10 @@ class NhifCsvExportService
             3  => $serviceYm,
             4  => $municipality,
             5  => $facility->facility_code,
-            6  => $cert?->certificate_number,
+            6  => $certNo,
             7  => $typeCode,
-            8  => $startDate->format('Ymd'),
-            9  => ($endDate && $endDate->lte($monthEnd)) ? $endDate->format('Ymd') : null,
+            8  => str_replace('-', '', $basis['start_date']),
+            9  => $basis['end_date'] ? str_replace('-', '', $basis['end_date']) : null,
             10 => (int) $detail->total_days,
         ]));
 
@@ -245,7 +248,7 @@ class NhifCsvExportService
                 3  => $serviceYm,
                 4  => $municipality,
                 5  => $facility->facility_code,
-                6  => $cert?->certificate_number,
+                6  => $certNo,
                 7  => $line->service_code,
                 8  => (int) $line->units_per_count,
                 9  => (int) $line->count,
@@ -260,7 +263,7 @@ class NhifCsvExportService
             3  => $serviceYm,
             4  => $municipality,
             5  => $facility->facility_code,
-            6  => $cert?->certificate_number,
+            6  => $certNo,
             7  => $typeCode,
             8  => '1', // 集計欄分類番号
             9  => (int) $detail->total_days,
@@ -276,30 +279,27 @@ class NhifCsvExportService
             22 => (int) $detail->insurance_amount,
         ]));
 
-        // 契約情報レコード（05・全11項目）
-        if ($contract) {
-            $builder->addRecord($this->record(11, [
-                1  => 'K122',
-                2  => '05',
-                3  => $serviceYm,
-                4  => $municipality,
-                5  => $facility->facility_code,
-                6  => $cert?->certificate_number,
-                // 決定サービスコードは基本決定を設定（重心・医ケア等の決定区分は受給者証を確認して要調整）
-                7  => self::DECISION_SERVICE_CODES[$detail->service_type] ?? '',
-                8  => (int) $contract->contracted_amount * 100, // 契約支給量: 整数3桁+小数2桁（12日→1200）
-                9  => $contract->contract_start_date->format('Ymd'),
-                10 => $contract->contract_end_date?->format('Ymd'),
-                11 => $contract->record_number ? (int) $contract->record_number : null,
-            ]));
-        }
+        // 契約情報レコード（05・全11項目）: 決定サービスコードごとにサービス提供月の最新の契約内容（全項目必須）
+        $builder->addRecord($this->record(11, [
+            1  => 'K122',
+            2  => '05',
+            3  => $serviceYm,
+            4  => $municipality,
+            5  => $facility->facility_code,
+            6  => $certNo,
+            7  => $basis['decision_service_code'],
+            8  => $contract['contracted_amount'] * 100, // 契約支給量: 整数3桁+小数2桁（12日→1200）
+            9  => str_replace('-', '', $contract['start']),
+            10 => $contract['end'] ? str_replace('-', '', $contract['end']) : null,
+            11 => $contract['record_number'],
+        ]));
     }
 
     // ── K611 実績記録票 ──
 
     private function addPerformanceRecords($builder, BillingDetail $detail, Facility $facility, string $serviceYm, string $yearMonth): void
     {
-        $cert     = $detail->recipientCertificate;
+        $cert     = $this->cert($detail);
         $typeCode = self::SERVICE_TYPE_CODES[$detail->service_type] ?? '';
         $formType = self::FORM_TYPE_CODES[$detail->service_type] ?? '';
 
@@ -336,9 +336,9 @@ class NhifCsvExportService
                 1   => 'K611',
                 2   => '02',
                 3   => $serviceYm,
-                4   => $cert?->municipality_code,
+                4   => $cert['municipality_code'],
                 5   => $facility->facility_code,
-                6   => $cert?->certificate_number,
+                6   => $cert['certificate_number'],
                 7   => $formType,
                 9   => (int) $usage->date->format('j'),
                 14  => $isAbsent ? null : NhifExchangeFileBuilder::hhmm($usage->check_in_time),
@@ -357,9 +357,9 @@ class NhifCsvExportService
             1   => 'K611',
             2   => '01',
             3   => $serviceYm,
-            4   => $cert?->municipality_code,
+            4   => $cert['municipality_code'],
             5   => $facility->facility_code,
-            6   => $cert?->certificate_number,
+            6   => $cert['certificate_number'],
             7   => $formType,
             19  => NhifExchangeFileBuilder::scaled($totalHours, 2), // 算定時間数計
             34  => $transport ?: null,                              // 送迎加算（片道回数）
@@ -378,10 +378,7 @@ class NhifCsvExportService
     private function addCapManagementRecords($builder, CopaymentCapManagement $mgmt, Facility $facility, string $serviceYm, string $yearMonth): void
     {
         $child = $mgmt->child;
-        $cert  = $child->recipientCertificates
-            ->where('status', 'active')
-            ->sortByDesc('valid_from')
-            ->first();
+        $cert  = $this->capCertificate($mgmt, $facility, $yearMonth);
         $guardian = $child->guardians->firstWhere('pivot.is_primary', true) ?? $child->guardians->first();
 
         // 基本情報レコード（01・全14項目）
@@ -390,9 +387,9 @@ class NhifCsvExportService
             2  => '01',
             3  => $serviceYm,
             4  => '1', // 作成区分: 1=新規（修正・取消の再提出は運用で対応）
-            5  => $cert?->municipality_code,
+            5  => $cert->municipality_code,
             6  => $facility->facility_code,
-            7  => $cert?->certificate_number,
+            7  => $cert->certificate_number,
             8  => NhifExchangeFileBuilder::kana($guardian?->name_kana, 25),
             9  => NhifExchangeFileBuilder::kana($child->name_kana, 25),
             10 => (int) $mgmt->cap_amount,
@@ -410,9 +407,9 @@ class NhifCsvExportService
                 1  => 'K411',
                 2  => '02',
                 3  => $serviceYm,
-                4  => $cert?->municipality_code,
+                4  => $cert->municipality_code,
                 5  => $facility->facility_code,
-                6  => $cert?->certificate_number,
+                6  => $cert->certificate_number,
                 7  => $index,
                 8  => $this->capDetailFacilityCode($capDetail, $facility),
                 9  => (int) $capDetail->total_amount,
@@ -423,6 +420,44 @@ class NhifCsvExportService
     }
 
     // ── helpers ──
+
+    /**
+     * 明細書の根拠を明細ごとに決める。確定済みは確定時の記録、未確定は対象月の登録内容。
+     * 必須情報（契約・決定サービスコード・最初の提供日など）が欠けた児童があれば、どの出力経路でも作成しない。
+     */
+    private function loadBases(BillingPeriod $period): void
+    {
+        $resolver = app(NhifClaimBasis::class);
+        $this->bases = [];
+        foreach ($period->billingDetails as $detail) {
+            $detail->setRelation('billingPeriod', $period);
+            $basis = $resolver->forExport($detail);
+            if ($basis['issues']) {
+                IssueCatalog::raise($basis['issues'][0]['code'], $basis['issues'][0]['values']);
+            }
+            $this->bases[$detail->id] = $basis;
+        }
+    }
+
+    /** @return array{id:?int,certificate_number:?string,municipality_code:?string} */
+    private function cert(BillingDetail $detail): array
+    {
+        return $this->bases[$detail->id]['certificate'];
+    }
+
+    /** 上限額管理結果票の受給者証: 同じ月の明細と同じ証、明細がなければサービス提供月に有効な証。 */
+    private function capCertificate(CopaymentCapManagement $mgmt, Facility $facility, string $yearMonth): \App\Models\RecipientCertificate
+    {
+        $billed = BillingDetail::where('child_id', $mgmt->child_id)
+            ->whereHas('billingPeriod', fn ($q) => $q->where('facility_id', $facility->id)->where('year_month', $yearMonth))
+            ->value('recipient_certificate_id');
+        $cert = \App\Services\RecipientCertificateSelection::forMonth($mgmt->child->recipientCertificates, $yearMonth, $billed);
+        if (!$cert) {
+            IssueCatalog::raise('certificate_unlinked', ['month' => $yearMonth]);
+        }
+
+        return $cert;
+    }
 
     /**
      * 項目番号→値のマップから固定項目数のレコード配列（1始まり→0始まり）を作る

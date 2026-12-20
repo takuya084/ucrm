@@ -23,6 +23,8 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
 ## デプロイ時の必須作業（このコミット群を本番反映する際）
 
 1. `php artisan migrate`（Windows/XAMPP 側で実行）。請求ボード初回反映時は続けて `php artisan billing:upgrade-board`（既存根拠の追記引継ぎ。再計算・配布記録の作成なし）
+   国保連の明細書根拠（2026-12）反映時: 各受給者証の「支給決定の区分」と事業者記入欄（契約内容）を原本から入力するまで、その児童の請求データは作成されない。
+   以前に確定した請求を再出力する場合だけ `php artisan billing:record-claim-basis {事業所ID} {月} --child=ID` で表示・照合し、一致すれば `--apply`（自動・一括では記録しない）
 2. `php artisan app:encrypt-sensitive-data` — 既存の児童要配慮情報（障がい・アレルギー・配慮事項）の平文を暗号化
 3. `npm run build` — フロント変更（児童フォームの AI 同意チェックボックス等）の反映
 4. 本番は `composer install --no-dev`（debugbar を含めないこと）
@@ -70,6 +72,11 @@ Laravel 12 + Inertia 2 (Vue 3) + MySQL。利用児童・出欠・送迎・個別
 - 手順（`steps`）に書く画面の表示・ボタン名・絞り込みは、実際の請求ボードと一致させる。`BillingPracticeTest` の通しテストが手順の順番どおりに状態名・絞り込みを確認しているので、画面の文言や状態を変えたら手順とテストも直す。
 - 練習データは `php artisan demo:billing-practice` で**オフラインのデモ環境だけ**に作る（`BillingPracticeData`。ShiftDemoData と同じガード）。本番では動かさない。サービスコードは作らず、マスタ未読込なら停止する。やり直しは `--reset`（古い練習用の事業所とアカウントは削除せず終了扱いにして、新しく作る）。
 - 「請求業務のチュートリアル」（`/billing/my-experience`・`BillingExperience`）は本人専用。利用者IDを受け取るルート・管理者向けの一覧・出力を作らない。保存してよいのは本人が入れる「この操作を覚えた」のチェック（`users.billing_practice_checks`）だけで、本番で対応した場面は既存の監査ログ・操作記録からその場で集計する。点数・順位・達成率・比較・誤りややり直しの回数を表示しない。
+
+## 国保連の明細書根拠
+
+- 契約情報・日数情報・受給者証は `Nhif\NhifClaimBasis` で対象月から決める。確定時に `nhif_claim_bases`（追記専用・暗号化）へ保存し、確定済みの再出力は保存した根拠だけを使う。現在の契約・受給者証から確定済みの請求を作り直さない。
+- 決定サービスコードは受給者証の「支給決定の区分」（`config/nhif.php` は仕様書の一覧）。推測で補完しない。仕様の対応表は `docs/nhif-spec-mapping.md`。
 
 ## 保護者への訂正と配置の判断
 

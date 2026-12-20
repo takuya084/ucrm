@@ -172,6 +172,9 @@ class CopaymentCapController extends Controller
         $facilityId = $this->facilityId();
         $childIds = $this->capService->resultOutputChildIds($facilityId, $request->year_month);
         $path = $this->csvExportService->generateCapManagementCsv($facilityId, $request->year_month, $childIds);
+        if ($path === null) {
+            \App\Services\Billing\IssueCatalog::raise('nhif_cap_result_not_needed', ['month' => $request->year_month]);
+        }
 
         return Storage::disk('local')->download($path);
     }

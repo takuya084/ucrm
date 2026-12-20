@@ -44,9 +44,11 @@ class BillingExportBundleService
             $warnings[] = IssueCatalog::warning('details_empty',['month'=>$period->year_month],'error',['month'=>$period->year_month]);
         }
 
+        $basis = app(\App\Services\Billing\Nhif\NhifClaimBasis::class);
         foreach ($period->billingDetails as $detail) {
             $child = $detail->child;
             $cert  = $detail->recipientCertificate;
+
 
             if (!$cert) {
                 $warnings[] = IssueCatalog::warning('certificate_unlinked',[],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
@@ -79,6 +81,12 @@ class BillingExportBundleService
             }
             if ($cert->valid_to && $cert->valid_to->format('Y-m') < $period->year_month) {
                 $warnings[] = IssueCatalog::warning('certificate_expired_for_month',['month'=>$period->year_month,'valid_to'=>$cert->valid_to->format('Y-m-d')],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
+            }
+
+            // 明細書の契約情報・日数情報・決定サービスコード（確定済みは確定時の根拠）
+            $detail->setRelation('billingPeriod', $period);
+            foreach ($basis->forExport($detail)['issues'] as $issue) {
+                $warnings[] = IssueCatalog::warning($issue['code'], $issue['values'], 'error', ['child_id' => $detail->child_id, 'month' => $period->year_month, 'certificate_id' => $detail->recipient_certificate_id]);
             }
         }
 
@@ -132,11 +140,11 @@ class BillingExportBundleService
         }
 
         // ZIP 内のファイル名は電子請求受付システムの規定（英字始まり8桁以内+.CSV）のまま同梱する
-        $included = [
+        // 上限額管理を行っていない月は結果票を送信しない（事業所編 2.1.3.4 注）ため同梱しない
+        $included = array_filter([
             basename($billingCsvPath)     => $billingCsvPath,
             basename($performanceCsvPath) => $performanceCsvPath,
-            basename($capCsvPath)         => $capCsvPath,
-        ];
+        ] + ($capCsvPath === null ? [] : [basename($capCsvPath) => $capCsvPath]));
 
         foreach ($included as $localName => $srcRelative) {
             $srcAbsolute = Storage::disk('local')->path($srcRelative);

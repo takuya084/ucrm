@@ -36,6 +36,9 @@ final class IssueCatalog
   if(isset($values['date'])&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',(string)$values['date']))$context['date']=$values['date'];
   $fix=self::fix($d['fix'],$d['fix_label'],$context);
   if(in_array($code,['facility_code_invalid','area_category_missing'],true))$fix['href'].=$code==='facility_code_invalid'?'#facility-code':'#area-category';
+  // 明細書の根拠（決定サービスコード・契約）は、該当する受給者証の入力欄へ直接移動する
+  if(str_starts_with($code,'nhif_')&&$d['fix']==='certificate'&&!empty($context['certificate_id'])&&!empty($context['child_id']))
+   $fix['href']=route('children.certificates.edit',array_filter(['child'=>$context['child_id'],'certificate'=>$context['certificate_id'],'billing_month'=>$context['month']??null])).(str_starts_with($code,'nhif_decision_')?'#certificate-decision_service_code':'#certificate-contracts');
   $fixes=[$fix];
   if($code==='quantity_exceeded'){
    $fixes=[self::fix('actual',BillingGuide::text('quantity_fix_actual'),$context),self::fix('certificate',BillingGuide::text('quantity_fix_certificate'),$context)];

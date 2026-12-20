@@ -149,7 +149,7 @@ class BillingPracticeTest extends TestCase
         foreach (['「'.$old->municipality_code.'」', '「'.$old->monthly_limit.'」', '「'.$old->copayment_rate.'」', '「'.$old->copayment_cap_monthly.'」'] as $value) $this->assertStringContainsString($value, $steps);
         $this->assertSame(\App\Services\Billing\BillingGuide::text('certificate_add'), $this->rows()[$renewal]['issue']['fixes'][0]['label']);
         RecipientCertificate::create(['child_id' => $renewal, 'service_type' => 'houday', 'status' => 'active', 'valid_from' => '2026-11-01', 'valid_to' => '2027-10-31',
-            'certificate_number' => $old->certificate_number, 'municipality_code' => '999999', 'monthly_limit' => 15, 'copayment_rate' => 10, 'copayment_cap_monthly' => 4600]);
+            'certificate_number' => $old->certificate_number, 'decision_service_code' => '631000', 'municipality_code' => '999999', 'monthly_limit' => 15, 'copayment_rate' => 10, 'copayment_cap_monthly' => 4600]);
         $this->assertSame(['uncalculated', '計算待ち'], array_slice($state($renewal), 0, 2));
         $this->boardAction('calculate', [$renewal]);
         $this->assertSame(['ready', '提出可'], array_slice($state($renewal), 0, 2));

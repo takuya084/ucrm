@@ -56,6 +56,8 @@ class BillingCalculationServiceTest extends TestCase
             'copayment_cap_monthly' => 4600,
             'service_type'          => 'houday',
         ]);
+        require_once base_path('tests/Fixtures/nhif-claim-basis.php');
+        nhifClaimBasisFixture($this->child, '2026-04-01');
 
         // 基本報酬（授業日・定員10人以下）
         $this->createCode('631000', 604, 'base', ['day_type' => 'school_day', 'max_capacity' => 10]);
@@ -481,6 +483,7 @@ class BillingCalculationServiceTest extends TestCase
             'certificate_number' => '1234567891', 'status' => 'active', 'valid_from' => '2026-04-01',
             'monthly_limit' => 23, 'copayment_rate' => 10, 'copayment_cap_monthly' => 4600, 'service_type' => $type,
         ]);
+        nhifClaimBasisFixture($other, '2026-04-01');
         BillingReductionEvidence::create(['facility_id' => $this->facility->id, 'service_type' => $type,
             'review_month' => $month, 'kind' => 'plan', 'scope_id' => $other->id,
             'evidence' => ['state' => 'compliant', 'reference' => '架空確認資料']]);

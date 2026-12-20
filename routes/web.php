@@ -107,6 +107,11 @@ Route::resource('children.certificates', RecipientCertificateController::class)
     ->only(['create', 'store', 'edit', 'update', 'destroy'])
     ->middleware(['auth', 'verified', 'role:leader-or-above']);
 
+// 受給者証の事業者記入欄（契約内容。leader以上）
+Route::resource('children.certificates.contracts', \App\Http\Controllers\ContractController::class)
+    ->only(['store', 'update'])
+    ->middleware(['auth', 'verified', 'role:leader-or-above']);
+
 // 利用曜日管理（leader以上）
 Route::resource('children.schedules', ChildScheduleController::class)
     ->only(['create', 'store', 'edit', 'update', 'destroy'])

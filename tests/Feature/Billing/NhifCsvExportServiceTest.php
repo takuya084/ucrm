@@ -67,6 +67,7 @@ class NhifCsvExportServiceTest extends TestCase
             'copayment_rate'        => 10,
             'copayment_cap_monthly' => 4600,
             'service_type'          => 'houday',
+            'decision_service_code' => '631000',
             'municipality_code'     => '131059',
         ]);
 
@@ -75,6 +76,8 @@ class NhifCsvExportServiceTest extends TestCase
             'facility_id'              => $this->facility->id,
             'contracted_amount'        => 23,
             'contract_start_date'      => '2026-04-01',
+            // 4月以前の利用記録がないため、一連の契約の下で最初に提供した日を受給者証の控えから登録した前提
+            'first_service_date'       => '2026-04-03',
             'record_number'            => '01',
         ]);
 
@@ -222,11 +225,12 @@ class NhifCsvExportServiceTest extends TestCase
         $this->assertSame((string) $detail->total_units, $data[19]);
         $this->assertSame((string) $detail->total_amount, $data[20]);
 
-        // K122 日数情報レコード: サービス種類63・契約開始日・利用日数
+        // K122 日数情報レコード: サービス種類63・開始年月日・利用日数
+        // 開始年月日は「一連の利用契約の下で最初にサービスを提供した日」（事業所編 ①開始年月日の設定方法）。契約開始日ではない
         $days = $find('K122', '02');
         $data = array_slice($days, 2);
         $this->assertSame('63', $data[6]);
-        $this->assertSame('20260401', $data[7]);
+        $this->assertSame('20260403', $data[7]);
         $this->assertSame('2', $data[9]); // 出席2日（欠席日は利用日数に含めない）
 
         // K122 明細情報レコード: 基本報酬 631000 が 604単位×2回
