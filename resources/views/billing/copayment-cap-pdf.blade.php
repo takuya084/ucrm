@@ -43,6 +43,7 @@
     @endphp
 
     <h1>利用者負担上限額管理結果票</h1>
+    <div style="text-align:center; font-size:9px; margin:-6px 0 8px">{{ \App\Services\Billing\BillingGuide::text('official_forms_unofficial') }}</div>
 
     <table class="meta">
         <tr>
