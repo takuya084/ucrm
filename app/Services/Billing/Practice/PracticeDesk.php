@@ -29,6 +29,8 @@ final class PracticeDesk
         'underpaid'=>[2,'振込明細と決定額','中審','振込差額の内訳を照会して消し込む'],
         'family_extra'=>[5,'訂正後の保護者台帳','再国','負担の増額分を説明して精算する'],
         'family_refund'=>[5,'返金後の消込確認','再国','元の入金を残して未精算分を照合する'],
+        'transmit'=>[2,'月次提出と入金照合','法電改取照中千様','帳票を確認し模擬取込から入金まで進める'],
+        'retry_send'=>[4,'送信履歴と未着の控え','取照撤','旧版・不足・通信障害を切り分ける'],
     ];
 
     public static function catalog(array $runs): array
@@ -293,6 +295,56 @@ final class PracticeDesk
         ];
     }
 
+    private static function terminal(bool $retry): array
+    {
+        $slip=[
+            '対象台帳'=>'青空　事業所番号 DEMO-72　利用2026-07／請求2026-08　青木そら 2日・白井ひなた 3日',
+            '提出設定'=>'青木のみ青空が管理。送付控えあり。明細・実績・結果票の電子情報が必要。PDFは閲覧専用。',
+        ];
+        $bundle=['請求書（市別集計）'=>'青葉市　2件　費用合計30,000円　給付27,000円',
+            '明細書'=>'青木　2日 10,000円 負担1,000円　白井　3日 20,000円 負担2,000円',
+            'サービス提供実績記録票'=>'青木　3・7日　白井　3・6・7日　全日照合済み',
+            '利用者負担上限額管理結果票'=>'青木　青空配分1,000円　関係先照合済み'];
+        $r=$retry?[
+            self::step(4,'送信履歴','未送信を照合',['作成済みの版'=>'V1'],'V1は作成のみ','送信控えがありません。旧版の内容を照合します。',$slip+$bundle+[
+                '作成・送信一覧'=>'7月 V1 作成済み・取込エラー・送信履歴なし　6月 X1 受付済み']),
+            self::step(4,'取込エラー','取込結果を記録',['不足区分'=>'K41'],'取込不成立・旧版を除外','結果票情報を含む版を再作成します。',[
+                '取込結果（模擬）'=>"V1　不足あり　K11とK61だけを検出\nK11 請求書・明細　K61 実績　K41 管理結果"]),
+            self::step(4,'データ訂正','不足を補い再作成',[],'V2 作成済み','訂正前の伝送は無効です。練習内の受け渡し領域へ移します。'),
+        ]:[
+            self::step(4,'対象者の照合','請求対象を確認',['対象月（YYYY-MM）'=>'2026-07','請求月（YYYY-MM）'=>'2026-08','事業所番号'=>'DEMO-72','児童数'=>'2'],'対象月と対象者を確認','締めと計算の漏れを点検します。',$slip),
+            self::step(4,'請求前チェック','請求前の点検を実行',[],'2人の締め・計算と必要な管理を確認','職員が確定するまでは提出用のデータを作成できません。',['集計状況'=>'青木・白井　実績登録、締め、計算済み。青木は上限管理完了。']),
+            self::step(4,'請求確定','請求を確定',[],'請求確定済み','まだ伝送していません。請求書と明細の内訳を照合します。'),
+            self::step(4,'帳票間照合','請求書と明細書を照合',['給付額合計（円）'=>'27000','負担額合計（円）'=>'3000'],'請求書の集計と明細一致','日別実績と配分を別に突合します。',$bundle),
+            self::step(4,'実績と上限','実績票と結果票を照合',['白井の日数'=>'3','青木の管理後負担（円）'=>'1000'],'実績・管理結果と明細が一致','伝送用の電子情報を作成できます。'),
+            self::step(4,'データ作成','伝送用データを作成',[],'V2 作成済み','まだ送信していません。練習内の受け渡し領域へ移します。'),
+        ];
+        $r[]=self::step(4,'受け渡し','模擬ダウンロード',[],'演習内の受け渡し完了','取込送信システムで対象の請求情報を選択します。実ファイルは保存されません。');
+        $r[]=self::step(4,'請求情報取込／送信','選択した情報を取り込む',[
+            '受け渡し領域'=>'07-V2','請求書・明細書'=>'K11','実績記録票'=>'K61','管理結果票'=>'K41'],
+            '取込済み','取込結果で月・件数・金額を確認します。',[
+                '受け渡し領域（模擬）'=>"06-X1 6月／07-V1 7月旧版／07-V2 7月訂正版\nK11 請求書・明細書　K61 実績　K41 管理結果",
+                '依頼一覧'=>'8月請求　対象7月　最新版V2　青空の管理分あり。伝送ファイルの実体はありません。',
+            ],'対象月と版を確認し、一覧表と結果票を区別します。',[],'import');
+        $r[]=self::step(4,'取込結果','取込結果を照合',['件数'=>'2','請求額（円）'=>'27000'],'取込結果照合済み','同じ対象の送信履歴がないことを確認します。',[
+            '取込結果（模擬）'=>'DEMO-72　対象7月　2件　27,000円　K11・K61・K41　エラーなし　送信履歴なし']);
+        if ($retry) {
+            $r[]=self::step(4,'模擬送信','請求情報を送信',[],'通信エラー・結果不明','再送すると重複するおそれがあります。送信履歴と受付側を照会します。');
+            $r[]=self::step(4,'送信履歴','送信履歴を照会',[],'控え S-72 発見・送信済み','送信の記録だけでは到達を判断できません。',[],'画面が止まっても送信が届いている場合があります。',['もう一度送信','送信履歴を照会']);
+        } else {
+            $r[]=self::step(4,'模擬送信','請求情報を送信',[],'送信済み　S-72','到達を電子請求受付システムで確認します。');
+        }
+        $r[]=self::step(5,'状況照会','到達を確認',['到達した伝送'=>'S-72'],'到達確認済み','到達と受付を分けて確認します。',['状況照会（模擬）'=>'S-72　対象7月 V2 到達済み・審査結果なし'],'到達済みの版を重ねて送りません。',['到達を確認','同じデータを再送']);
+        $r[]=self::step(5,'受付状況','受付状況を照会',[],'受付済み','点検結果と審査結果は別に確認します。');
+        $r[]=self::step(5,'点検結果','処理結果票を確認',['エラー件数'=>'0'],'点検通過・審査中','支払決定が届くまで入金として扱いません。',['処理結果票'=>'V2　2件受付　エラー0件　審査中']);
+        $r[]=self::waitFor('審査結果通知',5,'審査後の返戻と決定額を確認します。');
+        $r[]=self::step(5,'審査結果','審査結果を記録',['返戻件数'=>'0'],'審査済み　返戻なし','決定通知で給付額を確認します。',['審査結果通知'=>'青木・白井 審査済み。返戻なし。']);
+        $r[]=self::step(5,'支払決定','決定額を記録',['決定額（円）'=>'27000'],'支払決定済み','まだ振込の確認が必要です。',['支払決定通知'=>'青葉市　27,000円']);
+        $r[]=self::waitFor('通帳の記帳結果',8,'振込額を支払決定通知と照合します。');
+        $r[]=self::step(8,'入金確認','振込と決定額を照合',['実入金（円）'=>'27000'],'国保連入金確認済み','給付の入金まで確認しました。保護者への通知と精算は別に行います。',['通帳'=>'国保連 振込27,000円　別口 保護者1,000円']);
+        return $r;
+    }
+
     private static function jobs(string $key): array
     {
 
@@ -300,9 +352,10 @@ final class PracticeDesk
             'bus_locked','bus_sent','bus_paid'=>self::bus($key),
             'cap_copy','cap_change','cap_missing'=>self::management($key),
             'overlap','absence_overlap'=>self::overlap($key==='absence_overlap'),
+            'transmit','retry_send'=>self::terminal($key==='retry_send'),
             default=>self::incident($key),
         };
-        return ['a'=>['青木 そら','2026-07','当月担当分',$steps]];
+        return ['a'=>[in_array($key,['transmit','retry_send','missing_child'],true)?'青空（事業所）':'青木 そら','2026-07',$steps[0]['phase'],$steps]];
     }
 
     public static function apply(array &$runs,string $key,array $cmd): ?string
@@ -328,6 +381,11 @@ final class PracticeDesk
         $values=$cmd['values'];
         $verb=array_shift($values);
         if ($verb!==$step['verb']) return '現在の状態ではこの操作はできません。'.($step['hint']?:'履歴と照会先の回答を確認してください。');
+        if ($step['kind']==='import') {
+            if (($values[0]??'')==='06-X1') return '取込エラー。利用月が異なります。';
+            if (($values[0]??'')==='07-V1') return '取込エラー。旧版は送信できません。';
+            if (in_array('対象外',$values,true)) return '取込エラー。必要な請求情報が不足しています。';
+        }
         if (count($values)!==count($step['fields'])) return '入力欄の数を確認してください。';
         foreach (array_keys($step['fields']) as $i=>$label) {
             if ($values[$i]!==$step['fields'][$label]) {
@@ -354,6 +412,7 @@ final class PracticeDesk
             $previous=$steps[$pos-1]??null;
             $status=$previous['result']??'未処理';
             $statusKind=$step['kind']??'done';
+            if ($statusKind==='import') $statusKind='work';
             $papers=$history=$plan=[];
             foreach ($steps as $i=>$s) {
                 if ($i<=$pos) $papers=array_replace($papers,$s['papers']);
@@ -364,7 +423,13 @@ final class PracticeDesk
             if (!$newPapers && $step) $newPapers=array_keys($papers);
             $form=null;
             if ($step) {
-                $form=['step'=>'item-'.$pos,'stage'=>$step['stage'],'hint'=>$step['hint'],
+                $options=[];
+                if ($step['kind']==='import') {
+                    foreach (array_keys($step['fields']) as $label) {
+                        $options[$label]=$label==='受け渡し領域'?['06-X1','07-V1','07-V2']:['K11','K41','K61','PDF','対象外'];
+                    }
+                }
+                $form=['options'=>$options,'step'=>'item-'.$pos,'stage'=>$step['stage'],'hint'=>$step['hint'],
                     'labels'=>array_keys($step['fields']),'choices'=>$step['choices']?:[$step['verb']]];
             }
             $rows[]=compact('newPapers','id','name','month','due','pos','status','statusKind','papers','history','plan','form')
