@@ -4,7 +4,7 @@ namespace Tests\Feature\Billing;
 
 use App\Models\{Facility,Staff,User};
 use App\Services\Billing\BillingPractice;
-use App\Services\Billing\Practice\{Courses,PracticeLab};
+use App\Services\Billing\Practice\{Courses,PracticeLab,PracticeDesk};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{DB,File,Http,Mail,Notification,Queue,Storage};
 use Tests\TestCase;
@@ -396,5 +396,110 @@ class PracticeLabTest extends TestCase
         Notification::assertNothingSent();
         $this->actingAs($this->second);
         $this->assertFalse($this->read()['offices']['mixed_team']['completed']);
+    }
+
+    public function test_desk_checks_case_scope_inputs_and_effects_for_every_assignment(): void
+    {
+        Http::fake();
+        Storage::fake('local');
+        Storage::fake('public');
+        $queries=[];
+        DB::listen(function ($q) use (&$queries) {
+            if (!preg_match('/^\s*select\b/i',$q->sql)) $queries[]=$q->sql;
+        });
+        $data=$this->read();
+        $this->assertCount(22,$data['workshops']);
+        $catalog=new \ReflectionMethod(PracticeDesk::class,'jobs');
+        $count=0;
+        foreach ($data['workshops'] as $key=>$definition) {
+            $open=['op'=>'start','course'=>$key,'version'=>$data['version']];
+            $data=$this->send($open);
+            $this->send($open,409);
+            $this->send(['op'=>'restart','confirmed'=>true,'course'=>$key,'version'=>$data['version']],422);
+            $jobs=$catalog->invoke(null,$key);
+            foreach (array_reverse($jobs,true) as $id=>[$name,$month,$deadline,$steps]) {
+                foreach ($steps as $pos=>$spec) {
+                    $row=collect($data['desk']['rows'])->firstWhere('id',$id);
+                    $this->assertSame($pos,$row['pos']);
+                    $this->assertSame($month,$row['month']);
+                    $this->assertArrayNotHasKey('fields',$row['form']);
+                    $this->assertSame(array_keys($spec['fields']),$row['form']['labels']);
+                    $this->assertContains($spec['verb'],$row['form']['choices']);
+                    $cmd=['op'=>'submit','course'=>$key,'child'=>$id,'stage'=>$spec['stage'],
+                        'period'=>$month,'step'=>'item-'.$pos,'version'=>$data['version'],
+                        'values'=>[$spec['verb'],...array_values($spec['fields'])]];
+                    if ($pos===0) {
+                        $this->send(['period'=>'1999-12']+$cmd,422);
+                        $this->send(['stage'=>99]+$cmd,422);
+                        $this->send(['child'=>'unknown']+$cmd,422);
+                        $this->send(['step'=>'item-2']+$cmd,422);
+                    }
+                    $bad=$cmd;
+                    $bad['values'][count($spec['fields'])]='';
+                    $this->send($bad,422);
+                    foreach (array_diff($row['form']['choices'],[$spec['verb']]) as $wrong) {
+                        $this->send(['values'=>[$wrong,...array_values($spec['fields'])]]+$cmd,422);
+                    }
+                    $data=$this->send($cmd);
+                    $count++;
+                    $this->assertSame($spec['result'],collect($data['desk']['rows'])->firstWhere('id',$id)['status']);
+                }
+            }
+            $this->assertTrue($data['desk']['finished']);
+            $this->assertTrue($data['workshops'][$key]['completed']);
+            $this->assertNull($data['lesson']);
+            $this->assertNull($data['office']);
+        }
+        $this->assertSame(201,$count);
+        $this->assertSame([], $queries);
+        $this->assertSame([],Storage::disk('public')->allFiles());
+        $this->assertSame([],Storage::disk('local')->allFiles());
+        $this->assertCount(2,File::files($this->root));
+        $this->actingAs($this->second);
+        $this->assertFalse($this->read()['workshops']['portfolio']['completed']);
+        Http::assertNothingSent();
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+        Notification::assertNothingSent();
+        Queue::assertNothingPushed();
+    }
+
+    public function test_critical_amounts_hold_points_and_import_rejections_are_independent_of_ui(): void
+    {
+        $method=new \ReflectionMethod(PracticeDesk::class,'jobs');
+        $route=fn ($k)=>$method->invoke(null,$k)['a'][3];
+        foreach (['bus_locked'=>[1,10500,1050,'確定を解除'],'bus_sent'=>[0,10000,1000,'取下げを依頼'],
+            'bus_paid'=>[1,10500,1050,'過誤を申し立てる']] as $k=>[$units,$total,$fee,$decision]) {
+            $steps=$route($k);
+            $this->assertSame($decision,$steps[1]['verb']);
+            $this->assertSame(10000+$units*500,$total);
+            $this->assertContains("費用{$total}円　負担{$fee}円",array_column($steps,'result'));
+            $this->assertContains((string)($total-$fee),array_column(array_column($steps,'fields'),'決定額（円）'));
+        }
+        foreach (['cap_missing'=>[2500,1000,0,1100],'cap_copy'=>[2500,1000,0],'cap_change'=>[2500,2100,0]] as $k=>$shares) {
+            $s=$route($k);
+            $bill=collect($s)->firstWhere('verb','訂正結果票を作成');
+            $this->assertSame($shares,array_map('intval',array_values($bill['fields'])));
+            $this->assertLessThanOrEqual(4600,array_sum($shares));
+            $this->assertSame((string)array_sum($shares),end($s)['fields']['負担額合計（円）']);
+        }
+        $version=$this->read()['version'];
+        $key='retry_send';
+        $data=$this->send(['course'=>$key,'op'=>'start','version'=>$version]);
+        foreach ($route($key) as $i=>$step) {
+            $cmd=['course'=>$key,'op'=>'submit','stage'=>4,'child'=>'a','period'=>'2026-07','step'=>'item-'.$i,
+                'values'=>[$step['verb'],...array_values($step['fields'])],'version'=>$data['version']];
+            if ($step['kind']==='import') {
+                foreach (['06-X1','07-V1','PDF',''] as $wrong) {
+                    $this->send(['values'=>['選択した情報を取り込む',$wrong,'K11','K61','K41']]+$cmd,422);
+                }
+                $this->send(['values'=>['選択した情報を取り込む','07-V2','K11','K61','対象外']]+$cmd,422);
+                $this->assertSame($data['version'],$this->read()['version']);
+                $this->assertSame($data['desk'],$this->send(['course'=>$key,'op'=>'resume','version'=>$data['version']])['desk']);
+                return;
+            }
+            $data=$this->send($cmd);
+        }
+        $this->fail('Missing import stage');
     }
 }

@@ -19,6 +19,7 @@ defineExpose({dirty})
 const mayLeave=useBillingDraft(()=>dirty.value,()=>props.busy)
 const result=ref('')
 const terminal=computed(()=>['transmit','retry_send'].includes(props.desk.key))
+const activeTitle=computed(()=>row.value?.form?row.value.plan[row.value.pos].title:'完了')
 const statusLabels={done:'担当分終了',hold:'保留',wait:'回答待ち',work:'対応中'}
 function clear(){
  action.value=''
@@ -72,7 +73,7 @@ onMounted(()=>title.value?.focus())
  </nav>
  <h2 ref="title" tabindex="-1" class="mt-3 text-xl">{{assignment.title}}</h2>
  <p class="text-sm mt-1 text-slate-600">架空の{{terminal?'取込送信システム・電子請求受付システム':'事業所記録'}}　／　送信・連絡・入出金はすべて模擬</p>
- <Journey :situation="current?current.name+'　'+current.month+'　'+(current.pos?current.status:current.due):'担当8人　5〜7月利用分の処理が同時に進んでいます。'"
+ <Journey :situation="current?.pos?current.name+'　'+current.month+'　'+current.status:assignment.situation"
   :task="assignment.goal" :steps="current?.plan||multiPlan"
   :progress="current?current.pos+' / '+current.plan.length+' 完了':(desk.rows.length-remaining.length)+' / '+desk.rows.length+' 人の担当分終了'" />
  <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
@@ -92,13 +93,13 @@ onMounted(()=>title.value?.focus())
  </div>
  <div v-if="row" :key="row.id" ref="detail" class="pane" tabindex="-1" id="assignment-detail" @keydown.esc.prevent="action?pick(''):toggle(row.id)">
   <div class="flex flex-wrap justify-between gap-2 items-center">
-   <h3>{{row.name}}　{{row.month}} 利用分</h3>
+   <h3>{{row.name}}　{{row.month}} 利用分　{{activeTitle}}</h3>
    <button v-if="row.form" type="button" :aria-pressed="highlight" @click="highlight=!highlight">{{highlight?'確認箇所は見ない':'確認箇所を見る'}}</button>
   </div>
   <div class="columns">
    <section aria-label="照合資料">
-    <details v-for="(v,k) in row.papers" :key="k" :open="row.newPapers.includes(k)" :class="{marked:highlight&&row.newPapers.includes(k)}">
-     <summary>{{k}}</summary><p>{{v}}</p>
+    <details v-for="(v,k) in row.papers" :key="k" :open="row.newPapers.includes(k)" :class="{marked:highlight&&row.focusPapers.includes(k)}">
+     <summary>{{k}}<span v-if="highlight&&row.focusPapers.includes(k)">　照合対象</span></summary><p>{{v}}</p>
     </details>
     <details v-if="row.history.length" :open="!row.form"><summary>操作履歴</summary><ol><li v-for="(v,i) in row.history" :key="i">{{v}}</li></ol></details>
    </section>

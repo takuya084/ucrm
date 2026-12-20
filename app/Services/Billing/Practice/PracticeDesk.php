@@ -10,7 +10,7 @@ namespace App\Services\Billing\Practice;
 final class PracticeDesk
 {
     public const TRACKS = [
-        'bus_locked'=>[4,'送迎記録と確定済み明細','送電','送迎台帳と作成済みデータを照合する'],
+        'bus_locked'=>[4,'送迎記録と確定済み明細','送電様','送迎台帳と作成済みデータを照合する'],
         'bus_sent'=>[4,'送信後に届いた運転日誌','送照撤','受付状況を確認して訂正する'],
         'bus_paid'=>[5,'支払決定後の送迎記録','送再富','自治体の手順に従い給付と負担を精算する'],
         'cap_copy'=>[3,'配布した結果票の照合','国様','配布先と請求への影響を確かめる'],
@@ -34,12 +34,37 @@ final class PracticeDesk
         'portfolio'=>[6,'月をまたぐ事業所の引継ぎ','国様送重審再取照','複数月の8人を担当し、期限と待機を管理する'],
     ];
 
+    public const CONTEXT = [
+        'bus_locked'=>'確定した7月分に運転日誌が届きました。伝送用の版があります。',
+        'bus_sent'=>'送信後に7月の運行記録が見つかりました。窓口は受付中です。',
+        'bus_paid'=>'入金した7月分に未反映の運行記録があるとの連絡です。',
+        'cap_copy'=>'管理側で配布した結果票について、星から照会が来ています。',
+        'cap_change'=>'複数の事業所で支払決定後、更新された一覧表が届きました。',
+        'cap_missing'=>'管理を内部確定した後、利用契約の控えと台帳の件数が合いません。',
+        'overlap'=>'併用先がある月に同日算定の返戻が届きました。',
+        'absence_overlap'=>'欠席に関する電話を受けた日の請求が返戻されました。',
+        'time_days'=>'締め前に日誌と実績票の集計を引き継ぎました。',
+        'total_days'=>'併用先の報告が届きました。自所は支給量の範囲内です。',
+        'new_limit'=>'旧証で計算した月に新しい受給者証が届きました。',
+        'staff_add'=>'専門的支援の実施確認が届きました。',
+        'reduce'=>'管理者が対象期間を確認しました。明細は未確定です。',
+        'missing_child'=>'請求前チェックで原簿と集計人数に差があります。',
+        'uncertain'=>'送信先は審査中です。登録内容について問い合わせがありました。',
+        'forgot'=>'過誤処理の翌月になりました。控えと提出履歴を点検します。',
+        'underpaid'=>'口座の入金額が支払決定通知と異なります。',
+        'family_extra'=>'保護者の入金後に負担額が変わりました。',
+        'family_refund'=>'保護者の入金後に負担額が変わりました。',
+        'transmit'=>'8月提出分を担当します。管理対象の児童が含まれます。',
+        'retry_send'=>'提出担当から取込結果を引き継ぎました。送信控えが見当たりません。',
+        'portfolio'=>'8月5日、3か月分の案件を引き継ぎました。各期限はこの事業所の仮の日程です。',
+    ];
+
     public static function catalog(array $runs): array
     {
         $out=[];
         foreach (self::TRACKS as $id=>[$section,$title,$sources,$goal]) {
             $run=$runs[$id]??[];
-            $out[$id]=compact('section','title','sources','goal')+[
+            $out[$id]=compact('section','title','sources','goal')+['situation'=>self::CONTEXT[$id],
                 'active'=>isset($run['positions']) && empty($run['finished']),
                 'completed'=>$run['completed']??false,
             ];
@@ -110,7 +135,7 @@ final class PracticeDesk
         if ($sent) {
             $steps[]=self::step(3,'事業所間調整','訂正を連絡',['宛先'=>'星'],'星へ連絡済み','旧結果票での提出を止めて再計算します。');
             $steps[]=self::step(3,'再配分','上限管理を再計算',[],'合計2,000円','上限内です。各明細の負担額を照合します。',['星の一覧表'=>'負担1,000円']);
-            $steps[]=self::step(3,'再配分','訂正結果票を送付',['青空（円）'=>'1000','星（円）'=>'1000'],'訂正版送付済み','星の反映を確認してから提出します。');
+            $steps[]=self::step(3,'訂正結果票','訂正結果票を送付',['青空（円）'=>'1000','星（円）'=>'1000'],'訂正版送付済み','星の反映を確認してから提出します。');
             $steps[]=self::waitFor('星の反映確認',3,'両明細の負担額が訂正版に一致しました。');
         }
         return [...$steps,...self::resubmit((string)$benefit,$paid,$diff)];
@@ -120,7 +145,7 @@ final class PracticeDesk
     {
         $s=[
             self::step(4,'再確定','訂正明細を再確定',[],'再確定済み','伝送には確定後の版が必要です。'),
-            self::step(4,'再提出','伝送データを再作成',[],'訂正版 V2 作成済み','未送信です。対象版と給付額を確認します。'),
+            self::step(4,'再作成','伝送データを再作成',[],'訂正版 V2 作成済み','未送信です。対象版と給付額を確認します。'),
             self::step(4,'再提出','訂正版を模擬送信',['版'=>'V2','給付額（円）'=>$amount],'再請求送信済み','送信控えと処理結果を照会します。',['訂正後の送信候補'=>"V1 無効\nV2 給付{$amount}円"]),
             self::waitFor('審査結果',5,'支払決定の内容を訂正後の請求と照合します。'),
             self::step(5,'審査結果','決定額を照合',['決定額（円）'=>$amount],'訂正版の支払決定確認済み',$adjust?'元の給付と相殺した差額を確認します。':'請求額と決定額が一致しました。入金確認は別に必要です。',['支払決定通知'=>"決定 {$amount}円　未入金"]),
@@ -470,6 +495,7 @@ final class PracticeDesk
             }
             $newPapers=array_keys($step['papers']??[]);
             if (!$newPapers && $step) $newPapers=array_slice(array_keys($papers),-2);
+            $focusPapers=array_keys($step['papers']??[])?:$newPapers;
             $form=null;
             if ($step) {
                 $options=[];
@@ -481,7 +507,7 @@ final class PracticeDesk
                 $form=['options'=>$options,'step'=>'item-'.$pos,'stage'=>$step['stage'],'hint'=>$step['hint'],
                     'labels'=>array_keys($step['fields']),'choices'=>$step['choices']?:[$step['verb']]];
             }
-            $rows[]=compact('newPapers','id','name','month','due','pos','status','statusKind','papers','history','plan','form')
+            $rows[]=compact('focusPapers','newPapers','id','name','month','due','pos','status','statusKind','papers','history','plan','form')
                 +['note'=>$previous['note']??''];
         }
         return ['key'=>$key,'rows'=>$rows,'last'=>$run['last'],'finished'=>$run['finished']];
