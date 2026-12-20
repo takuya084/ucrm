@@ -127,6 +127,11 @@ class SubmissionReconciler
         foreach ($this->group($cap, 'K411') as $certNo => $c) {
             $head = $c['01'][0] ?? null;
             $rows = $c['02'] ?? [];
+            if ($head !== null && $head[3] === CapResultRevision::CANCEL) {
+                // 取消は基本情報レコードのみ（事業所編 2.1.3.4 (7)③）
+                $this->expect($issues, $rows === [], 'cap_totals', $byCert[$certNo]?->child_id ?? null, $certNo);
+                continue;
+            }
             if ($head === null || $rows === []) {
                 $this->expect($issues, false, 'cap_totals', null, $certNo);
                 continue;

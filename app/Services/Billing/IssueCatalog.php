@@ -63,6 +63,8 @@ final class IssueCatalog
   if($kind==='actual'&&!empty($context['date']))return $fix+['href'=>route('usage-records.index',['date'=>$context['date'],'billing_month'=>$month,'child_id'=>$child]).($child?'#usage-'.$child:'')];
   if($kind==='guardian_confirmation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'guardian'=>'pending']).'#guardian-confirmations'];
   if($kind==='billing_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null])];
+  if($kind==='cap_management'&&!empty($context['cap_management_id']))return $fix+['href'=>route('billing.cap-management.show',$context['cap_management_id']).'#cap-nhif'];
+  if($kind==='cap_management')return $fix+['href'=>route('billing.cap-management.index',array_filter(['month'=>$month]))];
   if($kind==='billing_calculation')return $fix+['href'=>route('billing.workflow.index',['month'=>$month,'child_id'=>$child])];
   if($kind==='billing_monthly_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null]).'#monthly-reduction'];
   if($kind==='billing_new_designation')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null]).'#new-designation-rate'];

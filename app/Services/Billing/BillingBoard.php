@@ -324,6 +324,7 @@ final class BillingBoard
     }elseif($action==='receipt'){
      if(!$row['submitted'])$this->fail('receipt_before_send');
      $case->fill(['receipt_status'=>$data['receipt_status'],'receipt_date'=>$data['date']]);
+     $this->recordCapReceipt($facility,$month,$row['child_id'],$data['receipt_status'],$data['date']);
     }elseif($action==='payment'){
      if(!$row['invoice_id']||!$row['finalized']||$row['on_hold'])$this->fail('invoice_not_finalized');
      if(count($rows)!==1)$this->fail('payment_single_child');
@@ -424,6 +425,14 @@ final class BillingBoard
    $record->update(collect($input)->only(['check_in_time','check_out_time','status','billing_target'])->all()+['billing_context'=>$context]+$school+$transport);
   });
  }
+ /** 送付した上限額管理結果票の受付結果。送付後に結果がまだ記録されていない場合だけ、児童の受付結果と同じ結果を記録する */
+ private function recordCapReceipt(int $facility,string $month,int $child,string $status,string $date):void {
+  $management=\App\Models\CopaymentCapManagement::where('managing_facility_id',$facility)->where('year_month',$month)->where('child_id',$child)->first();
+  if(!$management)return;
+  $events=app(Nhif\CapResultRevision::class)->events($management);$sent=$events->where('kind','sent')->last();
+  if(!$sent||!$sent->billing_export_id||$events->contains(fn($e)=>$e->id>$sent->id&&in_array($e->kind,['accepted','rejected','decided','returned'],true)))return;
+  app(Nhif\CapResultRevision::class)->record($management,$status==='accepted'?'accepted':'rejected',$date,null,auth()->id());
+ }
  private function prepare(int $facility,string $month,array $rows,int $actor,array $data):array {
   foreach($rows as $row)if($row['action']!=='prepare')$this->fail('submission_not_ready', ['value1'=>$row['name']]);
   $all=$this->state($facility,$month)['rows'];$selectedIds=array_column($rows,'child_id');
@@ -470,6 +479,10 @@ final class BillingBoard
    $case=$this->getCase($facility,$month,$row['child_id']);$case->fill(['finalized_at'=>$case->finalized_at??now(),'submitted_at'=>$date.' 00:00:00','revision'=>(int)$case->revision+1])->save();
    BillingDetail::whereHas('billingPeriod',fn($q)=>$q->where('facility_id',$facility)->where('year_month',$month))->where('child_id',$row['child_id'])->get()->each(fn($d)=>$d->update(['status'=>'submitted']));}
   if(!$export->is_submitted)$export->update(['is_submitted'=>true,'submitted_at'=>$date.' 00:00:00']);
+  // このZIPに入れた上限額管理結果票を、記録した送付日に送付したものとする
+  foreach(\App\Models\NhifCapResultEvent::where('billing_export_id',$export->id)->where('kind','generated')->with('management')->get() as $generated)
+   if(!\App\Models\NhifCapResultEvent::where('copayment_cap_management_id',$generated->copayment_cap_management_id)->where('kind','sent')->where('billing_export_id',$export->id)->exists())
+    app(Nhif\CapResultRevision::class)->record($generated->management,'sent',$date,null,auth()->id(),$export->id);
   $export->billingPeriod->update(['status'=>'submitted','submitted_at'=>$date.' 00:00:00']);
   AuditLog::record('billing.batch_sent',$export,null,['child_ids'=>$ids,'date'=>$date]);
  }
