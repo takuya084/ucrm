@@ -18,8 +18,10 @@
     $draft = $forms['status'] === 'draft';
 @endphp
 <style>
+@if ($pdf)
     @font-face { font-family: 'ipag'; font-weight: normal; src: url({{ resource_path('fonts/ipaexg.ttf') }}) format('truetype'); }
     @font-face { font-family: 'ipag'; font-weight: bold; src: url({{ resource_path('fonts/ipaexg.ttf') }}) format('truetype'); }
+@endif
     @page { size: A4 portrait; margin: 10mm; }
     body { font-family: 'ipag', sans-serif; font-size: 9px; color: #000; margin: 0; }
     .sheet { position: relative; page-break-after: always; }

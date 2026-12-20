@@ -132,6 +132,7 @@ class NhifOfficialFormTest extends TestCase
         $this->assertMatchesRegularExpression('/>12<\/td><td class="c">火<\/td><td class="c">欠席<\/td>/u', $html);
         $this->assertStringContainsString('15:30', $html);
         $this->assertNotNull(AuditLog::where('action', 'viewed')->first(), '要配慮個人情報を含む帳票の閲覧を記録する');
+        $this->assertStringNotContainsString(resource_path(), $html, '画面にはサーバー内のファイルの場所を出さない（PDF用のフォント指定はPDFだけに使う）');
     }
 
     public function test_確定後は提出用ファイルと同じ内容を表示し下書きの印を付けない(): void
