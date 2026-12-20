@@ -1911,7 +1911,7 @@ test('phase 6 billing courses replace the checklist and preserve personal checks
  await expect(page.getByTestId('experience-done')).toHaveCount(0)
  const list=page.getByTestId('course-list')
  await expect(list.getByRole('listitem')).toHaveCount(15)
- await expect(list.locator('section h3')).toHaveText(['基礎','通常業務','例外対応','総合演習'])
+ await expect(list.locator('section h3')).toHaveText(['基本操作','通常の月次請求','上限管理・他事業所連携','現場で起こる請求ミス','返戻・過誤・再請求','総合実習'])
  await expect(list.getByRole('progressbar')).toHaveCount(0)
  await expect(list.locator('input[type=checkbox],[data-testid=practice-order],[data-scenario],[data-checklist],[data-testid=practice-decision]')).toHaveCount(0)
  await expect(list).not.toContainText('次の練習を開く')
@@ -2592,6 +2592,8 @@ test('practice lab completes every exercise via the shared grid and checks resul
       await expect(lab.locator('[data-task]')).toHaveCount(0)
       await lab.locator('#practice-month').selectOption('2026-06')
     }
+    await expect(lab.getByTestId('resolution').locator('li')).toHaveCount(sequence.split(' ').length)
+    await expect(lab.getByTestId('resolution').getByRole('button')).toHaveCount(0)
     for(const id of sequence.split(' ')){
       await inspectPractice(page,id)
       const task=lab.locator('[data-task="exercise-'+id+'"]')
@@ -2790,7 +2792,7 @@ test('practice hint retains keyboard focus and clears the text after tablet rota
 
 test('practice lab changes the evidence and learner target for a second case without real billing inputs',async({page})=>{
   await enterLab(page)
-  for(const group of ['基礎','通常業務','例外対応','総合演習'])await expect(page.getByRole('heading',{name:group,exact:true})).toBeVisible()
+  for(const group of ['基本操作','通常の月次請求','上限管理・他事業所連携','現場で起こる請求ミス','返戻・過誤・再請求','総合実習'])await expect(page.getByRole('heading',{name:group,exact:true})).toBeVisible()
   await page.locator('[data-course=basics] button').click()
   const lab=page.getByTestId('practice-board')
   for(const [name,amount] of [['青木 そら','10,000円'],['白井 ひなた','12,000円']]){
@@ -2831,7 +2833,8 @@ test('practice lab pairs the same day and amount without treating guidance as a 
   await expect(task).toHaveText('実績締めの確認へ')
   await expect(lab.getByTestId('course-goal')).toHaveText('月が替わり、2日分の実績が未締めです。')
   await expect(lab.locator('.journey')).toContainText('総費用と給付・負担の内訳が締めた実績に合う')
-  await expect(lab.getByTestId('resolution')).toContainText('0/2完了・残り2件')
+  await expect(lab.getByTestId('count')).toHaveText('進捗　0 / 2 完了')
+  await expect(lab.getByTestId('resolution').locator('li').filter({hasText:/未完了|いまここ/})).toHaveCount(2)
   await expect(lab.locator('[data-task=inspect-close]')).toContainText('未締め・閉じる')
   await expect(lab.getByTestId('practice-rule')).toContainText('違えば締めず')
   await expect(lab.getByTestId('practice-rule')).toContainText('片方だけ')
@@ -2865,7 +2868,8 @@ test('practice lab pairs the same day and amount without treating guidance as a 
   await expect(lab.locator('[type=submit]')).toHaveText('実績を締める')
   expect(writes).toEqual([])
   await lab.locator('[type=submit]').press('Enter')
-  await expect(lab.getByTestId('resolution')).toContainText('1/2完了・残り1件')
+  await expect(lab.getByTestId('count')).toHaveText('進捗　1 / 2 完了')
+  await expect(lab.getByTestId('resolution').locator('li').filter({hasText:/未完了|いまここ/})).toHaveCount(1)
   await expect(lab.getByTestId('practice-saved')).toContainText('実績が計算の基準')
   await lab.getByTestId('practice-continue').press('Enter')
   await inspectPractice(page,'calculate')

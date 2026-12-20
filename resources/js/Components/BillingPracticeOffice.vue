@@ -1,4 +1,6 @@
 <script setup>
+import Journey from './BillingPracticeJourney.vue'
+import PracticeNote from './BillingPracticeNote.vue'
 import {computed,ref,nextTick,onMounted,watch} from 'vue'
 import {officeMessage} from '@/billing/practiceNavigation.mjs'
 import {useBillingDraft} from '@/billing/useBillingDraft'
@@ -80,13 +82,16 @@ onMounted(()=>{if(props.office.finished)notice.value=officeMessage(props.office,
 <section class="office py-4" data-testid="office">
  <nav class="flex items-center gap-3 text-sm" aria-label="パンくず">
   <button class="text-blue-800" :disabled="busy" @click="back">練習一覧に戻る</button>
-  ／ <span aria-current="page">{{assignment.group}}</span>
+  ／ <span aria-current="page">総合実習</span>
  </nav>
  <div class="flex flex-wrap justify-between items-baseline gap-2 my-2">
   <h2 ref="heading" tabindex="-1" class="text-xl">{{assignment.title}}</h2>
   <span>2026年7月分　現在 {{office.date}}</span>
  </div>
- <p v-if="!office.finished">{{mixed?'提出準備を引き継ぎました。進められる児童を処理し、回答待ちと保留先を整理してください。':'2人分の原簿が届きました。実績の照合から入金・通知まで担当してください。'}}</p>
+ <Journey v-if="!office.finished" :situation="mixed?'提出準備を引き継ぎました。':'2人分の原簿が届きました。'"
+  :task="mixed?'進められる請求を処理し、回答待ちと保留先を引き継ぐ':'実績の照合から入金と通知までを記録する'"
+  :steps="(mixed?['案件の仕分け','照合と連絡','提出と審査','残件の引継ぎ']:['原簿照合','計算・提出','審査','入金・通知']).map(title=>({title}))"
+  :progress="(office.rows.length-remaining.length)+' / '+office.rows.length+' 人の担当分終了'" />
  <details class="text-sm my-2"><summary>9工程と担当の範囲</summary>
   <p class="py-2">1 実績 → 2 計算 → 3 該当時だけ上限管理 → 4 確定・提出 → 5 受付・審査</p>
   <p>6 請求 → 7 保護者入金と、8 国保連入金 → 9 通知は別に管理します。</p>
@@ -98,7 +103,7 @@ onMounted(()=>{if(props.office.finished)notice.value=officeMessage(props.office,
   <button v-if="office.canAdvance" class="billing-secondary" :disabled="busy||!!choice" @click="send(true)">{{office.event}}の資料を受け取る</button>
  </div>
  <p v-if="error&&!selected" role="alert" class="text-red-800">{{error}}</p>
- <p v-if="notice&&!rowId" tabindex="-1" role="status" aria-atomic="true" class="py-2 mb-3" data-testid="team-result">{{notice}}</p>
+ <PracticeNote v-if="notice&&!rowId" tabindex="-1" role="status" aria-atomic="true" class="py-2 mb-3" data-testid="team-result" :text="notice" />
  <div class="grouping border-y">
   <div class="case-row table-heading text-sm text-slate-600 border-b" aria-hidden="true">
    <span>児童</span><span>工程</span><span>現在の状況</span><span>個別対応</span>
@@ -116,7 +121,7 @@ onMounted(()=>{if(props.office.finished)notice.value=officeMessage(props.office,
      <details v-if="row.done.length" class="text-sm mt-3"><summary>操作履歴</summary><ol><li v-for="key in row.done" :key="key">{{office.actions[key][1]}}</li></ol></details>
     </div>
     <div>
-     <p v-if="notice&&rowId===row.id" role="status" tabindex="-1" aria-atomic="true" class="py-2 mb-3" data-testid="team-result">{{notice}}</p>
+     <PracticeNote v-if="notice&&rowId===row.id" role="status" tabindex="-1" aria-atomic="true" class="py-2 mb-3" data-testid="team-result" :text="notice" />
      <template v-if="row.actions.length">
       <h3 class="mb-2">この児童に必要な操作</h3>
       <div v-if="!choice" class="grid gap-2">

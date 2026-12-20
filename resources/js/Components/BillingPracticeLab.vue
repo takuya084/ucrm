@@ -1,4 +1,6 @@
 <script setup>
+import Journey from './BillingPracticeJourney.vue'
+import PracticeNote from './BillingPracticeNote.vue'
 import {computed,ref,nextTick,onMounted,onBeforeUnmount} from 'vue'
 import {Link} from '@inertiajs/vue3'
 import {billingText} from '@/billing/text'
@@ -22,17 +24,22 @@ const editing=ref(false), values=ref([]), hints=ref(0)
 const expanded=ref(false), paperDialog=ref(null)
 const work=ref(null), period=ref(''), child=ref(''), message=ref(null), panel=ref(null), fieldset=ref(null)
 const catalog=computed(()=>data.value?.catalog||{})
-const teams=group=>Object.entries(data.value.offices||{}).filter(([,item])=>item.group===group)
+const teams=group=>Object.entries(data.value.offices||{}).filter(([,item])=>group===groups[5])
 const office=computed(()=>data.value?.office)
-const detailsOpen=ref(false), allSteps=ref(false)
+const detailsOpen=ref(false)
 const lesson=computed(()=>data.value?.lesson)
 const active=computed(()=>catalog.value[lesson.value?.key])
 const next=computed(()=>Object.keys(catalog.value).find(k=>catalog.value[k].active)
   ||Object.keys(catalog.value).find(k=>!catalog.value[k].completed))
 const stage=computed(()=>lesson.value?.flow?.[lesson.value.stage-1])
 const labels=computed(()=>columns[stage.value?.key]||[])
-const groups=computed(()=>[...new Set(Object.values(catalog.value).map(c=>c.group))])
-const grouped=group=>Object.entries(catalog.value).filter(([,c])=>c.group===group)
+const groups=['基本操作','通常の月次請求','上限管理・他事業所連携','現場で起こる請求ミス','返戻・過誤・再請求','総合実習']
+const categories=[
+ ['basics','attendance'],['submission','guardian','grant','proxy'],['cap_other','cap_self'],
+ ['certificate_renewal','quantity'],['late','rejected','claim','guardian_correction'],['ordinary']
+]
+const grouped=group=>categories[groups.indexOf(group)].map(key=>[key,catalog.value[key]])
+const category=key=>groups[categories.findIndex(list=>list.includes(key))]
 const person=computed(()=>children.find(c=>c.child_id===lesson.value.child))
 const defaults=()=>lesson.value.fields.map(f=>f.initial)
 const selected=ref(null)
@@ -49,7 +56,6 @@ const attention=ref(null)
 const guideNotice=computed(()=>statement.value&&pair.value?checks[pair.value.label]:'')
 const simple=computed(()=>['arrival','departure'].includes(lesson.value?.id))
 const hasHelp=computed(()=>aligned.value&&!lesson.value.review&&!simple.value&&(!editing.value||lesson.value.fields.length>0))
-const visibleSteps=computed(()=>lesson.value.route.filter(item=>lesson.value.route.length<=3||allSteps.value||['current','review'].includes(item.state)))
 const showGuide=computed(()=>aligned.value&&(!lesson.value.review||statement.value))
 const hintText=computed(()=>{
  const s=lesson.value
@@ -183,7 +189,7 @@ async function request(body,recheck=false){
   pending.value=null
   blocked.value=''
   const continuous=body?.op==='submit'&&lesson.value?.id===result.lesson?.id
-  if(!continuous){expanded.value=false;allSteps.value=false}
+  if(!continuous){expanded.value=false}
   data.value=result
   detailsOpen.value=!!lesson.value?.review
   guideOn.value=false
@@ -368,7 +374,7 @@ onBeforeUnmount(()=>{
      <p class="text-sm text-slate-600" data-testid="experience-private-note">{{t('private_note')}}</p>
      <section v-for="(group,level) in groups" :key="group" class="group">
       <div class="flex items-center gap-3">
-       <span class="text-sm text-slate-500">第{{level+1}}段階</span><h3>{{group}}</h3>
+       <span class="text-sm text-slate-500">0{{level+1}}</span><h3>{{group}}</h3><span class="text-sm text-slate-600">{{level===5?'':level===0?'基礎練習':'実践練習'}}</span>
       </div>
       <ul class="divide-y border-y">
       <li v-for="([key,course]) in grouped(group)" :key="key" :data-course="key" :class="{recommended:key===next}" class="course">
@@ -401,11 +407,11 @@ onBeforeUnmount(()=>{
     <section v-if="lesson" data-testid="practice-board" class="pt-4">
      <nav class="flex flex-wrap items-center gap-3 text-sm text-slate-600" aria-label="パンくず">
       <button class="py-2 text-blue-800" :disabled="busy" @click="pause">練習一覧に戻る</button>
-      ／ <span aria-current="page">{{active.group}}</span>
+      ／ <span aria-current="page">{{category(lesson.key)}}</span>
      </nav>
      <div class="my-3" role="status">
       <h2 :ref="e=>{if(e&&lesson)panel=e}" tabindex="-1" class="text-xl w-fit">{{lesson.finished?'練習完了　':''}}{{active.title}}<span v-if="lesson.alternate" class="ml-2 text-sm text-blue-800">応用事例</span></h2>
-      <p v-if="!lesson.finished&&!lesson.results.length" class="mt-1 text-slate-700" data-testid="course-goal">{{scenario[0]}}</p>
+
      </div>
      <template v-if="lesson.finished">
       <p class="mt-4 text-sm text-slate-600">{{person.display_name}} さん　{{active.month}} 利用分</p>
@@ -423,21 +429,9 @@ onBeforeUnmount(()=>{
       </div>
      </template>
      <template v-else>
-      <div class="journey">
-       <p v-if="!lesson.results.length">ゴール　{{scenario[1]}}</p>
-       <div data-testid="resolution">
-        <div class="flex items-center flex-wrap gap-x-4">
-         <span>解決手順　{{doneCount}}/{{lesson.route.length}}完了・残り{{lesson.route.length-doneCount}}件</span>
-         <button v-if="lesson.route.length>3" type="button" class="text-blue-800" aria-controls="steps" :aria-expanded="allSteps" @click="allSteps=!allSteps">{{allSteps?'現在の作業だけ見る':'すべての手順を見る'}}</button>
-        </div>
-        <ol id="steps" :class="{spread:allSteps}">
-         <li v-for="item in visibleSteps" :key="item.id" :aria-current="['current','review'].includes(item.state)?'step':undefined" class="flex flex-wrap gap-x-4 py-1">
-          <span>{{({done:'完了',current:'いまここ',review:'明細の照合待ち',later:'未完了'})[stepState(item)]}}</span>
-          <span>{{milestones[item.id]}}</span>
-         </li>
-        </ol>
-       </div>
-      </div>
+      <Journey :situation="lesson.results.length?lesson.results.at(-1).text:scenario[0]" :task="scenario[1]"
+       :progress="doneCount+' / '+lesson.route.length+' 完了'"
+       :steps="lesson.route.map(item=>({title:milestones[item.id],state:stepState(item)}))" />
       <div class="billing-sheet mt-2 pt-2">
        <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center flex-wrap gap-x-4">
@@ -542,7 +536,7 @@ onBeforeUnmount(()=>{
          <div v-else-if="lesson.review" class="outcome" data-testid="practice-saved">
           <div ref="saved" role="status" tabindex="-1" aria-atomic="true" class="w-fit">
            <h4>{{lesson.id==='close'?'実績締め完了':(statement?'自動処理完了（模擬）　':'')+lesson.current}}</h4>
-           <p v-if="handoff(lesson)" class="bridge">{{handoff(lesson)}}</p>
+           <PracticeNote :text="handoff(lesson)" />
           </div>
           <button class="primary mt-4" data-testid="practice-continue" :disabled="busy" @click="save">{{continueLabel(lesson)}}</button>
          </div>
@@ -567,8 +561,6 @@ onBeforeUnmount(()=>{
  </div>
 </template>
 <style scoped>
-.journey {border-block:1px solid #dbe1eb;padding:.65rem 0;font-size:.9375rem;line-height:1.65}
-.journey [aria-current],summary span {color:var(--bill-action);font-weight:600}
 summary{cursor:pointer;min-height:44px;padding:.65rem 0}
 .voucher {margin:1rem auto;padding:1.2rem;max-width:32rem;border:1px solid #93a1b2;line-height:1.9}
 .voucher h4{text-align:center;letter-spacing:.13em;font-family:serif;font-size:1.2rem}
@@ -596,12 +588,8 @@ button:disabled {opacity:.6}
 .fields :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;min-height:44px}
 .lab .paper-link{display:none}
 .bridge{line-height:1.75;max-width:46em}
-#steps{display:flex;flex-wrap:wrap;gap:0 1.4rem}
-#steps.spread{display:grid}
-#steps li{align-items:baseline;column-gap:.65rem}
-#steps li>span:first-child{font-size:.875rem}
 @media(prefers-reduced-motion:no-preference){
- #steps.spread li:not([aria-current]),#lesson-map,.bridge{animation:show-context 160ms ease-out}
+ #lesson-map{animation:show-context 160ms ease-out}
  @keyframes show-context{from{opacity:.35;transform:translateY(-2px)}to{opacity:1;transform:none}}
 }
 dialog::backdrop{background:#14283a66}
