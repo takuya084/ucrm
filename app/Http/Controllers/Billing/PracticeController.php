@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
-use App\Services\Billing\Practice\{Courses,PracticeLab,PracticeOffice};
+use App\Services\Billing\Practice\{Courses,PracticeLab,PracticeOffice,PracticeDesk};
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -27,10 +27,13 @@ final class PracticeController extends Controller
             $op = $cmd['op'] ?? null;
             $keys = ['op','course','version'];
             if (!in_array($op,['start','variant','resume','submit','verify','restart','clear'],true)
-                || !is_string($cmd['course'] ?? null) || (!isset(Courses::PLAN[$cmd['course']]) && !isset(PracticeOffice::GROUPS[$cmd['course']]))
+                || !is_string($cmd['course'] ?? null) || (!isset(Courses::PLAN[$cmd['course']]) && !isset(PracticeDesk::TRACKS[$cmd['course']]) && !isset(PracticeOffice::GROUPS[$cmd['course']]))
                 || !is_string($cmd['version'] ?? null)) abort(422);
 
-            if (isset(PracticeOffice::GROUPS[$cmd['course']])) {
+            if (isset(PracticeDesk::TRACKS[$cmd['course']])) {
+                abort_unless(in_array($op,['start','resume','submit'],true),422);
+            }
+            if (isset(PracticeDesk::TRACKS[$cmd['course']]) || isset(PracticeOffice::GROUPS[$cmd['course']])) {
                 abort_unless(in_array($op,['start','resume','restart','submit'],true),422);
                 if ($op==='submit') {
                     abort_unless(is_string($cmd['step']??null) && is_string($cmd['child']??null)

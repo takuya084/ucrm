@@ -1,4 +1,5 @@
 <script setup>
+import PracticeDesk from './BillingPracticeDesk.vue'
 import Journey from './BillingPracticeJourney.vue'
 import PracticeNote from './BillingPracticeNote.vue'
 import {computed,ref,nextTick,onMounted,onBeforeUnmount} from 'vue'
@@ -25,6 +26,9 @@ const expanded=ref(false), paperDialog=ref(null)
 const work=ref(null), period=ref(''), child=ref(''), message=ref(null), panel=ref(null), fieldset=ref(null)
 const catalog=computed(()=>data.value?.catalog||{})
 const teams=group=>Object.entries(data.value.offices||{}).filter(([,item])=>group===groups[5])
+const desk=computed(()=>data.value?.desk)
+const deskPanel=ref(null)
+const workshops=section=>Object.entries(data.value?.workshops||{}).filter(([,item])=>item.section===section)
 const office=computed(()=>data.value?.office)
 const detailsOpen=ref(false)
 const lesson=computed(()=>data.value?.lesson)
@@ -179,8 +183,8 @@ async function request(body,recheck=false){
     if(latest.version!==data.value.version)throw Object.assign(Error('Conflict'),{response:{status:409}})
     pending.value=null
     error.value='保存は確認できませんでした。入力を残しています。内容を確認して再試行してください。'
-    if(!lesson.value&&!office.value)blocked.value=error.value
-    else if(!office.value)move(message)
+    if(!lesson.value&&!office.value&&!desk.value)blocked.value=error.value
+    else if(!office.value&&!desk.value)move(message)
     return
    }
    result=latest
@@ -200,7 +204,7 @@ async function request(body,recheck=false){
   }
   stopped.value=false
   resetForm()
-  if(office.value){error.value='';return}
+  if(office.value||desk.value){error.value='';return}
   if(body){
    if(lesson.value?.review){
     await move(saved)
@@ -220,14 +224,14 @@ async function request(body,recheck=false){
  }catch(e){
   const status=e.response?.status
   if(token!==epoch)return
-  if(status===422&&e.response.data.error&&(lesson.value||office.value)){
-   if(office.value){error.value=e.response.data.error;return}
+  if(status===422&&e.response.data.error&&(lesson.value||office.value||desk.value)){
+   if(office.value||desk.value){error.value=e.response.data.error;return}
    const field=lesson.value.fields.findIndex(f=>e.response.data.error.includes('「'+f.label+'」'))
    const index=match.value.points.findIndex(point=>point[3].includes(field))
    if(index>=0 && guideOn.value)selected.value=index
    feedback(e.response.data.error)
   }else{
-   if((pending.value||status===409||status===503)&&(lesson.value||office.value)&&![401,403,419].includes(status)){
+   if((pending.value||status===409||status===503)&&(lesson.value||office.value||desk.value)&&![401,403,419].includes(status)){
     blocked.value=status===409?'別の画面で更新されました。入力を確認してから保存状態を読み直してください。':'通信結果を確認できません。入力は残っています。再送せず保存状態を確認してください。'
     if(status===409)pending.value=null
     nextTick(()=>document.getElementById('check-save')?.focus())
@@ -246,7 +250,7 @@ async function request(body,recheck=false){
 function resolveSave(){
  if(busy.value)return
  if(pending.value)return request(pending.value.body,true)
- if((editing.value||office.value)&&!window.confirm('入力中の内容を破棄し、保存済みの状態を読み直しますか？'))return
+ if((editing.value||office.value||deskPanel.value?.dirty)&&!window.confirm('入力中の内容を破棄し、保存済みの状態を読み直しますか？'))return
  blocked.value=''
  request()
 }
@@ -313,6 +317,7 @@ function pause(){
  resetForm()
  data.value.lesson=null
  data.value.office=null
+ data.value.desk=null
  move(panel)
 }
 function save(){
@@ -368,8 +373,8 @@ onBeforeUnmount(()=>{
      <button type="button" id="check-save" class="billing-secondary" :disabled="busy" @click="resolveSave">{{pending?'保存状態を確認する':'保存状態を読み直す'}}</button>
     </div>
     <div :inert="blocked?true:undefined">
-    <div v-show="!lesson&&!office" class="pt-6" data-testid="course-list">
-     <h2 :ref="e=>{if(e&&!lesson&&!office)panel=e}" tabindex="-1" class="text-xl">練習を選ぶ</h2>
+    <div v-show="!lesson&&!office&&!desk" class="pt-6" data-testid="course-list">
+     <h2 :ref="e=>{if(e&&!lesson&&!office&&!desk)panel=e}" tabindex="-1" class="text-xl">練習を選ぶ</h2>
      <p class="mt-2 text-sm">{{t('practice_scope')}}</p>
      <p class="text-sm text-slate-600" data-testid="experience-private-note">{{t('private_note')}}</p>
      <section v-for="(group,level) in groups" :key="group" class="group">
@@ -392,6 +397,11 @@ onBeforeUnmount(()=>{
        <span class="state text-sm text-slate-600">{{item.active?'担当中':item.completed?'✓ 完了':'未練習'}}</span>
        <button type="button" class="billing-secondary" :aria-label="item.title+' '+actionName(item)" :disabled="busy" @click="request({op:item.active?'resume':'start',course:id})">{{actionName(item)}}</button>
       </div>
+      <div v-for="([id,item]) in workshops(level+1)" :key="id" :data-workshop="id" class="course border-b">
+       <div><h4>{{item.title}}</h4><p class="mt-1 text-sm text-slate-600">{{item.goal}}</p></div>
+       <span class="state text-sm">{{item.active?'練習中':item.completed?'✓ 完了':'未練習'}}</span>
+       <button type="button" class="billing-secondary" :aria-label="item.title+' '+actionName(item)" :disabled="busy" @click="request({op:item.active?'resume':'start',course:id})">{{actionName(item)}}</button>
+      </div>
      </section>
      <details v-if="Object.values(catalog).some(c=>c.completed)" class="mt-5 text-sm">
       <summary class="cursor-pointer py-2">完了記録の管理</summary>
@@ -402,6 +412,8 @@ onBeforeUnmount(()=>{
       </div>
      </details>
     </div>
+    <PracticeDesk v-if="desk" ref="deskPanel" :desk="desk" :assignment="data.workshops[desk.key]" :busy="busy" :error="error"
+     :category="groups[data.workshops[desk.key].section-1]" @send="request" @back="pause" @dismiss="error=''" />
     <PracticeOffice v-if="office" :assignment="data.offices[office.key]" :office="office" :busy="busy" :error="error"
      @send="request" @back="pause" @dismiss="error=''" @reset="restartOffice" />
     <section v-if="lesson" data-testid="practice-board" class="pt-4">

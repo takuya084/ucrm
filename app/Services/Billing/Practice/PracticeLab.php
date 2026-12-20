@@ -64,9 +64,11 @@ final class PracticeLab
                     return ['error'=>'練習の保存状態またはログインが変わりました。再読み込みしてから続けてください。','status'=>409];
                 }
                 $course = $command['course'];
-                $error = isset(PracticeOffice::GROUPS[$course])
-                    ? PracticeOffice::apply($state['runs'],$course,$command)
-                    : $this->transition($state['runs'], $course, $command);
+                $error = match (true) {
+                    isset(PracticeDesk::TRACKS[$course]) => PracticeDesk::apply($state['runs'],$course,$command),
+                    isset(PracticeOffice::GROUPS[$course]) => PracticeOffice::apply($state['runs'],$course,$command),
+                    default => $this->transition($state['runs'],$course,$command),
+                };
                 if ($error) return ['error'=>$error,'status'=>422];
                 if ($command['op'] !== 'resume') {
                     $state['proof'] = $proof;
@@ -91,6 +93,8 @@ final class PracticeLab
             }
             unset($item);
             return ['version'=>$stamp($state['version']), 'catalog'=>$all, 'recovered'=>$recovered,
+                'workshops'=>PracticeDesk::catalog($state['runs']),
+                'desk'=>isset(PracticeDesk::TRACKS[$course]) ? PracticeDesk::view($course,$state['runs'][$course]) : null,
                 'offices'=>PracticeOffice::catalog($state['runs']),
                 'office'=>isset(PracticeOffice::GROUPS[$course]) ? PracticeOffice::view($course,$state['runs'][$course]) : null,
                 'lesson'=>isset($all[$course]) && ($recovered || in_array($command['op'],['start','variant','resume','submit','verify','restart'],true))
