@@ -33,7 +33,7 @@ async function toggle(id){
  highlight.value=false
  selected.value=id===selected.value?'':id
  await nextTick()
- if(selected.value)detail.value?.focus()
+ if(selected.value)detail.value?.querySelector('h3')?.focus()
  else document.getElementById('assignment-'+id)?.focus()
 }
 async function pick(op){
@@ -87,13 +87,13 @@ onMounted(()=>title.value?.focus())
   <button type="button" v-for="r in desk.rows" :key="r.id" :id="'assignment-'+r.id" :disabled="busy"
    :aria-expanded="selected===r.id" :aria-controls="selected===r.id?'assignment-detail':undefined" @click="toggle(r.id)" class="summary">
    <span>{{r.name}}　{{r.month}}</span><span v-if="many">{{r.due}}</span>
-   <span>{{r.status}}</span><span :class="['hold','wait'].includes(r.statusKind)?'text-amber-900':'text-slate-600'">{{statusLabels[r.statusKind]}}</span>
+   <span>{{r.status}}</span><span v-if="r.statusKind!=='work'||r.pos" :class="['hold','wait'].includes(r.statusKind)?'text-amber-900':'text-slate-600'">{{statusLabels[r.statusKind]}}</span>
    <span>{{selected===r.id?'閉じる':r.form?'資料を開く':'履歴を見る'}}</span>
   </button>
  </div>
- <div v-if="row" :key="row.id" ref="detail" class="pane" tabindex="-1" id="assignment-detail" @keydown.esc.prevent="action?pick(''):toggle(row.id)">
+ <div v-if="row" :key="row.id" ref="detail" class="pane" id="assignment-detail" @keydown.esc.prevent="action?pick(''):toggle(row.id)">
   <div class="flex flex-wrap justify-between gap-2 items-center">
-   <h3>{{row.name}}　{{row.month}} 利用分　{{activeTitle}}</h3>
+   <h3 tabindex="-1">{{row.name}}　{{row.month}} 利用分　{{activeTitle}}</h3>
    <button v-if="row.form" type="button" :aria-pressed="highlight" @click="highlight=!highlight">{{highlight?'確認箇所は見ない':'確認箇所を見る'}}</button>
   </div>
   <div class="columns">
@@ -135,6 +135,9 @@ onMounted(()=>title.value?.focus())
 .desk h3{font-weight:600}
 .desk button,.desk summary{min-height:44px;overflow-wrap:anywhere;white-space:normal;text-align:left}
 button:not(.primary),summary{color:#174e99}
+.desk .primary{background:var(--bill-action);color:white;border-radius:6px;padding:.65rem 1rem;font-weight:600}
+.desk button:disabled{opacity:.65}
+.desk button:focus-visible,.desk h3:focus{outline:2px solid var(--bill-action);outline-offset:3px}
 .summary{display:flex;width:100%;align-items:center;flex-wrap:wrap;gap:.55rem 1rem;padding:.8rem 0}
 .summary span:first-child{font-weight:600;color:#233345}
 .summary span:not(:first-child,:last-child){color:#526478}
