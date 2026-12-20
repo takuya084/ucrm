@@ -2918,6 +2918,8 @@ async function runOffice(page,mixed,snap=async()=>{}){
    await action('p4','calc',null,true)
    await action('p4','hold')
    await action('p3','track')
+   const advice=(await lab.innerText()).match(/ほかの児童を(?:先に)?進められます/g)??[]
+   if(advice.length!==1)throw Error('expected one handoff while awaiting the result')
    await snap('waiting')
    await action('p2','renew','2026-07-01')
    await action('p2','calc')

@@ -133,7 +133,7 @@ onMounted(()=>{if(props.office.finished)notice.value=officeMessage(props.office,
       </form>
       <details class="my-3 text-sm" :key="row.done.length"><summary>ヒントを見る</summary>{{row.hint}}</details>
      </template>
-     <p v-else-if="row.wait">{{remaining.some(r=>r.id!==row.id&&!r.wait)?'この児童は資料待ちです。ほかの児童を進められます。':'次の資料が必要です。'}}</p>
+     <p v-else-if="row.wait && !notice">{{remaining.some(r=>r.id!==row.id&&!r.wait)?'この児童は資料待ちです。ほかの児童を進められます。':'次の資料が必要です。'}}</p>
      <p v-else-if="row.held">回答を受けた職員に、原本と利用日数の再確認を引き継ぎます。</p>
      <p v-if="error" role="alert" tabindex="-1" :ref="el=>message=el" class="text-red-800 py-2">{{error}}</p>
      <button class="text-blue-800" :disabled="busy" @click="change(row.id)">児童一覧へ戻る</button>
