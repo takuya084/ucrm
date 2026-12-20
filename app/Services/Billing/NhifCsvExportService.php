@@ -9,7 +9,7 @@ use App\Models\ExternalFacility;
 use App\Models\Facility;
 use App\Services\Billing\Nhif\NhifClaimBasis;
 use App\Services\Billing\Nhif\NhifExchangeFileBuilder;
-use App\Services\TransportEvidence;
+use App\Services\Billing\Nhif\PerformanceRecordMap;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -300,8 +300,16 @@ class NhifCsvExportService
     private function addPerformanceRecords($builder, BillingDetail $detail, Facility $facility, string $serviceYm, string $yearMonth): void
     {
         $cert     = $this->cert($detail);
-        $typeCode = self::SERVICE_TYPE_CODES[$detail->service_type] ?? '';
         $formType = self::FORM_TYPE_CODES[$detail->service_type] ?? '';
+        $houday   = $formType === '0501';
+
+        // 加算ごとの記載項目・集計方法（PerformanceRecordMap）。判定できない加算・実施記録のない加算は出力しない
+        $map = app(PerformanceRecordMap::class);
+        $issues = $map->issues($detail, $yearMonth);
+        if ($issues !== []) {
+            IssueCatalog::raise($issues[0]['code'], $issues[0]['values'] + ['month' => $yearMonth]);
+        }
+        $record = $map->build($detail, $yearMonth, $formType);
 
         // 日単位にまとめる（daily_service_records はサービスコード単位のため usage_record でグループ化）
         $byUsage = $detail->dailyServiceRecords
@@ -309,29 +317,21 @@ class NhifCsvExportService
             ->groupBy('usage_record_id')
             ->sortBy(fn ($rows) => $rows->first()->usageRecord->date);
 
-        $totalHours   = 0.0;
-        $transport    = 0;
-        $extensionDays = 0;
-        $dailyRows    = [];
+        $totalHours = 0.0;
+        $dailyRows  = [];
 
-        foreach ($byUsage as $rows) {
+        foreach ($byUsage as $usageId => $rows) {
             $usage    = $rows->first()->usageRecord;
             $isAbsent = $usage->status === 'absent_notice';
-            $snapshot=$rows->first(fn($r)=>$r->calculation_snapshot!==null)?->calculation_snapshot;
-            $hours = $isAbsent ? null : round(($snapshot['base_minutes']??app(BillingTimeAssessment::class)->assess($usage,$detail->service_type)['base_minutes'])/60,2);
-            $extension = $rows->first(fn ($r) => $r->is_extension);
-            $pickup = TransportEvidence::performed($usage, 'pickup');
-            $dropoff = TransportEvidence::performed($usage, 'dropoff');
+            $snapshot = $rows->first(fn ($r) => $r->calculation_snapshot !== null)?->calculation_snapshot;
+            $hours    = $isAbsent ? null : round(($snapshot['base_minutes'] ?? app(BillingTimeAssessment::class)->assess($usage, $detail->service_type)['base_minutes']) / 60, 2);
+            $items    = $record['days'][$usageId] ?? [];
 
             if (!$isAbsent) {
                 $totalHours += $hours ?? 0;
-                $transport  += (int) $pickup + (int) $dropoff;
-                if ($extension) {
-                    $extensionDays++;
-                }
             }
 
-            // 明細情報レコード（02・全113項目）
+            // 明細情報レコード（02・全113項目）。0301・0501 で「空白（不要）」の項目は設定しない（対応表(6)）
             $dailyRows[] = $this->record(113, [
                 1   => 'K611',
                 2   => '02',
@@ -344,15 +344,12 @@ class NhifCsvExportService
                 14  => $isAbsent ? null : NhifExchangeFileBuilder::hhmm($usage->check_in_time),
                 15  => $isAbsent ? null : NhifExchangeFileBuilder::hhmm($usage->check_out_time),
                 16  => $hours !== null ? NhifExchangeFileBuilder::scaled($hours, 2) : null,
-                21  => $pickup ? 1 : null,
-                22  => $dropoff ? 1 : null,
-                34  => $isAbsent ? null : (($detail->service_type==='houday' ? \App\Services\SchoolDayCalendar::value($usage->facility_id,$usage->child_id,$usage->date->format('Y-m-d')) : $usage->is_school_day) ? '1' : '2'), // 提供形態: 1=授業終了後, 2=休業日
-                36  => $isAbsent ? '8' : null,                                 // サービス提供の状況: 8=欠席（欠席時対応加算）
-                111 => $extension && !$isAbsent ? $this->extensionTier($extension) : null,
-            ]);
+                // 提供形態: 1=授業終了後, 2=休業日（0501のみ）
+                34  => $isAbsent || !$houday ? null : ((\App\Services\SchoolDayCalendar::value($usage->facility_id, $usage->child_id, $usage->date->format('Y-m-d'))) ? '1' : '2'),
+            ] + $items);
         }
 
-        // 基本情報レコード（01・全172項目）
+        // 基本情報レコード（01・全172項目）。算定日数(37)・施設種類(111)は 0301・0501 で「空白（不要）」（対応表(5)）
         $builder->addRecord($this->record(172, [
             1   => 'K611',
             2   => '01',
@@ -362,11 +359,7 @@ class NhifCsvExportService
             6   => $cert['certificate_number'],
             7   => $formType,
             19  => NhifExchangeFileBuilder::scaled($totalHours, 2), // 算定時間数計
-            34  => $transport ?: null,                              // 送迎加算（片道回数）
-            37  => (int) $detail->total_days,                       // 算定日数
-            111 => $typeCode,                                       // 施設種類
-            170 => $extensionDays ?: null,                          // 延長支援加算（回）
-        ]));
+        ] + $record['totals']));
 
         foreach ($dailyRows as $row) {
             $builder->addRecord($row);
@@ -504,21 +497,6 @@ class NhifCsvExportService
     /**
      * 延長支援加算の区分（1: 30分〜1時間未満等 / 2: 1時間以上2時間未満 / 3: 2時間以上）
      */
-    private function extensionTier($dailyRecord): string
-    {
-        if($dailyRecord->calculation_snapshot){return match($dailyRecord->calculation_snapshot['extension_tier']??null){'long'=>'3','standard'=>'2',default=>'1'};}
-        $name = mb_convert_kana($dailyRecord->serviceCodeMaster?->service_name ?? '', 'n');
-
-        if (str_contains($name, '2時間以上')) {
-            return '3';
-        }
-        if (str_contains($name, '1時間以上')) {
-            return '2';
-        }
-
-        return '1';
-    }
-
     private function capDetailFacilityCode($capDetail, Facility $managingFacility): string
     {
         if ($capDetail->is_managing_facility) {
