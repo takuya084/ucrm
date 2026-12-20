@@ -134,6 +134,14 @@ class BillingExportBundleService
         $performanceCsvPath = $this->csv->generatePerformanceRecordCsv($period);
         $capCsvPath         = $this->csv->generateCapManagementCsv($facility->id, $period->year_month,$period->claimChildIds,$period->processingMonth);
 
+        // 最終照合: 生成したCSVを読み直し、帳票間と元データを照合する。一致しなければ提出用ファイルを残さない
+        $mismatches = app(\App\Services\Billing\Nhif\SubmissionReconciler::class)->reconcile($period, $billingCsvPath, $performanceCsvPath, $capCsvPath);
+        if ($mismatches !== []) {
+            Storage::disk('local')->delete(array_filter([$billingCsvPath, $performanceCsvPath, $capCsvPath]));
+            \App\Models\AuditLog::record('billing.bundle_reconcile_failed', $period, null, ['checks' => array_column($mismatches, 'check'), 'child_ids' => array_values(array_unique(array_filter(array_column($mismatches, 'child_id'))))]);
+            IssueCatalog::raise($mismatches[0]['code'], $mismatches[0]['values']);
+        }
+
         // ZIP にまとめる
         $zipRelative = "billing_csv/{$baseName}_".\Illuminate\Support\Str::uuid().".zip";
         $zipAbsolute = Storage::disk('local')->path($zipRelative);

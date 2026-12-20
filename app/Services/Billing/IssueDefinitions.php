@@ -1583,6 +1583,17 @@ final class IssueDefinitions
         'prevent' => '月遅れ請求は、提供月の仕様を確認してから作成しましょう。',
         'blocks' => 'submission',
     ],
+    'nhif_reconcile_mismatch' => [
+        'text' => '提出用ファイルを読み直したところ、{check}が一致しませんでした。',
+        'category' => 'guard',
+        'title' => '提出用ファイルの最終照合',
+        'why' => '請求書・明細書・実績記録票・上限額管理結果票の間や、請求データとの間で数字が違うと、審査で返戻になります。',
+        'fix_label' => '請求ボードで確認',
+        'fix' => 'billing_calculation',
+        'after' => '提出用ファイルは作られていません。計算し直してから、もう一度提出準備をしてください。',
+        'prevent' => '請求データは請求ボードの計算から作り、明細を手で直さないようにしましょう。',
+        'blocks' => 'submission',
+    ],
     'nhif_cap_result_not_needed' => [
         'text' => '{month}は上限額管理結果票を送る対象がありません。',
         'category' => 'workflow',
