@@ -45,6 +45,7 @@ class BillingExportBundleService
         }
 
         $basis = app(\App\Services\Billing\Nhif\NhifClaimBasis::class);
+        $records = app(\App\Services\Billing\Nhif\PerformanceRecordMap::class);
         foreach ($period->billingDetails as $detail) {
             $child = $detail->child;
             $cert  = $detail->recipientCertificate;
@@ -87,6 +88,11 @@ class BillingExportBundleService
             $detail->setRelation('billingPeriod', $period);
             foreach ($basis->forExport($detail)['issues'] as $issue) {
                 $warnings[] = IssueCatalog::warning($issue['code'], $issue['values'], 'error', ['child_id' => $detail->child_id, 'month' => $period->year_month, 'certificate_id' => $detail->recipient_certificate_id]);
+            }
+
+            // 実績記録票（K611）: 算定した加算ごとの記載項目・集計方法・日ごとの実施記録
+            foreach ($records->issues($detail, $period->year_month) as $issue) {
+                $warnings[] = IssueCatalog::warning($issue['code'], $issue['values'] + ['month' => $period->year_month], 'error', ['child_id' => $detail->child_id, 'month' => $period->year_month, 'date' => $issue['values']['date'] ?? null]);
             }
         }
 

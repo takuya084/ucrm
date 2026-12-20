@@ -85,6 +85,9 @@ class NhifCsvExportServiceTest extends TestCase
         $this->createCode('631000', 604, 'base', ['day_type' => 'school_day', 'max_capacity' => 10]);
         // 欠席時対応加算
         $this->createCode('636300', 94, 'addition', ['absent_with_notice' => true], enable: true);
+        // 送迎加算（往路・復路。実績記録票の送迎欄は算定した送迎加算と一致させる）
+        $this->createCode('636240', 54, 'addition', ['requires_pickup' => true], enable: true);
+        $this->createCode('636241', 54, 'addition', ['requires_dropoff' => true], enable: true);
     }
 
     private function createCode(string $code, int $units, string $category, array $conditions, bool $enable = false): ServiceCodeMaster
@@ -271,8 +274,9 @@ class NhifCsvExportServiceTest extends TestCase
         $this->assertSame('0501', $data[6]);
         $this->assertSame('400', $data[18]);   // 算定時間数計
         $this->assertSame('2', $data[33]);     // 送迎加算（片道）
-        $this->assertSame('2', $data[36]);     // 算定日数
-        $this->assertSame('63', $data[110]);   // 施設種類
+        // 算定日数(37)・施設種類(111)は、入力必須項目と様式の対応表(5)【令和6年4月以降】で 0501 は「空白（不要）」
+        $this->assertSame('', $data[36]);
+        $this->assertSame('', $data[110]);
 
         // 明細情報レコード（出席日）: 日付・時刻HHMM・算定時間数・送迎・提供形態
         $daily = collect($rows)->filter(fn ($r) => ($r[2] ?? null) === 'K611' && ($r[3] ?? null) === '02')->values();
