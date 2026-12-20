@@ -38,7 +38,7 @@ const sections=computed(()=>{
     <tr v-if="part"><th scope="rowgroup" class="part" :colspan="paper[1].length">{{part}}</th></tr>
     <tr v-for="(line,n) in rows" :key="n" :data-match="selected?.includes(line) || undefined">
      <component :is="i===0?'th':'td'" v-for="(cell,i) in line" :key="i" :scope="i===0?'row':undefined">
-      <span v-if="i===0&&selected?.includes(line)" class="pointer"><span class="sr-only">比較中 </span><span aria-hidden="true">› </span></span>{{cell}}
+      <span v-if="i===0&&selected?.includes(line)" class="pointer"><span class="sr-only">比較中 </span></span>{{cell}}
      </component>
     </tr>
    </tbody>
@@ -64,6 +64,6 @@ thead th,.part{background:#f4f6f9;font-size:.875rem;color:#47556a}
 .notice td{font-weight:500}
 .basis td{color:#344256}
 [data-match]{background:#edf4ff;box-shadow:inset 3px 0 #215fc1;color:#143e79}
-.pointer{font-weight:bold}
+[data-match] th{font-weight:600;border-left:3px solid currentColor}
 @media(max-width:900px){td,th{padding:.55rem .25rem}.statement,.agency,.certificate,.notice{padding:.5rem}}
 </style>

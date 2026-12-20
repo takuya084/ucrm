@@ -19,17 +19,17 @@ final class PracticeLab
         $this->directory ??= storage_path('app/billing-lessons');
     }
 
-    public function read(string $owner, string $session): array
+    public function read(string $owner, string $session, ?string $receipt = null): array
     {
-        return $this->access($owner, $session, null);
+        return $this->access($owner, $session, null, $receipt);
     }
 
-    public function apply(string $owner, string $session, array $command): array
+    public function apply(string $owner, string $session, array $command, ?string $receipt = null): array
     {
-        return $this->access($owner, $session, $command);
+        return $this->access($owner, $session, $command, $receipt);
     }
 
-    private function access(string $owner, string $session, ?array $command): array
+    private function access(string $owner, string $session, ?array $command, ?string $receipt = null): array
     {
         $dir = $this->directory;
         if (!is_dir($dir) && !@mkdir($dir,0700,true) && !is_dir($dir)) {
@@ -54,7 +54,11 @@ final class PracticeLab
                 }
             }
             $stamp = fn ($version) => hash_hmac('sha256',$subject.'|'.$session.'|'.$version,config('app.key'));
-            $course = null;
+            // A lost response can be read back without replaying the operation.
+            // Only the last commit by this owner in this login can match.
+            $proof = $receipt === null ? null : $stamp('receipt:'.$receipt);
+            $recovered = $command === null && $proof !== null && hash_equals($state['proof'] ?? '', $proof);
+            $course = $recovered ? $state['last_course'] : null;
             if ($command !== null) {
                 if (!hash_equals($stamp($state['version']),$command['version'])) {
                     return ['error'=>'練習の保存状態またはログインが変わりました。再読み込みしてから続けてください。','status'=>409];
@@ -65,6 +69,8 @@ final class PracticeLab
                     : $this->transition($state['runs'], $course, $command);
                 if ($error) return ['error'=>$error,'status'=>422];
                 if ($command['op'] !== 'resume') {
+                    $state['proof'] = $proof;
+                    $state['last_course'] = $command['op'] === 'clear' ? null : $course;
                     $state['version'] = bin2hex(random_bytes(16));
                     $data = Crypt::encryptString(json_encode($state, JSON_THROW_ON_ERROR));
                     $temp = $path.'.'.$state['version'];
@@ -84,10 +90,10 @@ final class PracticeLab
                 $item['active'] = isset($run['at']);
             }
             unset($item);
-            return ['version'=>$stamp($state['version']), 'catalog'=>$all,
+            return ['version'=>$stamp($state['version']), 'catalog'=>$all, 'recovered'=>$recovered,
                 'offices'=>PracticeOffice::catalog($state['runs']),
                 'office'=>isset(PracticeOffice::GROUPS[$course]) ? PracticeOffice::view($course,$state['runs'][$course]) : null,
-                'lesson'=>isset($all[$course]) && in_array($command['op'],['start','variant','resume','submit','verify','restart'],true)
+                'lesson'=>isset($all[$course]) && ($recovered || in_array($command['op'],['start','variant','resume','submit','verify','restart'],true))
                     ? $this->view($course,$state['runs'][$course]) : null];
         } finally {
             fclose($lock);

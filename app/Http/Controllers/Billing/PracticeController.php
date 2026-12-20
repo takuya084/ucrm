@@ -18,8 +18,10 @@ final class PracticeController extends Controller
         ]);
         abort_unless($request->header('X-Ucrm-Practice') === '1',403);
         abort_if($request->query->count() || !$request->expectsJson(),400);
+        $receipt = $request->header('X-Practice-Receipt');
+        abort_if($receipt !== null && !preg_match('/^[a-f0-9]{32}$/D', $receipt), 422);
         try {
-            if ($request->isMethod('get')) return $respond($lab->read($owner,$session));
+            if ($request->isMethod('get')) return $respond($lab->read($owner,$session,$receipt));
             abort_unless($request->isJson(),415);
             $cmd = $request->json()->all();
             $op = $cmd['op'] ?? null;
@@ -49,7 +51,7 @@ final class PracticeController extends Controller
                 }
             }
             abort_if(array_diff(array_keys($cmd),$keys) || array_diff($keys,array_keys($cmd)),422);
-            return $respond($lab->apply($owner,$session,$cmd));
+            return $respond($lab->apply($owner,$session,$cmd,$receipt));
         } catch (HttpExceptionInterface $e) {
             throw $e;
         } catch (\Throwable $e) {

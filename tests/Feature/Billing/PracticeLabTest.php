@@ -250,6 +250,24 @@ class PracticeLabTest extends TestCase
         $this->getJson(self::URL,self::HEADERS)->assertUnauthorized();
     }
 
+    public function test_response_loss_can_be_checked_once_without_replaying_or_changing_progress(): void
+    {
+        $header=self::HEADERS+['X-Practice-Receipt'=>str_repeat('a',32)];
+        $cmd=['op'=>'start','course'=>'basics','version'=>$this->read()['version']];
+        $current=$this->postJson(self::URL,$cmd,$header)->assertOk()->json();
+        $recovered=$this->getJson(self::URL,$header)->assertOk()->assertJsonPath('recovered',true)->json();
+        $this->assertSame($current['version'],$recovered['version']);
+        $this->assertSame($current['lesson'],$recovered['lesson']);
+        $this->assertNull($this->read()['lesson']);
+        $this->getJson(self::URL,self::HEADERS+['X-Practice-Receipt'=>'invalid'])->assertStatus(422);
+        $this->actingAs($this->second);
+        $this->getJson(self::URL,$header)->assertOk()->assertJsonPath('recovered',false)->assertJsonPath('lesson',null);
+        $this->actingAs($this->first);
+        $this->send($cmd,409);
+        $this->send(['op'=>'start','course'=>'month_team','version'=>$current['version']]);
+        $this->getJson(self::URL,$header)->assertOk()->assertJsonPath('recovered',false)->assertJsonPath('lesson',null);
+    }
+
     public function test_monthly_summary_keeps_remaining_dates_and_independent_checks(): void
     {
         $data=$this->read();

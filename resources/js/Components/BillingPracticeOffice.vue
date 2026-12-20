@@ -1,5 +1,6 @@
 <script setup>
 import {computed,ref,nextTick,onMounted,watch} from 'vue'
+import {officeMessage} from '@/billing/practiceNavigation.mjs'
 import {useBillingDraft} from '@/billing/useBillingDraft'
 
 const props=defineProps({office:Object,assignment:Object,busy:Boolean,error:String})
@@ -16,7 +17,7 @@ const impacts={
  back:'返戻理由を残し、証の訂正に戻ります。',notify:'給付費の代理受領を知らせた記録を残します。'
 }
 const rowId=ref(''),choice=ref(''),value=ref(''),notice=ref('')
-const heading=ref(),form=ref(),message=ref(),result=ref()
+const heading=ref(),form=ref(),message=ref()
 const selected=computed(()=>props.office.rows.find(r=>r.id===rowId.value))
 const action=computed(()=>props.office.actions[choice.value])
 const remaining=computed(()=>props.office.rows.filter(r=>!r.settled))
@@ -26,6 +27,13 @@ function clear(){
  choice.value=''
  value.value=''
  emit('dismiss')
+}
+function leaveRow(el,done){
+ el.inert=true
+ // A switch replaces the old controls immediately, even during a rapid series of clicks.
+ if(rowId.value || matchMedia('(prefers-reduced-motion: reduce)').matches || !el.animate)return done()
+ const animation=el.animate([{opacity:1},{opacity:0}],{duration:150})
+ animation.finished.then(done,done)
 }
 function change(id){
  if(!mayLeave())return
@@ -55,16 +63,18 @@ function send(advance=false){
 function back(){if(mayLeave())emit('back')}
 function restart(){if(mayLeave())emit('reset')}
 watch(()=>props.office,(office,old)=>{
- const label=old.rows.find(r=>r.id===rowId.value)?.name
  const event=office.date!==old.date
- notice.value=event?'日付が変わりました。届いた資料を確認してください。':
-  action.value?label+'　'+action.value[1]+' → '+selected.value.status:''
- if(event||!notice.value||office.finished||selected.value?.settled)rowId.value=''
+ notice.value=officeMessage(office,old,rowId.value)
+ if(event||office.finished||selected.value?.settled)rowId.value=''
  clear()
- nextTick(()=>(notice.value?result:heading).value?.focus())
+ nextTick(()=>{
+  const elem=notice.value?document.querySelector('[data-testid=team-result]'):document.getElementById('team-'+rowId.value)
+  elem?.focus({preventScroll:true})
+  elem?.scrollIntoView({block:'nearest'})
+ })
 })
 watch(()=>props.error,async text=>{if(text){await nextTick();message.value?.focus()}})
-onMounted(()=>heading.value?.focus())
+onMounted(()=>{if(props.office.finished)notice.value=officeMessage(props.office,props.office);heading.value?.focus()})
 </script>
 <template>
 <section class="office py-4" data-testid="office">
@@ -88,8 +98,7 @@ onMounted(()=>heading.value?.focus())
   <button v-if="office.canAdvance" class="billing-secondary" :disabled="busy||!!choice" @click="send(true)">{{office.event}}の資料を受け取る</button>
  </div>
  <p v-if="error&&!selected" role="alert" class="text-red-800">{{error}}</p>
- <p v-if="notice" ref="result" tabindex="-1" role="status" class="text-emerald-800 py-2" data-testid="team-result" style="margin-block: 1rem; width:fit-content">{{notice}}</p>
- <p v-if="office.finished" class="mb-4">{{mixed?'再受付分は審査待ちです。保留分は自治体の回答後に元の利用月で再確認します。支払決定分は入金照合へ。':'2人とも保護者と国保連の入金を照合し、通知書の配布まで記録しました。'}}</p>
+ <p v-if="notice&&!rowId" tabindex="-1" role="status" aria-atomic="true" class="py-2 mb-3" data-testid="team-result">{{notice}}</p>
  <div class="grouping border-y">
   <div class="case-row table-heading text-sm text-slate-600 border-b" aria-hidden="true">
    <span>児童</span><span>工程</span><span>現在の状況</span><span>個別対応</span>
@@ -100,13 +109,14 @@ onMounted(()=>heading.value?.focus())
     <span>{{row.status}}</span>
     <span :class="row.wait||row.held?'text-amber-900':row.settled?'text-slate-600':'text-blue-800'">{{row.held?'保留':row.wait||(row.settled?'担当分完了':'資料を照合')}} {{rowId===row.id?'−':'＋'}}</span>
    </button>
-   <div v-if="rowId===row.id" :id="'record-'+row.id" class="case-detail" @keydown.esc.prevent="change(row.id)">
+   <Transition :css="false" @leave="leaveRow" @before-enter="el=>el.inert=false"><div v-if="rowId===row.id" :id="'record-'+row.id" class="case-detail" @keydown.esc.prevent="change(row.id)">
     <div>
      <h3 class="mb-2">7月分　{{row.name}}さんの資料</h3>
      <dl><div v-for="(v,k) in row.paper" :key="k" class="border-b py-2"><dt class="text-slate-600 text-sm">{{k}}</dt><dd>{{v}}</dd></div></dl>
      <details v-if="row.done.length" class="text-sm mt-3"><summary>操作履歴</summary><ol><li v-for="key in row.done" :key="key">{{office.actions[key][1]}}</li></ol></details>
     </div>
     <div>
+     <p v-if="notice&&rowId===row.id" role="status" tabindex="-1" aria-atomic="true" class="py-2 mb-3" data-testid="team-result">{{notice}}</p>
      <template v-if="row.actions.length">
       <h3 class="mb-2">この児童に必要な操作</h3>
       <div v-if="!choice" class="grid gap-2">
@@ -118,17 +128,17 @@ onMounted(()=>heading.value?.focus())
        <p v-if="impacts[choice]" class="my-2 text-sm">{{impacts[choice]}}</p>
        <div class="flex gap-3 flex-wrap mt-3">
         <button type="submit" class="primary" :disabled="busy">{{action[1]}}</button>
-        <button type="button" :disabled="busy" @click="pick('')">選び直す</button>
+        <button type="button" :disabled="busy" @click="pick('')">戻る</button>
        </div>
       </form>
-      <details class="my-3 text-sm"><summary>ヒントを見る</summary>{{row.hint}}</details>
+      <details class="my-3 text-sm" :key="row.done.length"><summary>ヒントを見る</summary>{{row.hint}}</details>
      </template>
-     <p v-else-if="row.wait">次の資料が届くまで、ほかの児童を進められます。</p>
+     <p v-else-if="row.wait">{{remaining.some(r=>r.id!==row.id&&!r.wait)?'この児童は資料待ちです。ほかの児童を進められます。':'次の資料が必要です。'}}</p>
      <p v-else-if="row.held">回答を受けた職員に、原本と利用日数の再確認を引き継ぎます。</p>
      <p v-if="error" role="alert" tabindex="-1" :ref="el=>message=el" class="text-red-800 py-2">{{error}}</p>
      <button class="text-blue-800" :disabled="busy" @click="change(row.id)">児童一覧へ戻る</button>
     </div>
-   </div>
+   </div></Transition>
   </article>
  </div>
  <button :disabled="busy" class="my-3 text-sm text-slate-600" @click="restart">この担当演習をやり直す</button>
