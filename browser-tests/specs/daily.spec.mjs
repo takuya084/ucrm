@@ -2614,7 +2614,12 @@ test('practice lab completes every exercise via the shared grid and checks resul
         await expect(lab.getByTestId('practice-paper')).toContainText('9,000円')
         await expect(lab.getByTestId('practice-paper')).toContainText('1,000円')
       }
-      if(id==='attendance')await expect(lab.getByTestId('practice-sheet')).toContainText('14:30')
+      if(id==='attendance'){
+        await expect(lab.getByTestId('practice-register')).toContainText('14:30')
+        const sheet=lab.getByTestId('practice-sheet')
+        for(const text of ['3日分登録済み','7/6 未登録','7/7 未登録','未締め','開始前に照合済み','開始前に確認済み'])await expect(sheet).toContainText(text)
+        await expect(sheet).not.toContainText('14:30')
+      }
       if(id==='proxy')await expect(lab.getByTestId('practice-sheet')).toContainText('代理受領通知配布済み')
       await lab.getByTestId('practice-continue').click()
       await expect(result).toHaveCount(0)
@@ -2757,6 +2762,11 @@ test('practice lab changes the evidence and learner target for a second case wit
   for(const [name,amount] of [['青木 そら','10,000円'],['白井 ひなた','12,000円']]){
     for(const id of ['close','calculate']){
       const inspect=lab.getByRole('article',{name}).locator('[data-task=inspect-'+id+']')
+      await expect(inspect).toHaveAttribute('aria-expanded','true')
+      await inspect.press('Enter')
+      await expect(inspect).toHaveAttribute('aria-expanded','false')
+      await expect(inspect).toBeFocused()
+      await expect(lab.getByTestId('practice-paper')).toHaveCount(0)
       await inspect.press('Enter')
       await expect(lab.getByTestId('practice-task')).toBeFocused()
       await expect(lab.getByTestId('practice-task')).toContainText(name)
@@ -2783,8 +2793,10 @@ test('practice lab pairs the same day and amount without treating guidance as a 
   const lab=page.getByTestId('practice-board')
   const task=lab.locator('[data-task=exercise-close]')
   await expect(task).toHaveText('実績締めの確認へ')
-  await expect(lab.getByTestId('course-goal')).toHaveText('原簿と登録内容を照合し、実績を締めて請求を計算してください。')
-  await expect(lab.locator('[data-task=inspect-close]')).toContainText('未締め・照合へ')
+  await expect(lab.getByTestId('course-goal')).toHaveText('月が替わり、2日分の実績が未締めです。')
+  await expect(lab.locator('.journey')).toContainText('総費用と給付・負担の内訳が締めた実績に合う')
+  await expect(lab.getByTestId('resolution')).toContainText('0/2完了・残り2件')
+  await expect(lab.locator('[data-task=inspect-close]')).toContainText('未締め・閉じる')
   await expect(lab.getByTestId('practice-rule')).toContainText('違えば締めず')
   await expect(lab.getByTestId('practice-rule')).toContainText('片方だけ')
   for(const key of ['practice-paper','practice-register']){
@@ -2809,7 +2821,7 @@ test('practice lab pairs the same day and amount without treating guidance as a 
     return Math.max(p.left-b.right,p.top-b.bottom)
   })
   expect(gap).toBeGreaterThanOrEqual(8)
-  await lab.getByText('ガイドを閉じる').click()
+  await lab.getByText('強調を外す').click()
   await expect(lab.locator('[data-match]')).toHaveCount(0)
   await task.press('Enter')
   await expect(lab.locator('[type=submit]')).toHaveText('実績を締める')
@@ -2824,4 +2836,154 @@ test('practice lab pairs the same day and amount without treating guidance as a 
     await pair(name)
   }
   expect(writes).toHaveLength(3)
+})
+
+async function runOffice(page,mixed,snap=async()=>{}){
+ const team=mixed?'mixed_team':'month_team'
+ const lab=page.getByTestId('office')
+ const entry=page.locator('[data-team='+team+'] button')
+ await entry.press('Enter')
+ await lab.waitFor()
+ const row=id=>lab.locator('#team-'+id)
+ const ensure=async id=>{
+   if(await row(id).getAttribute('aria-expanded')!=='true')await row(id).press('Enter')
+ }
+ const action=async(id,key,value,wrong=false)=>{
+   await ensure(id)
+   await lab.locator('[data-operation='+key+']').press('Enter')
+   const form=lab.locator('form')
+   if(value)await form.locator('input').fill(value)
+   const pending=page.waitForResponse(r=>r.url().endsWith('/billing/practice/lab')&&r.request().method()==='POST')
+   await form.locator('[type=submit]').press('Enter')
+   if((await pending).status()!==(wrong?422:200))throw Error(id+' '+key)
+   if(wrong){
+     await lab.getByRole('alert').waitFor()
+     if(value && await form.locator('input').inputValue()!==value)throw Error('lost draft')
+     if(value)page.once('dialog',d=>d.accept())
+     await form.getByText('選び直す').click()
+   }
+   await form.waitFor({state:'detached'})
+ }
+ const advance=async()=>{
+   const button=lab.getByRole('button',{name:/の資料を受け取る/})
+   await button.press('Enter')
+   await button.waitFor({state:'detached'})
+ }
+ if(await lab.locator('article').count()!==(mixed?8:2))throw Error('office count')
+ await snap(team+'-open')
+ if(mixed){
+   await action('p4','calc',null,true)
+   await action('p4','hold')
+   await action('p3','track')
+   await snap('waiting')
+   await action('p2','renew','2026-07-01')
+   await action('p2','calc')
+   await action('p1','time','17:00')
+   await action('p1','close')
+   await action('p1','calc')
+ }else{
+   for(const id of ['p2','p1']){
+    await action(id,'close')
+    await action(id,'calc')
+   }
+   await ensure('p2')
+   await snap('mismatch')
+   await action('p2','days','2026-07-03',true)
+   await action('p2','days','2026-07-04')
+   await action('p2','recalc')
+ }
+ const ids=mixed?['p1','p8','p7','p2','p5','p6']:['p1','p2']
+ const prepare=async id=>{
+   await action(id,'inspect','2')
+   await action(id,'finalize')
+   await action(id,'file')
+ }
+ for(const id of ids)await prepare(id)
+ await lab.getByText('練習一覧に戻る').click()
+ await page.reload()
+ await entry.press('Enter')
+ await advance()
+ if(mixed){
+   await action('p3','cap','600')
+   await prepare('p3')
+   ids.push('p3')
+ }
+ for(const id of ids)await action(id,'send','J-'+id+'.zip')
+ await advance()
+ for(const id of ids)await action(id,'accept','2026-08-08')
+ if(mixed){
+   await advance()
+   await ensure('p5')
+   await snap('returned')
+   await action('p5','back','R-05')
+   await action('p5','fix','0000000156')
+   await action('p5','recalc')
+   await action('p5','recheck','2')
+   await action('p5','refinal')
+   await action('p5','refile')
+   await advance()
+   await action('p5','resend','R-p5.zip')
+   await action('p5','again','2026-09-15')
+   if(!(await row('p4').innerText()).includes('保留'))throw Error('hold lost')
+ }else{
+   for(const id of ids)await action(id,'invoice')
+   await advance()
+   for(const id of ids)await action(id,'deliver','2026-08-10')
+   await action('p2','paid','1200')
+   await advance()
+   await action('p1','grant','9000')
+   await action('p2','grant','10800')
+   await advance()
+   for(const id of ids)await action(id,'notify','2026-09-16')
+   if(await lab.getByText('担当演習完了').count())throw Error('unpaid')
+   await snap('parallel')
+   await action('p1','paid','1000')
+ }
+ await lab.getByText('担当演習完了').waitFor()
+ await snap(team+'-finished')
+ await lab.getByText('練習一覧に戻る').click()
+ await entry.waitFor()
+ if((await entry.innerText()).trim()!=='復習する')throw Error('completion not retained')
+}
+for(const mixed of [false,true])test(mixed?'mixed office holds, waits, resubmits and preserves normal records':'team month includes a discrepancy and independent deposits',async({page})=>{
+  test.setTimeout(120000)
+  await enterLab(page)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  const before=snapshot()
+  const writes=new Set()
+  page.on('request',r=>{if(!['GET','HEAD'].includes(r.method()))writes.add(new URL(r.url()).pathname)})
+  await runOffice(page,mixed,async()=>{
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0)
+    expect(await page.getByTestId('office').evaluate(el=>el.getAnimations({subtree:true}).filter(a=>a.animationName==='billing-appear').length)).toBe(0)
+  })
+  expect(snapshot()).toEqual(before)
+  expect([...writes]).toEqual(['/billing/practice/lab'])
+  await expect(page.locator('[data-course=ordinary]')).toContainText('未練習')
+})
+
+test('practice lab returns to the same cell, keeps a declined draft and honours reduced motion',async({page})=>{
+  await enterLab(page)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.locator('[data-course=attendance] button').press('Enter')
+  const lab=page.getByTestId('practice-board')
+  const cell=lab.locator('[data-task=inspect-attendance]')
+  const inspect=lab.getByTestId('practice-paper')
+  await expect(cell).toHaveAttribute('aria-expanded','true')
+  await cell.press('Enter')
+  await expect(cell).toBeFocused()
+  await expect(inspect).toHaveCount(0)
+  await cell.press('Enter')
+  await expect(lab.getByTestId('practice-task')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(cell).toBeFocused()
+  await cell.press('Enter')
+  await expect(inspect).toBeVisible()
+  await expect(lab.locator('#compare-panel')).toHaveCSS('animation-name','none')
+  await lab.locator('[data-task=exercise-attendance]').press('Enter')
+  const choice=lab.locator('form select')
+  await choice.selectOption('出席')
+  page.once('dialog',d=>d.dismiss())
+  await lab.getByText('保存せずに一覧へ戻る').click()
+  await expect(choice).toHaveValue('出席')
+  await expect(lab.getByTestId('practice-saved')).toHaveCount(0)
 })

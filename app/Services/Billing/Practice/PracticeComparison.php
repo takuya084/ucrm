@@ -5,6 +5,21 @@ namespace App\Services\Billing\Practice;
 /** View-only pairs. No form answers are projected before the server accepts a save. */
 final class PracticeComparison
 {
+    /** Monthly cells must use all outstanding dates, including after a partial repair. */
+    public static function month(array $step, bool $review): array
+    {
+        $points=self::make($step,$step['paper'],$review)['points'];
+        $summary=[];
+        foreach ([1,2,3] as $column) {
+            $missing=[];
+            foreach ($points as $point) {
+                if ($point[2][$column]==='未入力') $missing[]=$point[0];
+            }
+            $summary[]=$missing ? implode('・',$missing).' 未登録' : count($points).'日分登録済み';
+        }
+        return $summary;
+    }
+
     public static function make(array $step, array $paper, bool $review): array
     {
         $id = $step['id'];

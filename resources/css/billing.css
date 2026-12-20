@@ -93,3 +93,23 @@
     .billing-ui .sheet-row [data-cell] { padding-inline: .25rem }
   }
 }
+
+/* A short visual connection, with no delay before keyboard interaction. */
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes billing-appear {
+    from {opacity:.35; translate:0 -3px}
+    to {opacity:1; translate:0 0}
+  }
+  .billing-ui :is(.case-detail,.billing-editor,#review-result,.guide,.outcome,.hint,.work-area form),
+  .billing-ui details[open] > :not(summary) { animation:billing-appear 170ms ease-out }
+  .billing-ui .case-disclosure-enter-active {animation:billing-appear 170ms ease-out}
+  .billing-ui .case-disclosure-leave-active {transition:opacity 150ms ease-in; pointer-events:none}
+  .billing-ui .case-disclosure-leave-to {opacity:0}
+  @supports (interpolate-size:allow-keywords) {
+    .billing-ui details::details-content {
+      interpolate-size:allow-keywords;overflow:clip;block-size:0;
+      transition:block-size 170ms ease-out, content-visibility 170ms allow-discrete
+    }
+    .billing-ui details[open]::details-content {block-size:auto}
+  }
+}

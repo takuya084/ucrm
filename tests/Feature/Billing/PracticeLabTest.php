@@ -249,4 +249,134 @@ class PracticeLabTest extends TestCase
         auth()->logout();
         $this->getJson(self::URL,self::HEADERS)->assertUnauthorized();
     }
+
+    public function test_monthly_summary_keeps_remaining_dates_and_independent_checks(): void
+    {
+        $data=$this->read();
+        $data=$this->send(['version'=>$data['version'],'course'=>'attendance','op'=>'start']);
+        foreach (['attendance','arrival','departure'] as $i=>$id) {
+            $activity=Courses::activity('attendance',$i);
+            $cmd=['step'=>$id,'child'=>'sora','stage'=>1,'period'=>'2026-07','course'=>'attendance'];
+            $saved=$this->send(['version'=>$data['version'],'op'=>'submit','values'=>array_column($activity['fields'],2)]+$cmd);
+            $this->assertSame(['3日分登録済み',$i===0?'7/6 未登録':'3日分登録済み',$i<2?'7/7 未登録':'3日分登録済み',
+                '開始前に照合済み','開始前に確認済み','未締め'],$saved['lesson']['context']);
+            $this->assertSame('review',$saved['lesson']['route'][$i]['state']);
+            $this->assertSame('later',$saved['lesson']['route'][3]['state']);
+            $data=$this->send(['version'=>$saved['version'],'op'=>'verify','values'=>[$activity['result']]]+$cmd);
+            $this->assertSame('done',$data['lesson']['route'][$i]['state']);
+        }
+    }
+
+    public function test_team_assignments_have_separate_evidence_gates_and_no_business_effects(): void
+    {
+        Http::fake();
+        Storage::fake('local');
+        Storage::fake('public');
+        $writes=[];
+        DB::listen(function($event) use (&$writes){
+            if (!preg_match('/^\s*select\b/i',$event->sql)) $writes[]=$event->sql;
+        });
+        $data=$this->read();
+        foreach (['month_team','mixed_team'] as $course) {
+            $mixed=$course==='mixed_team';
+            $data=$this->send(compact('course')+['op'=>'start','version'=>$data['version']]);
+            $this->assertCount($mixed?8:2,$data['office']['rows']);
+            $this->assertArrayNotHasKey('answers',$data['office']['rows'][0]);
+            $this->assertArrayNotHasKey('ready',$data['office']['rows'][0]);
+            $submit=function($child,$step,$value=null,$status=200)use(&$data,$course){
+                $stage=$step==='advance'?0:$data['office']['actions'][$step][0];
+                $request=compact('course','child','step','stage')+[
+                    'version'=>$data['version'],'op'=>'submit','period'=>'2026-07','values'=>$value===null?[]:[$value]];
+                $answer=$this->send($request,$status);
+                if ($status===200) {
+                    $data=$answer;
+                    $this->send($request,409);
+                } else $this->assertSame($data['version'],$this->read()['version']);
+            };
+            $advance=fn()=>$submit('office','advance');
+            $submit('p9','close',null,422);
+            $submit('office','advance',null,422);
+            if ($mixed) {
+                $submit('p1','close',null,422);
+                $submit('p4','calc',null,422);
+                $submit('p3','cap','600',422);
+                $submit('p4','hold');
+                $submit('p3','track');
+                $submit('p3','finalize',null,422);
+                $submit('p2','renew','2026-07-01');
+                $submit('p2','calc');
+                $submit('p1','time','17:00');
+                $submit('p1','close');
+                $submit('p1','calc');
+                $submit('p8','days','2026-07-04',422);
+            } else {
+                foreach (['p2','p1'] as $id) {
+                    $submit($id,'close');
+                    $submit($id,'calc');
+                }
+                $submit('p2','inspect','3',422);
+                $submit('p2','days','2026-07-04');
+                $submit('p2','recalc');
+            }
+            $ids=$mixed?['p8','p6','p1','p2','p5','p7']:['p2','p1'];
+            $prepare=function($id) use($submit){
+                $submit($id,'inspect','2');
+                $submit($id,'finalize');
+                $submit($id,'file');
+            };
+            foreach ($ids as $id) $prepare($id);
+            $advance();
+            if ($mixed) {
+                $submit('p3','cap','4600',422);
+                $submit('p3','cap','600');
+                $prepare('p3');
+                $ids[]='p3';
+            }
+            foreach ($ids as $id) $submit($id,'send',"J-{$id}.zip");
+            $this->assertFalse($data['offices'][$course]['completed']);
+            $resume=$this->send(compact('course')+['version'=>$data['version'],'op'=>'resume']);
+            $this->assertSame($data['office'],$resume['office']);
+            $advance();
+            foreach ($ids as $id) $submit($id,'accept','2026-08-08');
+            if ($mixed) {
+                $advance();
+                $submit('p5','back','R-05');
+                $submit('p5','fix','0000000156');
+                $submit('p5','recalc');
+                $submit('p5','recheck','2');
+                $submit('p5','refinal');
+                $submit('p5','refile');
+                $advance();
+                $submit('p5','resend','R-p5.zip');
+                $submit('p5','again','2026-09-15');
+                $this->assertTrue($data['office']['rows'][3]['held']);
+            } else {
+                foreach ($ids as $id) $submit($id,'invoice');
+                $advance();
+                foreach ($ids as $id) $submit($id,'deliver','2026-08-10');
+                $submit('p2','paid','1200');
+                $advance();
+                $submit('p1','notify','2026-09-16',422);
+                $submit('p1','grant','9000');
+                $submit('p2','grant','10800');
+                $advance();
+                foreach ($ids as $id) $submit($id,'notify','2026-09-16');
+                $this->assertFalse($data['office']['finished']);
+                $submit('p1','paid','1000');
+            }
+            $this->assertTrue($data['office']['finished']);
+            $this->assertTrue($data['offices'][$course]['completed']);
+            $this->assertFalse($data['catalog']['ordinary']['completed']);
+        }
+        $this->assertSame([],$writes);
+        $this->assertSame([],Storage::disk('local')->allFiles());
+        $this->assertSame([],Storage::disk('public')->allFiles());
+        Http::assertNothingSent();
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+        Queue::assertNothingPushed();
+        Notification::assertNothingSent();
+        $this->actingAs($this->second);
+        $this->assertFalse($this->read()['offices']['mixed_team']['completed']);
+    }
 }

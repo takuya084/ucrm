@@ -7,6 +7,8 @@ import {useBillingDraft} from '@/billing/useBillingDraft'
 import {prompts,takeaways} from '@/billing/practicePrompts.mjs'
 import {checks,pairFor} from '@/billing/practicePairs.mjs'
 import PracticePaper from '@/Components/BillingPracticePaper.vue'
+import PracticeOffice from '@/Components/BillingPracticeOffice.vue'
+import {cases,milestones} from '@/billing/practiceCases.mjs'
 import FlowMap from '@/Components/BillingFlowMap.vue'
 import StageCells from '@/Components/BillingStageCells.vue'
 import TimeInput from '@/Components/TimeInput.vue'
@@ -19,6 +21,9 @@ const editing=ref(false), values=ref([]), hints=ref(0)
 const expanded=ref(false), paperDialog=ref(null)
 const work=ref(null), period=ref(''), child=ref(''), message=ref(null), panel=ref(null), fieldset=ref(null)
 const catalog=computed(()=>data.value?.catalog||{})
+const teams=group=>Object.entries(data.value.offices||{}).filter(([,item])=>item.group===group)
+const office=computed(()=>data.value?.office)
+const detailsOpen=ref(true)
 const lesson=computed(()=>data.value?.lesson)
 const active=computed(()=>catalog.value[lesson.value?.key])
 const next=computed(()=>Object.keys(catalog.value).find(k=>catalog.value[k].active)
@@ -51,7 +56,7 @@ const guideNotice=computed(()=>{
 })
 const task=computed(()=>{
  const s=lesson.value
- if(!aligned.value)return '資料の利用月を確認してください。'
+ if(!aligned.value)return '現在は'+period.value+'を表示中です。資料と同じ月に戻してください。'
  if(s.review)return statement.value?'明細の各項目と根拠を照合してください。':prompt.value.after
  if(error.value&&editing.value)return '保存されていません。下の指摘を確認して入力を直してください。'
  if(editing.value)return s.fields.length?'資料に合わせて、対象の欄だけを入力してください。':'対象と処理内容を確認してください。'
@@ -73,8 +78,19 @@ const hintText=computed(()=>{
  const detail=fields?'「'+fields+'」を資料に合わせて':'対象の月と児童を確かめて'
  return (editing.value?'':'表の下の「'+prompt.value.open+'」から、')+detail+'「'+s.submit+'」を押します。'
 })
+const doneCount=computed(()=>lesson.value.route.filter(item=>item.state==='done').length)
+const scenario=computed(()=>cases[lesson.value.key])
+function fold(){
+ if(!mayLeave())return
+ if(editing.value)resetForm()
+ error.value=''
+ detailsOpen.value=false
+ nextTick(()=>document.querySelector('[data-task^="inspect-"]')?.focus())
+}
 function focusComparison(target){
- if(target.child!==lesson.value.child)return feedback('この児童は練習対象外です。資料にある児童名を確認しましょう。変更はありません。')
+ if(target.child!==lesson.value.child)return feedback('この児童は練習対象外です。資料は'+person.value.display_name+'さんのものです。変更はありません。')
+ if(detailsOpen.value)return fold()
+ detailsOpen.value=true
  error.value=''
  move(attention)
 }
@@ -142,6 +158,7 @@ async function request(body){
   if(!response.data?.version||!response.data?.catalog)throw Error('Invalid response')
   expanded.value=false
   data.value=response.data
+  detailsOpen.value=true
   if(body && lesson.value){
    period.value=lesson.value.id==='release'&&!lesson.value.review?'2026-07':active.value.month
    child.value=lesson.value.review?lesson.value.child:''
@@ -150,6 +167,7 @@ async function request(body){
   }
   stopped.value=false
   resetForm()
+  if(office.value){error.value='';return}
   if(body){
    if(lesson.value?.review){
     await move(saved)
@@ -169,6 +187,7 @@ async function request(body){
  }catch(e){
   const status=e.response?.status
   if(status===422&&e.response.data.error){
+   if(office.value){error.value=e.response.data.error;return}
    const field=lesson.value.fields.findIndex(f=>e.response.data.error.includes('「'+f.label+'」'))
    const index=match.value.points.findIndex(point=>point[3].includes(field))
    if(index>=0 && guideOn.value)selected.value=index
@@ -186,6 +205,11 @@ async function request(body){
 function open(key){
  request({op:catalog.value[key].active?'resume':'start',course:key})
 }
+function restartOffice(){
+ if(!busy.value && window.confirm('担当演習の途中経過を消して最初からやり直しますか？ 完了記録は残ります。')){
+  request({op:'restart',course:office.value.key,confirmed:true})
+ }
+}
 function reset(op,key){
  const effect=op==='clear'?'この練習の完了記録だけを消します。途中の操作は残ります。':
   'この練習の途中経過を消し、最初からやり直します。完了記録は残ります。'
@@ -194,6 +218,7 @@ function reset(op,key){
 function choose(key){
  if(key!==stage.value.key)feedback('今回は「'+stage.value.title+'」の工程です。この工程の対象欄で資料を照合してください。')
  else {
+  if(!detailsOpen.value){detailsOpen.value=true;move(attention);return}
   error.value=''
   const el=fieldset.value?.querySelector('input,select,textarea,[type=submit]')||document.querySelector('[data-task^="exercise-"]')||saved.value||document.querySelector('#practice-month')
   el?.focus()
@@ -204,8 +229,9 @@ function projection(row){
  const s=lesson.value
  return labels.value.map((_,i)=>{
   if(row.child_id!==s.child)return i===s.column && !s.review?{tasks:[{key:'other',title:'練習対象外',child:row.child_id}]}:{text:i===s.column?'練習対象外':'—'}
-  if(i===s.column&&!s.review)return {tasks:[{child:row.child_id,key:'inspect-'+s.id,title:[match.value.date,prompt.value.status+'・照合へ'].filter(Boolean).join(' '),mode:s.issue?'issue':'exercise'}]}
+  if(i===s.column&&!s.review)return {tasks:[{child:row.child_id,key:'inspect-'+s.id,expanded:detailsOpen.value,controls:detailsOpen.value?'compare-panel':undefined,title:[match.value.date,prompt.value.status+(detailsOpen.value?'・閉じる':'・照合へ')].filter(Boolean).join(' '),mode:s.issue?'issue':'exercise'}]}
   const changed=s.review && i in s.results.at(-1).after
+  if(s.stage===1 && i<3 && s.context[i].includes('未登録'))return {tone:'wait',text:s.context[i]}
   return {tone:changed?'ok':undefined,text:s.context[i]}
  })
 }
@@ -233,6 +259,7 @@ function pause(){
  if(!mayLeave())return
  resetForm()
  data.value.lesson=null
+ data.value.office=null
  move(panel)
 }
 function save(){
@@ -282,12 +309,14 @@ onBeforeUnmount(()=>{
    </div>
    <p v-else-if="!data" role="status" class="py-8">あなたの練習を準備しています…</p>
    <template v-else>
-    <div v-show="!lesson" class="pt-6" data-testid="course-list">
-     <h2 :ref="e=>{if(e&&!lesson)panel=e}" tabindex="-1" class="text-xl">練習を選ぶ</h2>
+    <div v-show="!lesson&&!office" class="pt-6" data-testid="course-list">
+     <h2 :ref="e=>{if(e&&!lesson&&!office)panel=e}" tabindex="-1" class="text-xl">練習を選ぶ</h2>
      <p class="mt-2 text-sm">{{t('practice_scope')}}</p>
      <p class="text-sm text-slate-600" data-testid="experience-private-note">{{t('private_note')}}</p>
-     <section v-for="group in groups" :key="group" class="group">
-      <h3>{{group}}</h3>
+     <section v-for="(group,level) in groups" :key="group" class="group">
+      <div class="flex items-center gap-3">
+       <span class="text-sm text-slate-500">第{{level+1}}段階</span><h3>{{group}}</h3>
+      </div>
       <ul class="divide-y border-y">
       <li v-for="([key,course]) in grouped(group)" :key="key" :data-course="key" :class="{recommended:key===next}" class="course">
 
@@ -299,6 +328,11 @@ onBeforeUnmount(()=>{
        <button type="button" :aria-label="course.title+' '+actionName(course)" :class="key===next?'primary':'billing-secondary'" :disabled="busy" @click="open(key)">{{actionName(course)}}</button>
       </li>
      </ul>
+      <div v-for="([id,item]) in teams(group)" :key="id" :data-team="id" class="course border-b">
+       <div><h4>{{item.title}}</h4><p class="mt-1 text-sm text-slate-600">{{item.goal}}</p></div>
+       <span class="state text-sm text-slate-600">{{item.active?'担当中':item.completed?'✓ 完了':'未練習'}}</span>
+       <button type="button" class="billing-secondary" :aria-label="item.title+' '+actionName(item)" :disabled="busy" @click="request({op:item.active?'resume':'start',course:id})">{{actionName(item)}}</button>
+      </div>
      </section>
      <details v-if="Object.values(catalog).some(c=>c.completed)" class="mt-5 text-sm">
       <summary class="cursor-pointer py-2">完了記録の管理</summary>
@@ -309,6 +343,8 @@ onBeforeUnmount(()=>{
       </div>
      </details>
     </div>
+    <PracticeOffice v-if="office" :assignment="data.offices[office.key]" :office="office" :busy="busy" :error="error"
+     @send="request" @back="pause" @dismiss="error=''" @reset="restartOffice" />
     <section v-if="lesson" data-testid="practice-board" class="pt-4">
      <nav class="flex flex-wrap items-center gap-3 text-sm text-slate-600" aria-label="パンくず">
       <button class="py-2 text-blue-800" :disabled="busy" @click="pause">練習一覧に戻る</button>
@@ -316,7 +352,7 @@ onBeforeUnmount(()=>{
      </nav>
      <div class="my-3" role="status">
       <h2 :ref="e=>{if(e&&lesson)panel=e}" tabindex="-1" class="text-xl w-fit">{{lesson.finished?'練習完了　':''}}{{active.title}}<span v-if="lesson.alternate" class="ml-2 text-sm text-blue-800">応用事例</span></h2>
-      <p v-if="!lesson.finished&&!lesson.results.length&&!editing" class="mt-1 text-slate-700" data-testid="course-goal">{{active.goal}}</p>
+      <p v-if="!lesson.finished&&!editing&&!lesson.results.length" class="mt-1 text-slate-700" data-testid="course-goal">{{scenario[0]}}</p>
      </div>
      <template v-if="lesson.finished">
       <p class="mt-4 text-sm text-slate-600">{{person.display_name}} さん　{{active.month}} 利用分</p>
@@ -325,14 +361,30 @@ onBeforeUnmount(()=>{
       </ol>
       <h3>覚えておくこと</h3>
       <p class="my-2">{{takeaways[lesson.key]}}</p>
-      <p class="text-sm text-slate-600">実務では児童・利用月が原本と違えば処理を止めてください。</p>
+      <p class="text-sm text-slate-600">{{scenario[2]}}</p>
       <p v-if="next" class="mt-5">次の目標　{{catalog[next].goal}}</p>
+      <p v-else-if="Object.values(data.offices).some(o=>!o.completed)" class="mt-4">一覧から複数の児童を担当する演習に進めます。</p>
       <div class="mt-4 flex flex-wrap gap-3">
        <button v-if="next" type="button" class="primary" :disabled="busy" @click="open(next)">次の練習へ　{{catalog[next].title}}</button>
        <button v-if="!lesson.alternate" class="billing-secondary" :disabled="busy" @click="request({op:'variant',course:lesson.key})">別の事例で練習</button>
       </div>
      </template>
      <template v-else>
+      <div v-if="!editing" class="journey">
+       <p>ゴール　{{scenario[1]}}</p>
+       <details :key="lesson.key" data-testid="resolution">
+        <summary>解決手順　{{doneCount}}/{{lesson.route.length}}完了・残り{{lesson.route.length-doneCount}}件　<span>{{lesson.review?'結果の確認待ち':'いまここ'}}　{{milestones[lesson.id]}}</span></summary>
+        <p v-if="lesson.results.length" class="text-slate-600">開始時　{{scenario[0]}}</p>
+        <ol>
+         <li v-for="(item,i) in lesson.route" :key="item.id" :aria-current="['current','review'].includes(item.state)?'step':undefined" class="flex flex-wrap gap-x-4 py-1">
+          <span>{{({done:'○ 完了',current:'いまここ',review:'確認待ち',later:'未完了'})[item.state]}}</span>
+          <span>{{milestones[item.id]}}</span>
+          <span v-if="item.state==='done'" class="text-slate-600">{{lesson.results[i].text}}</span>
+         </li>
+        </ol>
+       </details>
+       <p class="text-slate-600">{{scenario[2]}}</p>
+      </div>
       <button type="button" :class="{short:lesson.key!=='ordinary'}" class="flow-toggle text-sm text-blue-800" :aria-expanded="expanded" aria-controls="lesson-map" @click="expanded=!expanded">{{expanded?'全工程を閉じる':'全9工程を見る'}}</button>
       <div id="lesson-map" :class="{'map-compact':!expanded,short:lesson.key!=='ordinary'}">
        <FlowMap :guide="guide" :flow="lesson.flow" :selected="stage.key" @select="choose" />
@@ -353,11 +405,14 @@ onBeforeUnmount(()=>{
          <StageCells :stage="stage.key" :row="row" :projection="projection(row)" :disabled="busy" @begin="focusComparison" />
         </article>
        </div>
+       <p v-if="!detailsOpen&&error" role="alert" class="text-red-800">{{error}}</p>
+       <Transition name="case-disclosure" @before-leave="el=>el.inert=true" @before-enter="el=>el.inert=false">
+       <div v-if="detailsOpen" id="compare-panel" @keydown.esc="!lesson.review&&!editing&&fold()">
        <div class="flex flex-wrap items-center justify-between gap-x-3 py-2">
         <p ref="attention" tabindex="-1" class="instruction" data-testid="practice-task">
          <strong>{{person.display_name}}</strong> さん　{{match.date ? match.date+'　' : ''}}{{!aligned?active.month+' 利用分　':''}}{{task}}
         </p>
-        <button v-if="aligned" type="button" class="text-sm text-blue-800" :aria-expanded="guideOn" @click="toggleGuide">{{guideOn?'ガイドを閉じる':'確認箇所を見る'}}</button>
+        <button v-if="aligned" type="button" class="text-sm text-blue-800" :aria-expanded="guideOn" @click="toggleGuide">{{guideOn?'強調を外す':'確認箇所を見る'}}</button>
        </div>
        <section v-if="aligned&&guideOn" aria-label="照合ガイド" class="guide">
         <div v-if="match.points.length>1&&!match.date" class="flex flex-wrap gap-2" role="group" aria-label="比較する項目">
@@ -378,9 +433,21 @@ onBeforeUnmount(()=>{
         <PracticePaper v-if="aligned" :paper="registry" :person="person.display_name" :month="active.month" :selected="[pair?.record]" data-testid="practice-register" />
         <div v-else role="status" class="my-4 text-amber-900">この月に対象の記録はありません。資料の利用月を選び直してください。</div>
        </div>
+       <div v-if="lesson.voucher" class="voucher" data-testid="sample-voucher">
+        <h4>{{lesson.voucher[0]}}</h4>
+        <p>{{person.display_name}}さんの保護者 様　{{active.month}}利用分</p>
+        <strong>{{lesson.voucher[1]}}　{{lesson.voucher[2]}}</strong>
+        <p>{{lesson.voucher[3]}}　{{lesson.voucher[4]}}</p>
+        <p>青空教室　<span class="hidden print:inline">練習用</span></p>
+       </div>
+       <details v-if="statement&&aligned" class="text-sm mt-2">
+        <summary>金額の読み方</summary>
+        <p class="py-2">利用日数と基本報酬 → 加算・減算を含む合計単位 → 地域の単価で総費用額 → 負担額と給付費に分けます。</p>
+        <p>この事例では加減算なし。実務ではサービスコード、地域単価、端数処理、負担上限月額、上限額管理の結果を確認します。</p>
+       </details>
        <p v-if="statement&&aligned" class="equation">総費用額 {{amounts.総費用額}} ＝ 国保連 {{amounts.国保連請求}} ＋ 保護者 {{amounts.保護者負担}}</p>
        <p v-if="aligned&&!lesson.review&&!['出欠原簿','算定条件表'].includes(lesson.paper[0])" class="my-2 text-sm text-slate-700">{{lesson.current}}</p>
-       <p v-if="aligned&&!lesson.review" class="rule" data-testid="practice-rule">{{prompt.rule}}</p>
+       <p v-if="aligned&&!lesson.review&&(!editing||lesson.fields.length)" class="rule" data-testid="practice-rule">{{prompt.rule}}</p>
        <p v-if="aligned&&statement&&lesson.review" class="rule" data-testid="practice-rule">日数・単位・加減算と金額が合うか確認します。差があれば確定せず実績と条件を見直します。</p>
 
        <div class="work-area">
@@ -393,7 +460,7 @@ onBeforeUnmount(()=>{
            <button type="button" class="paper-link billing-secondary" @click="paperDialog.showModal()">資料を見直す</button>
           </div>
           <div v-if="lesson.fields.length" class="fields">
-           <label v-for="(field,i) in lesson.fields" :key="field.label" :data-compare="pair?.fields.includes(i)||undefined" :class="{wide:['checkbox','reason','optional'].includes(field.type)}">
+           <label v-for="(field,i) in lesson.fields" :data-input="field.type" :key="field.label" :data-compare="pair?.fields.includes(i)||undefined" :class="{wide:['checkbox','reason','optional'].includes(field.type)}">
             <template v-if="field.type==='checkbox'">
              <input type="checkbox" true-value="yes" false-value="" v-model="values[i]" required :disabled="busy" />{{field.label}}
             </template>
@@ -428,10 +495,9 @@ onBeforeUnmount(()=>{
           <p v-if="hints" tabindex="-1" ref="help" role="status" class="hint">{{hintText}}</p>
          </div>
         </div>
+       </div>
+       </Transition>
        <div class="mt-5 flex flex-wrap items-start justify-between gap-3 border-t text-sm">
-        <details v-if="lesson.results.length>Number(lesson.review)" class="py-3"><summary>ここまでの操作結果</summary>
-         <p v-for="item in lesson.results.slice(0,lesson.results.length-Number(lesson.review))" :key="item.id" class="py-1">○ {{item.text}}</p>
-        </details>
         <button class="ml-auto text-slate-600" :disabled="busy" @click="reset('restart',lesson.key)">この練習を最初からやり直す</button>
        </div>
       </div>
@@ -442,6 +508,17 @@ onBeforeUnmount(()=>{
  </div>
 </template>
 <style scoped>
+.journey {border-block:1px solid #dbe1eb;padding:.65rem 0;font-size:.9375rem;line-height:1.65}
+.journey [aria-current],summary span {color:var(--bill-action);font-weight:600}
+summary{cursor:pointer;min-height:44px;padding:.65rem 0}
+.voucher {margin:1rem auto;padding:1.2rem;max-width:32rem;border:1px solid #93a1b2;line-height:1.9}
+.voucher h4{text-align:center;letter-spacing:.13em;font-family:serif;font-size:1.2rem}
+.voucher strong{display:block;margin-block:.65rem;padding-block:.2rem;border-bottom:1px solid;font-size:1.15rem}
+.voucher p:last-child{text-align:right}
+.fields [data-input=time]{max-width:10rem}
+.fields [data-input=date]{max-width:14rem}
+.fields [data-input=number]{max-width:12rem}
+
 .wrap {max-width:68rem;margin:auto;padding-inline:1.5rem;overflow-wrap:anywhere}
 .lab-bar {position:sticky;top:0;z-index:20}
 .lab h2[tabindex="-1"]:focus-visible{outline-width:2px;width:fit-content}
@@ -455,7 +532,7 @@ button:disabled {opacity:.6}
 .line {grid-template-columns:1.45fr repeat(var(--n),minmax(0,1fr));align-items:center;text-align:center;padding:.65rem;font-size:.875rem}
 .line :deep([data-task="other"]){background:transparent;color:var(--bill-muted)}
 .line > :first-child {text-align:left}
-.fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem}
+.fields {display:flex;flex-wrap:wrap;gap:1rem}.fields label{flex:1 1 10rem;max-width:100%}.fields label.wide{flex:1 1 100%}
 .fields label {display:grid;min-width:0;gap:.4rem;font-size:.9rem}
 .fields :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;min-height:44px}
 .lab .paper-link,.flow-toggle{display:none}

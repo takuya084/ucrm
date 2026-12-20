@@ -60,7 +60,9 @@ final class PracticeLab
                     return ['error'=>'練習の保存状態またはログインが変わりました。再読み込みしてから続けてください。','status'=>409];
                 }
                 $course = $command['course'];
-                $error = $this->transition($state['runs'], $course, $command);
+                $error = isset(PracticeOffice::GROUPS[$course])
+                    ? PracticeOffice::apply($state['runs'],$course,$command)
+                    : $this->transition($state['runs'], $course, $command);
                 if ($error) return ['error'=>$error,'status'=>422];
                 if ($command['op'] !== 'resume') {
                     $state['version'] = bin2hex(random_bytes(16));
@@ -83,7 +85,9 @@ final class PracticeLab
             }
             unset($item);
             return ['version'=>$stamp($state['version']), 'catalog'=>$all,
-                'lesson'=>$course && in_array($command['op'],['start','variant','resume','submit','verify','restart'],true)
+                'offices'=>PracticeOffice::catalog($state['runs']),
+                'office'=>isset(PracticeOffice::GROUPS[$course]) ? PracticeOffice::view($course,$state['runs'][$course]) : null,
+                'lesson'=>isset($all[$course]) && in_array($command['op'],['start','variant','resume','submit','verify','restart'],true)
                     ? $this->view($course,$state['runs'][$course]) : null];
         } finally {
             fclose($lock);
@@ -142,6 +146,20 @@ final class PracticeLab
         return null;
     }
 
+    private static function voucher(string $step,bool $review,bool $alternate,string $key): ?array
+    {
+        $share=$alternate?'1,200円':'1,000円';
+        return match(true) {
+            ($step==='invoice' && $review) || $step==='deliver' =>
+                ['利用料請求書','ご請求金額',$share,'ご利用分の利用者負担額','8月9日 発行'],
+            $step==='paid' && $review =>
+                ['領収書','今回の領収金額',$key==='guardian'?'800円':$share,'利用者負担金として',$alternate?'8月21日 受領':'8月20日 受領'],
+            $step==='proxy'=>
+                ['法定代理受領額通知書','代理受領額',$alternate?'10,800円':'9,000円','障害児通所給付費',$alternate?'9月16日 受領':'9月15日 受領'],
+            default=>null,
+        };
+    }
+
     private function view(string $key, array $run): array
     {
         $alternate = $run['alternate'] ?? false;
@@ -158,7 +176,11 @@ final class PracticeLab
                     'text'=>$activity['result'],'after'=>$activity['after']];
             }
         }
-        if (!isset($run['at'])) return compact('key','results','child','alternate')+['finished'=>true];
+        $route = array_map(static fn($i)=>[
+            'id'=>$plan[$i], 'stage'=>Courses::activity($key,$i,$alternate)['stage'],
+            'state'=>$i<$at?'done':($i===$at?($run['review']?'review':'current'):'later'),
+        ],array_keys($plan));
+        if (!isset($run['at'])) return compact('key','results','child','alternate','route')+['finished'=>true];
 
         $step = Courses::activity($key,$at,$alternate);
         $guide = BillingGuide::all();
@@ -184,6 +206,10 @@ final class PracticeLab
             if ($step['stage']===1 && $item['id']!==$step['id']) continue; // Different day.
             foreach ($item['after'] as $i=>$text) $context[$i]=$text;
         }
+        if ($step['stage']===1 && $step['id']!=='release') {
+            $context=array_replace($context,PracticeComparison::month($step,$review));
+            $context[5] = $review && $step['id']==='close' ? $step['result'] : '未締め';
+        }
         $fields = [];
         if (!$review) {
             foreach ($step['fields'] as $field) {
@@ -193,12 +219,13 @@ final class PracticeLab
         }
         $next = isset($plan[$at+1]) ? $plan[$at+1] : null;
         $paper = $review && $step['id']==='calculate' ? $step['statement'] : $step['paper'];
-        return compact('key','child','alternate','results','review','flow','fields','context','next','paper')+[
+        return compact('key','child','alternate','results','review','flow','route','fields','context','next','paper')+[
             'finished'=>false,'id'=>$step['id'],'stage'=>$step['stage'],'column'=>$step['column'],
             'button'=>$step['button'],'submit'=>$step['submit'],'issue'=>$step['issue'],
             'current'=>$review ? $step['result'] : $step['current'],
             'comparison'=>PracticeComparison::make($step, $paper, $review),
             'why'=>$step['reason'],
+            'voucher'=>self::voucher($step['id'],$review,$alternate,$key),
         ];
     }
 }

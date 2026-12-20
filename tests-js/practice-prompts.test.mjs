@@ -14,3 +14,18 @@ test('each distinct exercise separates the decision, action, impact and optional
   assert.equal(Object.keys(takeaways).length,15)
   assert.equal(new Set(Object.values(takeaways)).size,15)
 })
+
+import {cases,milestones} from '../resources/js/billing/practiceCases.mjs'
+
+test('all original courses have a case, resolution condition and handoff',()=>{
+  assert.deepEqual(Object.keys(cases).sort(),Object.keys(takeaways).sort())
+  for(const parts of Object.values(cases)){
+    assert.equal(parts.length,3)
+    assert.ok(parts.every(text=>text.trim().length>0))
+    assert.match(parts[2],/[1-9]/)
+  }
+  assert.deepEqual(Object.keys(milestones).sort(),Object.keys(prompts).sort())
+  assert.match(prompts.sent.task,/電子請求.*送信日.*ファイル名/)
+  assert.match(prompts.cap_result.task,/星の家.*利用者負担上限額管理結果票/)
+  assert.doesNotMatch(JSON.stringify(prompts),/教材の設定|練習用の請求書|作成しかなければ/)
+})
