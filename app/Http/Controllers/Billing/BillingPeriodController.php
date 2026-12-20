@@ -189,6 +189,7 @@ class BillingPeriodController extends Controller
         }
 
         return Inertia::render('Billing/Show', [
+            'officialFormsLabel' => \App\Services\Billing\BillingGuide::text('official_forms_open'),
             'billingBlocker' => $billingBlocker,
             'period'  => $billingPeriod,
             'exports' => $exports,

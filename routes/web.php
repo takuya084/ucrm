@@ -363,6 +363,8 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::get('/{billingPeriod}/export-bundle',      [BillingPeriodController::class, 'exportBundle'])     ->name('billing.export-bundle');
     Route::get('/{billingPeriod}/performance-pdf-bundle', [BillingPeriodController::class, 'performancePdfBundle'])->name('billing.performance-pdf-bundle');
     Route::get('/{billingPeriod}/proxy-receipt-bundle',   [BillingPeriodController::class, 'proxyReceiptPdfBundle'])->name('billing.proxy-receipt-bundle');
+    Route::get('/{billingPeriod}/official-forms',     [\App\Http\Controllers\Billing\NhifOfficialFormController::class, 'show'])->name('billing.official-forms');
+    Route::get('/{billingPeriod}/official-forms.pdf', [\App\Http\Controllers\Billing\NhifOfficialFormController::class, 'pdf'])->name('billing.official-forms.pdf');
 });
 
 // 運営記録（委員会・研修/身体拘束/BCP・安全計画/自己評価。leader以上）

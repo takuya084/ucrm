@@ -11,6 +11,7 @@ import axios from 'axios'
 const props = defineProps({
   period: Object,
   billingBlocker: { type: String, default: null },
+  officialFormsLabel: { type: String, default: '' },
   exports: { type: Array, default: () => [] },
   kpi:    { type: Object, default: () => ({}) },
   trend:  { type: Array,  default: () => [] },
@@ -165,6 +166,9 @@ const CAP_STATUS_LABEL = {
                 </a>
                 <div class="border-t my-1" />
                 <div class="px-3 py-1.5 text-[10px] text-gray-400 uppercase tracking-wider">PDF</div>
+                <a :href="route('billing.official-forms', period.id)" target="_blank" rel="noopener" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                  {{ officialFormsLabel }}
+                </a>
                 <a :href="route('billing.performance-pdf-bundle', period.id)" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
                   実績記録票PDF（全員ZIP）
                 </a>

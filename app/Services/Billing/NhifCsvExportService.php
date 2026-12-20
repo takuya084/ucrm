@@ -159,6 +159,23 @@ class NhifCsvExportService
         return $plan;
     }
 
+    /** 帳票の事業所名称欄: 結果票に記載する事業所番号 => この事業所が記録した事業所名（電子請求データには名称がない） */
+    public function capFacilityNames(int $facilityId, string $yearMonth): array
+    {
+        $facility = Facility::findOrFail($facilityId);
+        $names = [];
+        $managements = CopaymentCapManagement::where('managing_facility_id', $facilityId)->where('year_month', $yearMonth)->with('details')->get();
+        foreach ($managements as $mgmt) {
+            foreach ($mgmt->details as $capDetail) {
+                $code = $this->capDetailFacilityCode($capDetail, $facility);
+                if ($code !== '') {
+                    $names[$code] = $capDetail->is_managing_facility ? $facility->name : (string) $capDetail->facility_name;
+                }
+            }
+        }
+        return $names;
+    }
+
     /** 1件の上限額管理の作成区分（画面表示用。受給者証が選べないなどの問題は表示しない） */
     public function capResultPlanSafe(CopaymentCapManagement $management): array
     {

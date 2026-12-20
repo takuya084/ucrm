@@ -87,4 +87,32 @@ class NhifContractEntryTest extends TestCase
         $this->get(route('children.certificates.create', ['child' => $this->child->id]))->assertOk()
             ->assertInertia(fn ($page) => $page->where('decisionCodes', fn ($codes) => collect($codes)->pluck('code')->contains('61C000') && collect($codes)->firstWhere('code', '638000')['service_type'] === 'houday'));
     }
+
+    public function test_受給者証の編集画面は日付を入力欄の形式で渡し保存しても有効期間を消さない(): void
+    {
+        $this->certificate->update(['valid_to' => '2027-03-31', 'issue_date' => '2026-03-20']);
+        $page = $this->get(route('children.certificates.edit', ['child' => $this->child->id, 'certificate' => $this->certificate->id]))->assertOk();
+        $page->assertInertia(fn ($p) => $p->where('certificate.valid_from', '2026-04-01')->where('certificate.valid_to', '2027-03-31')->where('certificate.issue_date', '2026-03-20'));
+
+        // 画面が受け取った値のまま、支給決定の区分だけを選んで保存する
+        $props = $page->viewData('page')['props']['certificate'];
+        $this->patch(route('children.certificates.update', ['child' => $this->child->id, 'certificate' => $this->certificate->id]),
+            ['monthly_limit' => 15, 'status' => 'active', 'service_type' => 'houday', 'decision_service_code' => '631000',
+             'valid_from' => $props['valid_from'], 'valid_to' => $props['valid_to'], 'issue_date' => $props['issue_date']])->assertSessionHasNoErrors();
+        $fresh = $this->certificate->fresh();
+        $this->assertSame(['2026-04-01', '2027-03-31', '2026-03-20'], [$fresh->valid_from?->format('Y-m-d'), $fresh->valid_to?->format('Y-m-d'), $fresh->issue_date?->format('Y-m-d')]);
+    }
+
+    public function test_画面の選択肢の決定サービスコードは文字列で選んだ値のまま保存できる(): void
+    {
+        $page = $this->get(route('children.certificates.edit', ['child' => $this->child->id, 'certificate' => $this->certificate->id]))->assertOk();
+        $codes = collect($page->viewData('page')['props']['decisionCodes']);
+        $this->assertTrue($codes->every(fn ($c) => is_string($c['code'])), '631000 などの数字だけのコードも文字列で渡す（数値になると保存時に「文字列」の検証で止まる）');
+
+        // 画面（JSON）から送られる値のまま保存する
+        $this->patchJson(route('children.certificates.update', ['child' => $this->child->id, 'certificate' => $this->certificate->id]),
+            ['monthly_limit' => 15, 'status' => 'active', 'service_type' => 'houday', 'valid_from' => '2026-04-01', 'decision_service_code' => $codes->firstWhere('code', '631000')['code'] ?? null])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('631000', $this->certificate->fresh()->decision_service_code);
+    }
 }
