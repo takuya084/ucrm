@@ -466,6 +466,16 @@ class BillingBoardTest extends TestCase {
   $export=BillingExport::sole();
   $this->assertSame([$stable->id,$ordinary->id],$export->child_ids);
   $this->act('send',$export->child_ids,['export_id'=>$export->id,'date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  // 上限額管理結果票: 作成（単独のダウンロード・ZIP）と、ZIPを送付した日の送付が残る。ダウンロードだけでは送付にしない
+  $capEvents=fn()=>\App\Models\NhifCapResultEvent::where('copayment_cap_management_id',$reports[$stable->id]->id)->orderBy('id')->get();
+  $this->assertSame(['generated','generated','sent'],$capEvents()->pluck('kind')->all());
+  $this->assertSame([null,$export->id,$export->id],$capEvents()->pluck('billing_export_id')->all());
+  $this->assertSame(['1','1'],$capEvents()->where('kind','generated')->map(fn($e)=>$e->payload['category'])->values()->all());
+  $this->assertSame('2026-08-02',$capEvents()->last()->occurred_on->toDateString());
+  // 児童の受付結果を記録すると、送付した結果票の受付として残り、審査中は同じ月の結果票を作らない
+  $this->act('receipt',[$stable->id],['receipt_status'=>'accepted','date'=>'2026-08-02'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame('accepted',$capEvents()->last()->kind);
+  $this->getJson('/billing/cap-management/export?year_month=2026-07')->assertUnprocessable();
   $tiedBill=$this->fixture['period']->billingDetails()->where('child_id',$tied->id)->sole();
   $this->assertSame('draft',$tiedBill->status);
   $this->assertNull($tiedBill->cap_management_result_code);

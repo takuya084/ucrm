@@ -297,6 +297,7 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::patch('/cap-management/{copaymentCapManagement}/details/{copaymentCapDetail}', [CopaymentCapController::class, 'updateExternalDetail'])->name('billing.cap-management.details.update');
     Route::post('/cap-management/{copaymentCapManagement}/transition', [CopaymentCapController::class, 'transition'])->name('billing.cap-management.transition');
     Route::patch('/cap-management/{copaymentCapManagement}/attributes', [CopaymentCapController::class, 'updateAttributes'])->name('billing.cap-management.attributes');
+    Route::post('/cap-management/{copaymentCapManagement}/nhif-events', [CopaymentCapController::class, 'recordNhifEvent'])->name('billing.cap-management.nhif-events.store');
 
     // 保護者配布資料：児童順／帳票順の単一PDF
     Route::get('/guardian-print', [\App\Http\Controllers\Billing\GuardianPrintController::class, 'index'])->name('billing.guardian-print.index');

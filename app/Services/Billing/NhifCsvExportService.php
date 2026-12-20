@@ -110,32 +110,95 @@ class NhifCsvExportService
     public function generateCapManagementCsv(int $facilityId, string $yearMonth, ?array $childIds=null, ?string $processingMonth=null): ?string
     {
         $facility = Facility::findOrFail($facilityId);
-        $managements = CopaymentCapManagement::where('managing_facility_id', $facilityId)
-            ->where('year_month', $yearMonth)
-            ->when($childIds!==null,fn($q)=>$q->whereIn('child_id',$childIds))
-            ->with(['child.recipientCertificates', 'child.guardians', 'details'])
-            ->get()
-            ->filter(fn (CopaymentCapManagement $m) => (int) $m->cap_amount > 0);
-
-        if ($managements->isEmpty()) {
+        $plan = $this->capResultPlan($facilityId, $yearMonth, $childIds);
+        foreach ($plan as $item) {
+            if ($item['issue'] !== null) {
+                IssueCatalog::raise($item['issue'], ['month' => $yearMonth]);
+            }
+        }
+        $this->capGenerated = array_values(array_filter($plan, fn ($item) => $item['category'] !== null));
+        if ($this->capGenerated === []) {
             return null;
         }
 
         $serviceYm = str_replace('-', '', $yearMonth);
         $builder   = new NhifExchangeFileBuilder('K41', $facility->facility_code ?? '', $processingMonth??$this->processingYm($yearMonth));
 
-        foreach ($managements as $mgmt) {
-            $this->addCapManagementRecords($builder, $mgmt, $facility, $serviceYm, $yearMonth);
+        foreach ($this->capGenerated as $item) {
+            $this->addCapManagementRecords($builder, $item['management'], $facility, $serviceYm, $item['category'], $item['content']);
         }
 
         return $this->store($facility, 'K41', $serviceYm, $builder);
     }
 
-    // ── K112 請求書 ──
+    /** @var list<array> 直前に作成した結果票（作成区分・内容の写し）。作成の記録に使う */
+    public array $capGenerated = [];
 
     /**
-     * @param \Illuminate\Support\Collection<int, BillingDetail> $details
+     * 上限額管理結果票を作る対象と作成区分（新規・修正・取消・送付しない）を決める。
+     * 上限額管理を行っていない月（対象なし・上限月額0円）は送信しない（事業所編 2.1.3.4 注）。
+     *
+     * @return list<array{management: CopaymentCapManagement, category: ?string, issue: ?string, state: string, content: array, sha256: string}>
      */
+    public function capResultPlan(int $facilityId, string $yearMonth, ?array $childIds = null): array
+    {
+        $facility = Facility::findOrFail($facilityId);
+        $revision = app(\App\Services\Billing\Nhif\CapResultRevision::class);
+        $plan = [];
+        $managements = CopaymentCapManagement::where('managing_facility_id', $facilityId)
+            ->where('year_month', $yearMonth)
+            ->when($childIds!==null,fn($q)=>$q->whereIn('child_id',$childIds))
+            ->with(['child.recipientCertificates', 'child.guardians', 'details'])
+            ->get()
+            ->filter(fn (CopaymentCapManagement $m) => (int) $m->cap_amount > 0);
+        foreach ($managements as $mgmt) {
+            $content = $this->capContent($mgmt, $facility, $yearMonth);
+            $sha = hash('sha256', json_encode($content, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+            $plan[] = ['management' => $mgmt, 'content' => $content, 'sha256' => $sha] + $revision->decide($mgmt, $sha);
+        }
+        return $plan;
+    }
+
+    /** 1件の上限額管理の作成区分（画面表示用。受給者証が選べないなどの問題は表示しない） */
+    public function capResultPlanSafe(CopaymentCapManagement $management): array
+    {
+        try {
+            return array_values(array_filter($this->capResultPlan($management->managing_facility_id, $management->year_month, [$management->child_id]),
+                fn ($item) => $item['management']->id === $management->id));
+        } catch (\Illuminate\Validation\ValidationException) {
+            return [];
+        }
+    }
+
+    /** 結果票に書く内容（作成区分・処理年月を除く）。決定済みの内容と比べて修正の要否を判断する */
+    private function capContent(CopaymentCapManagement $mgmt, Facility $facility, string $yearMonth): array
+    {
+        $cert = $this->capCertificate($mgmt, $facility, $yearMonth);
+        $child = $mgmt->child;
+        $guardian = $child->guardians->firstWhere('pivot.is_primary', true) ?? $child->guardians->first();
+        $details = [];
+        foreach ($mgmt->details->sortByDesc('is_managing_facility')->values() as $capDetail) {
+            $details[] = [
+                'facility_code' => $this->capDetailFacilityCode($capDetail, $facility),
+                'total_amount' => (int) $capDetail->total_amount,
+                'copayment_amount' => (int) $capDetail->copayment_amount,
+                'adjusted_amount' => (int) $capDetail->adjusted_amount,
+            ];
+        }
+        return [
+            'municipality_code' => (string) $cert->municipality_code,
+            'certificate_number' => (string) $cert->certificate_number,
+            'guardian_kana' => NhifExchangeFileBuilder::kana($guardian?->name_kana, 25),
+            'child_kana' => NhifExchangeFileBuilder::kana($child->name_kana, 25),
+            'cap_amount' => (int) $mgmt->cap_amount,
+            'result' => (string) $mgmt->management_result,
+            'total_amount' => array_sum(array_column($details, 'total_amount')),
+            'copayment_amount' => array_sum(array_column($details, 'copayment_amount')),
+            'adjusted_amount' => array_sum(array_column($details, 'adjusted_amount')),
+            'details' => $details,
+        ];
+    }
+
     private function addInvoiceRecords($builder, $details, string $municipality, Facility $facility, string $serviceYm): void
     {
         $count     = $details->count();
@@ -368,56 +431,49 @@ class NhifCsvExportService
 
     // ── K411 上限管理結果票 ──
 
-    private function addCapManagementRecords($builder, CopaymentCapManagement $mgmt, Facility $facility, string $serviceYm, string $yearMonth): void
+    private function addCapManagementRecords($builder, CopaymentCapManagement $mgmt, Facility $facility, string $serviceYm, string $category, array $content): void
     {
-        $child = $mgmt->child;
-        $cert  = $this->capCertificate($mgmt, $facility, $yearMonth);
-        $guardian = $child->guardians->firstWhere('pivot.is_primary', true) ?? $child->guardians->first();
-
         // 基本情報レコード（01・全14項目）
         $builder->addRecord($this->record(14, [
             1  => 'K411',
             2  => '01',
             3  => $serviceYm,
-            4  => '1', // 作成区分: 1=新規（修正・取消の再提出は運用で対応）
-            5  => $cert->municipality_code,
+            4  => $category, // 作成区分: 1=新規 2=修正 3=取消（Nhif\CapResultRevision）
+            5  => $content['municipality_code'],
             6  => $facility->facility_code,
-            7  => $cert->certificate_number,
-            8  => NhifExchangeFileBuilder::kana($guardian?->name_kana, 25),
-            9  => NhifExchangeFileBuilder::kana($child->name_kana, 25),
-            10 => (int) $mgmt->cap_amount,
-            11 => $mgmt->management_result,
-            12 => (int) $mgmt->details->sum('total_amount'),
-            13 => (int) $mgmt->details->sum('copayment_amount'),
-            14 => (int) $mgmt->details->sum('adjusted_amount'),
+            7  => $content['certificate_number'],
+            8  => $content['guardian_kana'],
+            9  => $content['child_kana'],
+            10 => $content['cap_amount'],
+            11 => $content['result'],
+            12 => $content['total_amount'],
+            13 => $content['copayment_amount'],
+            14 => $content['adjusted_amount'],
         ]));
 
+        // 取消は基本情報レコードのみ（事業所編 2.1.3.4 (7)③）
+        if ($category === \App\Services\Billing\Nhif\CapResultRevision::CANCEL) {
+            return;
+        }
+
         // 明細情報レコード（02・全11項目）: 事業所ごと
-        $index = 0;
-        foreach ($mgmt->details->sortByDesc('is_managing_facility') as $capDetail) {
-            $index++;
+        foreach ($content['details'] as $index => $capDetail) {
             $builder->addRecord($this->record(11, [
                 1  => 'K411',
                 2  => '02',
                 3  => $serviceYm,
-                4  => $cert->municipality_code,
+                4  => $content['municipality_code'],
                 5  => $facility->facility_code,
-                6  => $cert->certificate_number,
-                7  => $index,
-                8  => $this->capDetailFacilityCode($capDetail, $facility),
-                9  => (int) $capDetail->total_amount,
-                10 => (int) $capDetail->copayment_amount,
-                11 => (int) $capDetail->adjusted_amount,
+                6  => $content['certificate_number'],
+                7  => $index + 1,
+                8  => $capDetail['facility_code'],
+                9  => $capDetail['total_amount'],
+                10 => $capDetail['copayment_amount'],
+                11 => $capDetail['adjusted_amount'],
             ]));
         }
     }
 
-    // ── helpers ──
-
-    /**
-     * 明細書の根拠を明細ごとに決める。確定済みは確定時の記録、未確定は対象月の登録内容。
-     * 必須情報（契約・決定サービスコード・最初の提供日など）が欠けた児童があれば、どの出力経路でも作成しない。
-     */
     private function loadBases(BillingPeriod $period): void
     {
         $resolver = app(NhifClaimBasis::class);

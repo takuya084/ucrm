@@ -96,6 +96,13 @@ class BillingExportBundleService
             }
         }
 
+        // 上限額管理結果票の作成区分（送付・受付・審査の結果が記録されていない場合は作らない）
+        foreach (app(NhifCsvExportService::class)->capResultPlan($facility->id, $period->year_month, $period->claimChildIds ?? $period->billingDetails->pluck('child_id')->all()) as $item) {
+            if ($item['issue'] !== null) {
+                $warnings[] = IssueCatalog::warning($item['issue'], ['month' => $period->year_month], 'error', ['child_id' => $item['management']->child_id, 'month' => $period->year_month, 'cap_management_id' => $item['management']->id]);
+            }
+        }
+
         // 人員配置基準チェック（シフト連動）
         foreach ($this->staffing->checkPeriod($period) as $w) {
             $warnings[] = $w;
@@ -168,7 +175,9 @@ class BillingExportBundleService
         }
         $zip->close();
 
-        return BillingExport::create([
+        $capGenerated = $capCsvPath === null ? [] : $this->csv->capGenerated;
+
+        $export = BillingExport::create([
             'child_ids'=>$period->claimChildIds,'content_sha256'=>hash_file('sha256',$zipAbsolute),
             'facility_id'       => $facility->id,
             'billing_period_id' => $period->id,
@@ -180,5 +189,13 @@ class BillingExportBundleService
             'warnings'          => $warnings,
             'created_by'        => $userId,
         ]);
+
+        // 作成した上限額管理結果票の作成区分・内容の写し（送付・受付・審査の結果と合わせて次の作成区分を決める）
+        $revision = app(\App\Services\Billing\Nhif\CapResultRevision::class);
+        foreach ($capGenerated as $item) {
+            $revision->recordGenerated($item['management'], $item['category'], $item['content'], $item['sha256'], $export->id, $userId);
+        }
+
+        return $export;
     }
 }

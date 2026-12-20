@@ -5,12 +5,24 @@ import FlashMessage from '@/Components/FlashMessage.vue'
 import BillingBoardRedirect from '@/Components/BillingBoardRedirect.vue'
 import { router } from '@inertiajs/vue3'
 import { reactive } from 'vue'
+import { billingText } from '@/billing/text'
 
 const props = defineProps({
   management: Object,
   labels:     Object,
   unrecordedDetailIds: Array,
+  nhif: Object,
+  billingGuide: Object,
 })
+const t = (key) => billingText(props.billingGuide, key)
+const nhifForm = reactive({ kind: '', date: new Date().toISOString().slice(0, 10), reason: '' })
+const needsReason = (kind) => ['revision_requested', 'cancel_requested', 'returned'].includes(kind)
+const recordNhif = () => {
+  router.post(route('billing.cap-management.nhif-events.store', props.management.id), nhifForm, {
+    preserveScroll: true,
+    onSuccess: () => { nhifForm.kind = ''; nhifForm.reason = '' },
+  })
+}
 const fmt = (n) => Number(n ?? 0).toLocaleString()
 const fmtDate = (d) => d ? new Date(d).toLocaleString('ja-JP') : '—'
 
@@ -125,6 +137,54 @@ const saveAttrs = () => {
               </tr>
             </tbody>
           </table></div>
+        </div>
+
+        <!-- 国保連とのやりとり（上限額管理結果票の作成区分） -->
+        <div v-if="nhif" id="cap-nhif" class="bg-white border border-gray-200 rounded-lg p-5 space-y-3">
+          <div>
+            <h3 class="text-sm font-semibold text-gray-700">{{ t('cap_nhif_title') }}</h3>
+            <p class="text-xs text-gray-500 mt-1">{{ t('cap_nhif_help') }}</p>
+          </div>
+          <div v-if="nhif.next" class="text-sm">
+            <span class="text-xs text-gray-500 mr-2">{{ t('cap_nhif_next') }}</span>
+            <span v-if="nhif.next.category" class="inline-block text-xs bg-blue-50 text-blue-800 px-2 py-0.5 rounded-md">{{ t('cap_nhif_category_' + nhif.next.category) }}</span>
+            <span v-else-if="!nhif.next.issue" class="text-xs text-gray-600">{{ t('cap_nhif_next_none') }}</span>
+            <div v-if="nhif.next.issue" class="mt-2 border border-amber-200 bg-amber-50 rounded-md p-3 text-xs text-amber-900">
+              <p class="font-semibold">{{ nhif.next.issue.title }}</p>
+              <p class="mt-1">{{ nhif.next.issue.what }}</p>
+              <p class="mt-1 text-amber-800">{{ nhif.next.issue.why }}</p>
+            </div>
+          </div>
+          <div>
+            <p class="text-xs text-gray-500">{{ t('cap_nhif_events') }}</p>
+            <p v-if="!nhif.events.length" class="text-xs text-gray-400 mt-1">{{ t('cap_nhif_events_none') }}</p>
+            <ol v-else class="mt-1 text-xs divide-y border border-gray-100 rounded-md">
+              <li v-for="e in nhif.events" :key="e.id" class="px-3 py-1.5 flex flex-wrap gap-x-3">
+                <span class="text-gray-500">{{ e.date }}</span>
+                <span class="font-medium">{{ t('cap_nhif_kind_' + e.kind) }}</span>
+                <span v-if="e.category" class="text-gray-600">{{ t('cap_nhif_category_' + e.category) }}</span>
+                <span v-if="e.reason" class="text-gray-600">{{ e.reason }}</span>
+              </li>
+            </ol>
+          </div>
+          <form class="flex flex-wrap items-end gap-2 text-xs" @submit.prevent="recordNhif">
+            <label class="flex flex-col gap-1">
+              <span class="text-gray-500">{{ t('cap_nhif_kind') }}</span>
+              <select v-model="nhifForm.kind" required class="border-gray-300 rounded-md text-xs">
+                <option value="" disabled>—</option>
+                <option v-for="k in nhif.kinds" :key="k" :value="k">{{ t('cap_nhif_kind_' + k) }}</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-gray-500">{{ t('cap_nhif_date') }}</span>
+              <input v-model="nhifForm.date" type="date" required class="border-gray-300 rounded-md text-xs" />
+            </label>
+            <label v-if="needsReason(nhifForm.kind)" class="flex flex-col gap-1 grow">
+              <span class="text-gray-500">{{ t('cap_nhif_reason') }}</span>
+              <input v-model="nhifForm.reason" type="text" maxlength="500" required class="border-gray-300 rounded-md text-xs" />
+            </label>
+            <button type="submit" :disabled="!nhifForm.kind" class="px-3 py-1.5 bg-gray-800 text-white rounded-md disabled:opacity-40">{{ t('cap_nhif_record') }}</button>
+          </form>
         </div>
       </div>
     </div>
