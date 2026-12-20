@@ -55,7 +55,12 @@ class RecipientCertificateController extends Controller
         return Inertia::render('Children/Certificate/Edit', [
             'billingReturnMonth'=>$this->billingReturnMonth(),'billingGuide'=>\App\Services\Billing\BillingGuide::all(),
             'child'               => $child->only('id', 'name'),
-            'certificate'         => $certificate,
+            // 日付は入力欄（type=date）の形式で渡す。日時の形式のままだと空欄になり、保存すると有効期間が消える
+            'certificate'         => array_merge($certificate->toArray(), [
+                'valid_from' => $certificate->valid_from?->format('Y-m-d'),
+                'valid_to'   => $certificate->valid_to?->format('Y-m-d'),
+                'issue_date' => $certificate->issue_date?->format('Y-m-d'),
+            ]),
             'externalFacilities'  => $this->externalFacilityOptions(),
             'linkedExternalIds'   => $certificate->externalFacilities()->pluck('external_facilities.id'),
             'decisionCodes'       => $this->decisionCodeOptions(),
