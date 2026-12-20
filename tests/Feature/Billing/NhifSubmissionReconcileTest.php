@@ -208,4 +208,17 @@ class NhifSubmissionReconcileTest extends TestCase
         $this->assertSame(0, \App\Models\BillingExport::count());
         $this->assertSame(['invoice_units'], AuditLog::where('action', 'billing.bundle_reconcile_failed')->sole()->new_values['checks']);
     }
+
+    public function test_同じ保護者の児童が複数いれば複数児童の上限額管理を確認するよう知らせる(): void
+    {
+        $validate = fn () => collect(app(BillingExportBundleService::class)->validate(app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id, self::MONTH)->fresh()))
+            ->where('code', 'nhif_cap_household_check');
+        $this->assertCount(0, $validate(), 'きょうだいがいなければ知らせない');
+
+        $sibling = Child::create(['facility_id' => $this->facility->id, 'name' => '架空のきょうだい', 'name_kana' => 'カクウ', 'contract_status' => 'active']);
+        $sibling->guardians()->attach($this->child->guardians()->first()->id, ['is_primary' => true, 'priority_order' => 1]);
+        $warnings = $validate();
+        $this->assertSame([$this->child->id], $warnings->pluck('child_id')->all(), '請求対象の児童に知らせる');
+        $this->assertSame('warning', $warnings->first()['level'], '世帯の判定は推測できないため、出力は止めず確認を促す');
+    }
 }
