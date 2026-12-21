@@ -1,13 +1,14 @@
 <script setup>
 // 工程ごとの「やること」一覧。区分・順番・まとめ方はサーバー（BillingWorklist）が決め、この画面は表示と移動だけを行う。
 import {computed,ref} from 'vue'
-const props=defineProps({work:Object,guide:Object,disabled:Boolean,groupTask:Object,groupCurrent:Boolean,showGroup:Boolean})
+const props=defineProps({work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,names:Array})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
-const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
-const sections=computed(()=>[['blocking',props.work?.blocking??[]],['advisory',props.work?.advisory??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
 const next=computed(()=>props.work?.next)
 const fixNext=computed(()=>next.value?.kind==='fix'?props.work.blocking[0]:null)
+const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
+// 次の操作に出した問題は一覧で繰り返さない
+const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!(props.showGroup&&props.groupTask)?1:0)],['advisory',props.work?.advisory??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
 const openKey=ref(null)
 const LIMIT=6
 const shown=ref({})
@@ -24,12 +25,12 @@ const subject=item=>item.children?.length>1?w('children',{count:item.children.le
 </script>
 <template>
  <section v-if="work" class="worklist" data-testid="billing-worklist" :aria-label="w('next')">
-  <div class="next" :data-kind="next?.kind||'none'">
+  <div class="next" :data-kind="showGroup&&groupTask?'action':next?.kind||'none'">
    <div class="min-w-0 flex-1">
     <p class="eyebrow">{{w('next')}}</p>
     <template v-if="showGroup&&groupTask">
      <p class="headline">{{groupTask.title}}</p>
-     <p class="meta"><span v-if="groupTask.ids">{{w('children',{count:groupTask.ids.length})}}</span><span v-if="groupTask.due" :class="groupTask.urgent?'text-red-800 font-semibold':''">{{guide.ui.plan_due}} {{groupTask.due}}</span><span v-if="groupTask.unverified" class="text-amber-900">{{w('unverified',{count:groupTask.unverified})}}</span></p>
+     <p class="meta"><span v-if="names?.length&&names.length<=3">{{names.join('、')}}</span><span v-else-if="groupTask.ids">{{w('children',{count:groupTask.ids.length})}}</span><span v-if="groupTask.due" :class="groupTask.urgent?'text-red-800 font-semibold':''">{{guide.ui.plan_due}} {{groupTask.due}}</span><span v-if="groupTask.unverified" class="text-amber-900">{{w('unverified',{count:groupTask.unverified})}}</span></p>
     </template>
     <template v-else-if="fixNext">
      <p class="headline"><span class="chip" data-status="fix">{{w('status.'+fixNext.status)}}</span>{{fixNext.title}}</p>
@@ -46,7 +47,7 @@ const subject=item=>item.children?.length>1?w('children',{count:item.children.le
    </slot>
   </div>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
-   <h3>{{w(key)}} <span class="count">{{list.length}}</span></h3>
+   <h3>{{key==='blocking'&&fixNext&&!(showGroup&&groupTask)?w('blocking_more'):w(key)}} <span class="count">{{list.length}}</span></h3>
    <ul>
     <li v-for="item in list.slice(0,shown[key]?undefined:LIMIT)" :key="item.key" :data-scope="item.scope">
      <span class="chip" :data-status="item.status">{{w('status.'+item.status)}}</span>

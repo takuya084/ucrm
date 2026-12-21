@@ -28,6 +28,14 @@ const finding = useForm({
 const ordered=computed(()=>props.review.findings.filter(r=>!props.selected||!r.scope_id||r.scope_id===props.selected)
   .sort((a,b)=>Number(!!a.scope_id)-Number(!!b.scope_id)||Number(b.unknown)-Number(a.unknown)))
 const officeMissing=computed(()=>ordered.value.filter(r=>!r.scope_id&&r.unknown))
+// この利用月・サービス種別で不足している根拠を1か所にまとめる（各欄の判定値をそのまま数えるだけ）
+const childMissing=computed(()=>ordered.value.filter(r=>r.scope_id&&r.unknown))
+const gaps=computed(()=>[
+  !props.review.supported&&{key:'scope',label:'指定内容',href:'#reduction-scope'},
+  !props.review.rolling&&{key:'capacity',label:'前3か月の定員・開所日・出席数',href:'#reduction-capacity'},
+  officeMissing.value.length&&{key:'office',label:'事業所共通 '+officeMissing.value.length+'件',href:'#reduction-office'},
+  childMissing.value.length&&{key:'children',label:'児童別 '+childMissing.value.length+'件',href:'#reduction-office'},
+].filter(Boolean))
 const missingMonths=computed(()=>Object.keys(props.review.gaps??{}).filter(k=>/^\d{4}-\d{2}/.test(k)))
 const name = id => props.children.find(child => child.id === Number(id))?.name ?? '対象児童'
 const formatNumber = number => new Intl.NumberFormat('ja-JP').format(number)
@@ -153,6 +161,10 @@ const source = {
         </details>
       </section>
 
+      <nav v-if="gaps.length" aria-label="未登録の根拠" data-testid="reduction-gaps" class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <strong>未登録の根拠</strong>
+        <a v-for="gap in gaps" :key="gap.key" :href="gap.href" class="py-1 underline underline-offset-4">{{gap.label}}</a>
+      </nav>
       <section id="reduction-scope" class="scroll-mt-24 space-y-3 rounded-lg border bg-white p-4">
         <h2 class="font-semibold">指定内容と利用実績</h2>
         <p v-if="!review.supported" class="text-sm text-amber-900">{{review.gaps?.scope||'対象年度・指定類型・単位・定員を確認してください。'}}</p>
@@ -173,7 +185,7 @@ const source = {
         <p v-else-if="review.profile" class="text-sm text-slate-600">指定定員 {{ review.profile.capacity ?? '未確認' }} ／ 開所 {{ review.profile.open_days ?? '未確認' }}日 ／ {{ review.profile.reference }}</p>
       </section>
 
-      <section class="space-y-3 rounded-lg border bg-white p-4">
+      <section id="reduction-capacity" class="scroll-mt-24 space-y-3 rounded-lg border bg-white p-4">
         <h2 class="font-semibold">定員の超過と減算の判定</h2>
         <details class="text-sm text-slate-700">
           <summary class="cursor-pointer">基準の計算方法</summary>
@@ -195,7 +207,7 @@ const source = {
         </div>
       </section>
 
-      <section class="space-y-3 rounded-lg border bg-white p-4">
+      <section id="reduction-office" class="scroll-mt-24 space-y-3 rounded-lg border bg-white p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold">事業所共通 · 未登録 {{officeMissing.length}}件</h2>
           <Link :href="route('operation-records.index')" class="text-sm text-blue-800 underline">運営記録を開く</Link>

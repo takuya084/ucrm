@@ -380,13 +380,13 @@ function visitWork(href){
  rememberTask({key:'worklist',stage:keyNow.value})
  router.visit(href)
 }
-function openHousehold(){
+function openHousehold(group=null){
  if(keyNow.value!=='cap')selectStage('cap')
- nextTick(()=>locate('households'))
+ nextTick(()=>{if(group&&household.value?.open)household.value.open(group);else locate('households')})
 }
 function runFix(item){
  const action=item.action
- if(action.household)return openHousehold()
+ if(action.household)return openHousehold(action.household)
  if(item.children?.length===1&&item.children[0].task)return begin(item.children[0].task)
  if(action.href)return visitWork(action.href)
  if(action.task)return begin(action.task)
@@ -488,7 +488,7 @@ const batchOptions=computed(()=>{
      </template>
     </div>
     <Worklist :work="board.worklist?.stages?.[keyNow]" :guide="board.guide" :disabled="busy||isEditing||!board.available"
-     :group-task="groupTask" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)"
+     :group-task="groupTask" :names="groupTask?.ids?.map(id=>board.rows.find(r=>r.child_id===id)?.display_name).filter(Boolean)" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)"
      @begin="begin" @visit="visitWork" @household="openHousehold">
      <template #action>
       <button v-if="groupTask && visibleTask(groupTask) && (!batch||!selectedRows.length)" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="begin(groupTask)">{{groupTask.button}}</button>

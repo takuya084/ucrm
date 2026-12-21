@@ -82,7 +82,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
       </section>
       <div v-if="selected && issues(selected.id).length" class="border-l-4 border-red-700 bg-red-50 p-3">
         <div v-for="(issue,i) in issues(selected.id)" :key="i" class="flex flex-wrap justify-between gap-2">
-          <strong>提出保留 · {{issue.label}}</strong>
+          <strong><span class="chip mr-2" data-status="fix">{{status.fix}}</span>{{issue.label}}</strong>
           <Link :href="issue.href" class="text-blue-900 underline">{{issue.direct?'入力欄へ':'確認する'}}</Link>
         </div>
       </div>
@@ -108,7 +108,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
             <div v-for="section in sections" :key="section.status" :data-status="section.status" class="rounded-lg border bg-white">
               <h3 class="flex items-center gap-2 border-b px-4 py-2 text-sm font-semibold"><span class="chip" :data-status="section.status">{{status[section.status]}}</span><span class="text-slate-500">{{section.findings.length}}件</span></h3>
               <template v-for="day in section.days" :key="day.heading">
-                <details :open="section.status==='fix' || section.days.length===1">
+                <details :open="section.status==='fix' || section.findings.length<=6">
                   <summary class="flex cursor-pointer flex-wrap justify-between gap-2 px-4 py-2 text-sm text-slate-600"><span>{{day.heading}}</span><span>{{day.findings.length}}件</span></summary>
                   <ul class="divide-y text-sm">
                     <li v-for="(finding,i) in day.findings" :key="i" class="grid gap-1 px-4 py-2 sm:grid-cols-[1fr_auto] sm:items-center">

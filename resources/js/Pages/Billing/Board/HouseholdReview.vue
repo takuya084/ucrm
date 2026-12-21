@@ -10,7 +10,7 @@ const panel=ref(null)
 const groups=computed(()=>Array.from(new Set(rows.value.filter(r=>r.group).map(r=>r.group))).map(id=>rows.value.filter(r=>r.group===id)))
 const candidates=computed(()=>active.value?rows.value.filter(r=>r.group===active.value):rows.value)
 const dirty=computed(()=>form.isDirty)
-defineExpose({dirty,discard})
+defineExpose({dirty,discard,open})
 function discard(){
  if(form.processing)return
  if(panel.value)panel.value.open=false
@@ -42,7 +42,7 @@ function save(){
 </script>
 <template>
 <section id="households" tabindex="-1" v-if="rows.length&&(groups.length||stage==='cap')" class="text-sm space-y-1 scroll-mt-28">
- <div v-for="group in groups" :key="group[0].group" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 border-amber-600 bg-amber-50 px-3 py-1.5">
+ <div v-for="group in (board.reviewHousehold&&board.worklist?[]:groups)" :key="group[0].group" class="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 border-amber-600 bg-amber-50 px-3 py-1.5">
   <span class="font-medium text-amber-950" role="alert">{{group.some(r=>r.status==='managed')?t('hh_managed'):t('focus_household')}}</span>
   <span>{{group.map(r=>r.name).join(' / ')}}</span>
   <button v-if="stage==='submission'" :disabled="disabled" type="button" class="ml-auto py-2 font-semibold text-blue-900 underline" @click="$emit('cap')">{{t('focus_cap')}}</button>
