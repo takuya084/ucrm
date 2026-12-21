@@ -1878,6 +1878,21 @@ test('phase 3 missing certificate compares dates and provides exact registration
  fixture('billing-ux-missing-certificate');await page.reload();await boardAction(page,'請求を計算する');const child=page.getByRole('article',{name:'架空配布児童 01の請求',exact:true});await child.getByRole('button',{name:'計算条件を確認',exact:true}).click();
  const context=child.getByTestId('certificate-comparison');await expect(context).toContainText('2026-11-30');await expect(context).toContainText('2026-12-01');await expect(context).toContainText('登録状態：申請中');await expect(child.getByRole('link',{name:'新しい受給者証を登録',exact:true})).toHaveAttribute('href',/certificates\/create.*billing_month=2026-11/);
  await context.getByRole('link',{name:'この受給者証を確認・修正',exact:true}).first().click();await expect(page.getByRole('link',{name:'請求ボードへ戻る',exact:true})).toHaveAttribute('href',/month=2026-11/);
+ const inspectionURL=new URL(page.url())
+ inspectionURL.searchParams.set('inspection','1')
+ inspectionURL.hash='certificate-decision_service_code'
+ await page.goto(inspectionURL.href)
+ await expect(page.getByTestId('certificate-claim-context')).toContainText('架空配布児童 01 ／ 2026-11')
+ await expect(page.locator('#certificate-decision_service_code')).toBeVisible()
+ const returnUrl=await page.getByRole('link',{name:'請求ボードへ戻る',exact:true}).getAttribute('href')
+ const cancel=page.getByRole('link',{name:'キャンセル',exact:true})
+ await expect(cancel).toHaveAttribute('href',returnUrl)
+ await cancel.click()
+ await expect(page.getByTestId('billing-agenda')).toBeVisible()
+ const back=new URL(page.url()).searchParams
+ expect(back.get('month')).toBe('2026-11')
+ expect(back.get('child_id')).toBe(inspectionURL.pathname.split('/')[2])
+ expect(back.get('resume_stage')).toBe('submission')
 });
 async function correctionOperation(page,label,{reason,amount}={}){
  const form=page.locator('form').last(),button=form.getByRole('button',{name:label,exact:true});
