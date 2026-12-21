@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\Child;
 use App\Models\ContactNote;
 use App\Models\Facility;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\Billing\RuntimePdf;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -33,7 +33,7 @@ class ContactNotePdfService
 
         $child->load('facility');
 
-        $pdf = Pdf::loadView('contact-notes.pdf-yearly', [
+        $pdf = RuntimePdf::loadView('contact-notes.pdf-yearly', [
             'child'    => $child,
             'facility' => $child->facility,
             'year'     => $year,
