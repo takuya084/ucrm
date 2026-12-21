@@ -3,7 +3,7 @@ import {useBillingDraft} from '@/billing/useBillingDraft'
 import {billingText} from '@/billing/text'
 import BillingCheckGuide from '@/Components/BillingCheckGuide.vue'
 import StageCells from '@/Components/BillingStageCells.vue'
-import {columns,stageTasks,actionStage,dayColumn} from '@/billing/stageSheet.mjs'
+import {columns,stageTasks,actionStage,dayColumn,taskLabel} from '@/billing/stageSheet.mjs'
 import DaySheet from '@/Components/BillingDaySheet.vue'
 import {locate,useBoardVisit} from '@/billing/boardVisit'
 import Layout from '@/Layouts/Authenticated.vue'
@@ -370,6 +370,18 @@ function begin(task){
  if(task.mode==='issue')return nextTick(()=>locate('issue-'+row.child_id+'-'+task.index))
  openWork(row,task.item||{target:task.target})
 }
+// The server's current child task (BillingAgenda order) is the single next action; the board cell keeps the start-current mark.
+const lead=computed(()=>{
+ const task=current.value
+ if(!task||task===groupTask.value||!task.child||task.stage!==keyNow.value||batch.value)return null
+ const label=taskLabel(task)
+ return {key:task.key,child:task.child,title:label,subject:task.name,button:task.direct?(task.code==='nhif_decision_code_missing'?t('worklist_input'):t('worklist_check')):(task.button&&task.button!==label?task.button:t('worklist_open'))}
+})
+function runLead(){
+ const cell=document.querySelector('[data-testid=start-current]')
+ if(cell&&cell!==document.activeElement&&cell.closest('article'))return cell.click()
+ begin(current.value)
+}
 const fixFirst=computed(()=>{
  const work=props.board.worklist?.stages?.[keyNow.value]
  return work?.next?.kind==='fix'?work.blocking[0]:null
@@ -489,10 +501,12 @@ const batchOptions=computed(()=>{
     </div>
     <Worklist :work="board.worklist?.stages?.[keyNow]" :guide="board.guide" :disabled="busy||isEditing||!board.available"
      :group-task="groupTask" :names="groupTask?.ids?.map(id=>board.rows.find(r=>r.child_id===id)?.display_name).filter(Boolean)" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)"
-     @begin="begin" @visit="visitWork" @household="openHousehold" :done-text="t(board.flow.every(s=>s.done===s.total)?'plan_finished':'sheet_closed')">
+     @begin="begin" @visit="visitWork" @household="openHousehold" :lead="lead" :done-text="t(board.flow.every(s=>s.done===s.total)?'plan_finished':'sheet_closed')">
      <template #action>
-      <button v-if="groupTask && visibleTask(groupTask) && (!batch||!selectedRows.length)" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="begin(groupTask)">{{groupTask.button}}</button>
+      <button v-if="lead" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" :aria-label="lead.subject+'　'+lead.title" @click="runLead">{{lead.button}}</button>
+      <button v-if="groupTask && visibleTask(groupTask) && (!batch||!selectedRows.length)" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg px-4 py-2 font-bold disabled:opacity-50" :class="lead?'border border-slate-300 bg-white text-blue-900':'bg-blue-800 text-white'" @click="begin(groupTask)">{{groupTask.button}}</button>
       <button v-else-if="keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
+      <span v-else-if="lead" class="hidden"></span>
       <button v-else-if="fixFirst" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="runFix(fixFirst)">{{fixFirst.action.label}}</button>
       <button v-else-if="complete && nextStage"  type="button" class="rounded-lg bg-blue-800 px-4 py-3 font-bold text-white" @click="selectStage(nextStage.key);nextTick(()=>locate('plan'))">{{t('sheet_next',{title:nextStage.title})}}</button>
      </template>

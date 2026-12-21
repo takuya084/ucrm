@@ -1,16 +1,18 @@
 <script setup>
 // Per-stage work list. Grouping, status and order come from PHP BillingWorklist; this component only renders and navigates.
 import {computed,ref} from 'vue'
-const props=defineProps({work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,names:Array,doneText:String})
+const props=defineProps({work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,names:Array,doneText:String,lead:Object})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const next=computed(()=>props.work?.next)
 const fixNext=computed(()=>next.value?.kind==='fix'?props.work.blocking[0]:null)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
 // A problem shown as the next action is not repeated in the list.
-const groupShown=computed(()=>props.showGroup&&props.groupTask)
+const groupShown=computed(()=>!props.lead&&props.showGroup&&props.groupTask)
 const sameAsGroup=item=>groupShown.value&&item.action?.task?.key===props.groupTask.key&&!item.children?.length
-const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!groupShown.value?1:0).filter(item=>!sameAsGroup(item))],['advisory',props.work?.advisory??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
+// The server's current task is shown as the next action; its own line is not repeated below.
+const sameAsLead=item=>props.lead&&item.children?.length===1&&item.children[0].id===props.lead.child&&item.children[0].task?.key===props.lead.key
+const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!groupShown.value&&!props.lead?1:0).filter(item=>!sameAsGroup(item)&&!sameAsLead(item))],['advisory',props.work?.advisory??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
 const openKey=ref(null)
 const LIMIT=6
 const shown=ref({})
@@ -28,10 +30,14 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
 </script>
 <template>
  <section v-if="work" class="worklist" data-testid="billing-worklist" :aria-label="w('next')">
-  <div class="next" :data-kind="showGroup&&groupTask?'action':next?.kind||'none'">
+  <div class="next" :data-kind="lead?'fix':groupShown?'action':next?.kind||'none'">
    <div class="min-w-0 flex-1">
     <p class="eyebrow">{{w('next')}}</p>
-    <template v-if="showGroup&&groupTask">
+    <template v-if="lead">
+     <p class="headline">{{lead.title}}</p>
+     <p class="meta"><span>{{lead.subject}}</span><span v-if="groupTask&&showGroup">{{w('then',{title:groupTask.title})}}</span></p>
+    </template>
+    <template v-else-if="groupShown">
      <p class="headline">{{groupTask.title}}</p>
      <p class="meta"><span v-if="names?.length&&names.length<=3">{{names.join('、')}}</span><span v-else-if="groupTask.ids">{{w('children',{count:groupTask.ids.length})}}</span><span v-if="groupTask.due" :class="groupTask.urgent?'text-red-800 font-semibold':''">{{guide.ui.plan_due}} {{groupTask.due}}</span><span v-if="groupTask.unverified" class="text-amber-900">{{w('unverified',{count:groupTask.unverified})}}</span></p>
     </template>
@@ -46,11 +52,11 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
     <p v-else class="headline text-slate-700">{{w('none')}}</p>
    </div>
    <slot name="action">
-    <button v-if="fixNext&&!(showGroup&&groupTask)&&fixNext.action" type="button" class="primary" :disabled="disabled" @click="run(fixNext)">{{fixNext.action.label}}</button>
+    <button v-if="fixNext&&!groupShown&&!lead&&fixNext.action" type="button" class="primary" :disabled="disabled" @click="run(fixNext)">{{fixNext.action.label}}</button>
    </slot>
   </div>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
-   <h3>{{key==='blocking'&&fixNext&&!(showGroup&&groupTask)?w('blocking_more'):w(key)}} <span class="count">{{list.length}}</span></h3>
+   <h3>{{key==='blocking'&&(lead||fixNext&&!groupShown)?w('blocking_more'):w(key)}} <span class="count">{{list.length}}</span></h3>
    <ul>
     <li v-for="item in list.slice(0,shown[key]?undefined:LIMIT)" :key="item.key" :data-scope="item.scope">
      <span class="chip" :data-status="item.status">{{w('status.'+item.status)}}</span>

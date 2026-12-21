@@ -493,9 +493,10 @@ final class BillingGuide
         'cap_nhif_kind_revision_requested' => '決定後に内容を修正する（理由）',
         'cap_nhif_kind_cancel_requested' => '決定した結果票を取り消す（理由）',
         'forms_check' => '帳票一覧',
+        'worklist_input'=>'入力する','worklist_check'=>'確認する','worklist_open'=>'開く',
         // 請求ボードの「やること」一覧。短い問題名と操作だけを並べ、理由・根拠は開いたときに示す
         'worklist' => [
-            'next' => '次にすること', 'blocking' => '止めている問題', 'blocking_more' => 'ほかに止めている問題', 'advisory' => '確認（提出は止まりません）', 'waiting' => '外部の回答待ち',
+            'next' => '次にすること', 'blocking' => '止めている問題', 'blocking_more' => 'ほかに止めている問題', 'then' => '続けて：{title}', 'advisory' => '確認（提出は止まりません）', 'waiting' => '外部の回答待ち',
             'more' => 'ほか {count}件', 'children' => '{count}名', 'days' => '{count}件', 'none' => 'この工程で対応が必要な問題はありません。',
             'done' => 'この工程は完了しています。', 'go_next' => '{title}へ進む', 'waiting_only' => '外部からの回答を待っています。届いたら記録します。',
             'unverified' => '未確認 {count}', 'unverified_hint' => '提出は止まりませんが、確認していない項目があります。',
