@@ -225,6 +225,13 @@ class NhifSubmissionReconcileTest extends TestCase
         $facility=$this->facility->id;
         $states=$gate->states($facility,self::MONTH,$ids);
         $this->assertSame(['unknown','unknown'],array_column($states,'status'));
+        $board = \App\Services\Billing\BillingFocus::board(
+            app(\App\Services\Billing\BillingBoard::class)->state($facility, self::MONTH), $facility);
+        $cap = collect($board['flow'])->firstWhere('key', 'cap');
+        $this->assertContains($this->child->id, $cap['scope_ids']);
+        $this->assertNotContains($this->child->id, $cap['completed_ids']);
+        $this->assertTrue(collect($board['rows'])->firstWhere('child_id', $this->child->id)['household_pending']);
+        $this->assertDatabaseCount('nhif_household_reviews', 0);
         $user=\App\Models\User::factory()->create();
         \App\Models\Staff::create(['user_id'=>$user->id,'facility_id'=>$facility,'name'=>'管理','is_active'=>true,'role'=>'admin']);
         $this->actingAs($user);
