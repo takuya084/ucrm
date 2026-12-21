@@ -15,6 +15,14 @@
         $chars = array_pad($chars, -$n, '');
         return implode('', array_map(fn ($c) => '<td class="box">'.e($c).'</td>', array_slice($chars, -$n)));
     };
+    // Dompdf can size an entire table to an unbroken Japanese name before wrapping cells.
+    $printName = static function ($name) use ($pdf) {
+        if (!$pdf) return e((string) $name);
+        preg_match_all('/\X/u', (string) $name, $glyphs);
+        return implode('<br>', array_map(
+            static fn ($line) => e(implode('', $line)), array_chunk($glyphs[0], 12)
+        ));
+    };
     $partial = !empty($forms['issues']);
     $draft = $forms['status'] === 'draft';
 @endphp
@@ -91,7 +99,7 @@
                     <tr><td rowspan="5" class="c" style="width:14px">請<br>求<br>事<br>業<br>者</td><td class="lbl c">指定事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
                     <tr><td class="lbl c">住　所<br>（所在地）</td><td style="height:34px">{{ $forms['facility']['address'] }}</td></tr>
                     <tr><td class="lbl c">電話番号</td><td>{{ $forms['facility']['tel'] }}</td></tr>
-                    <tr><td class="lbl c">名　称</td><td style="height:26px">{{ $forms['facility']['name'] }}</td></tr>
+                    <tr><td class="lbl c">名　称</td><td style="height:26px">{!! $printName($forms['facility']['name']) !!}</td></tr>
                     <tr><td class="lbl c">職・氏名</td><td style="height:18px"></td></tr>
                 </table>
             </td>
@@ -147,14 +155,14 @@
             <td style="width:50%; vertical-align:top">
                 <table class="g full">
                     <tr><td class="lbl">受給者証番号</td><td><table><tr>{!! $boxes($st['certificate'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">給付決定保護者<br>氏　　　　　名</td><td>{{ $st['people']['guardian'] }}</td></tr>
-                    <tr><td class="lbl">給付決定に係る<br>障害児氏名</td><td>{{ $st['people']['child'] }}</td></tr>
+                    <tr><td class="lbl">給付決定保護者<br>氏　　　　　名</td><td>{!! $printName($st['people']['guardian']) !!}</td></tr>
+                    <tr><td class="lbl">給付決定に係る<br>障害児氏名</td><td>{!! $printName($st['people']['child']) !!}</td></tr>
                 </table>
             </td>
             <td style="width:50%; vertical-align:top">
                 <table class="g full">
                     <tr><td rowspan="3" class="c" style="width:12px">請<br>求<br>事<br>業<br>者</td><td class="lbl">指定事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">事業者及び<br>その事業所<br>の名称</td><td>{{ $forms['facility']['name'] }}</td></tr>
+                    <tr><td class="lbl">事業者及び<br>その事業所<br>の名称</td><td>{!! $printName($forms['facility']['name']) !!}</td></tr>
                     <tr><td class="lbl">地域区分</td><td>{{ $st['area'] }}</td></tr>
                 </table>
             </td>
@@ -232,8 +240,8 @@
             <td><h1>{{ $houday ? '放課後等デイサービス提供実績記録票' : '児童発達支援提供実績記録票' }}</h1></td>
         </tr></table>
         <table class="g full">
-            <tr><td class="lbl">受給者証<br>番　　号</td><td><table><tr>{!! $boxes($rec['certificate'], 10) !!}</tr></table></td><td class="lbl">給付決定保護者氏名<br>（障害児氏名）</td><td>{{ $rec['people']['guardian'] }}<br>（{{ $rec['people']['child'] }}）</td><td class="lbl">事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
-            <tr><td class="lbl">契約支給量</td><td colspan="3"></td><td class="lbl">事業者及び<br>その事業所</td><td>{{ $forms['facility']['name'] }}</td></tr>
+            <tr><td class="lbl">受給者証<br>番　　号</td><td><table><tr>{!! $boxes($rec['certificate'], 10) !!}</tr></table></td><td class="lbl">給付決定保護者氏名<br>（障害児氏名）</td><td>{!! $printName($rec['people']['guardian']) !!}<br>（{!! $printName($rec['people']['child']) !!}）</td><td class="lbl">事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
+            <tr><td class="lbl">契約支給量</td><td colspan="3"></td><td class="lbl">事業者及び<br>その事業所</td><td>{!! $printName($forms['facility']['name']) !!}</td></tr>
         </table>
         <table class="g full rec" style="margin-top:4px">
             <tr>
@@ -283,14 +291,14 @@
                 <table class="g full">
                     <tr><td class="lbl">市町村番号</td><td><table><tr>{!! $boxes($cap['municipality'], 6) !!}</tr></table></td></tr>
                     <tr><td class="lbl">受給者証番号</td><td><table><tr>{!! $boxes($cap['certificate'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">支給決定障害者等<br>氏名</td><td>{{ $cap['people']['guardian'] }}</td></tr>
-                    <tr><td class="lbl">支給決定に係る<br>障害児氏名</td><td>{{ $cap['people']['child'] }}</td></tr>
+                    <tr><td class="lbl">支給決定障害者等<br>氏名</td><td>{!! $printName($cap['people']['guardian']) !!}</td></tr>
+                    <tr><td class="lbl">支給決定に係る<br>障害児氏名</td><td>{!! $printName($cap['people']['child']) !!}</td></tr>
                 </table>
             </td>
             <td style="width:50%; vertical-align:top">
                 <table class="g full">
                     <tr><td rowspan="2" class="c" style="width:12px">管<br>理<br>事<br>業<br>者</td><td class="lbl">指定事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">事業所及び<br>その事業所<br>の名称</td><td>{{ $forms['facility']['name'] }}</td></tr>
+                    <tr><td class="lbl">事業所及び<br>その事業所<br>の名称</td><td>{!! $printName($forms['facility']['name']) !!}</td></tr>
                 </table>
             </td>
         </tr></table>

@@ -189,6 +189,10 @@ class NhifOfficialFormTest extends TestCase
         $this->assertStringContainsString('（様式第二）',$html);
         $this->assertStringNotContainsString('（様式第一）',$html);
         $this->get(route('billing.official-forms.pdf',$period))->assertOk()->assertHeader('content-type','application/pdf');
+        $forms=app(\App\Services\Billing\Nhif\OfficialForms::class)->draft($period);
+        $print=view('billing.nhif-official-forms',['forms'=>$forms,'pdf'=>true,'pdfUrl'=>null])->render();
+        $nameLines=implode('<br>',mb_str_split(str_repeat('長い児童名',8),12));
+        $this->assertGreaterThanOrEqual(2,substr_count($print,$nameLines));
         $this->assertSame($before,$period->fresh()->billingDetails()->get()->toArray());
         $this->assertDatabaseCount('billing_exports',0);
         $this->assertTrue($period->fresh()->isDraft());
