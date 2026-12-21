@@ -1660,6 +1660,12 @@ final class IssueDefinitions
         'prevent' => '国保連とのやりとりは、起きた順に記録しましょう。',
         'blocks' => 'submission',
     ],
+    'nhif_household_pending' => [
+        'text'=>'{month}の複数児童の上限管理を確認してください。個別の結果票は作成できません。',
+        'category'=>'guard','title'=>'世帯の確認・調整が必要です',
+        'why'=>'対象が未確認か、世帯での調整が完了していません。','fix_label'=>'世帯の確認へ','fix'=>'household',
+        'after'=>'管理対象なら市町村の指示と調整結果を照合してください。','prevent'=>'受給者証と届出を確認します。','blocks'=>'submission',
+    ],
     'nhif_cap_household_check' => [
         'text' => '同じ保護者の児童がほかにもいます。同一世帯の複数児童の上限額管理の対象か、受給者証で確認してください。',
         'category' => 'guard',

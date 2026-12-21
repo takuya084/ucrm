@@ -236,6 +236,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 // ── 請求管理（leader以上） ──────────────────
 Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing')->group(function () {
+    Route::post('/workflow/household', [\App\Http\Controllers\Billing\BillingBoardController::class,'household'])->name('billing.household');
     Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
     Route::get('/workflow/preflight', [\App\Http\Controllers\Billing\BillingPreflightController::class, 'index'])->name('billing.board.preflight');
     Route::post('/workflow/preflight/{child}', [\App\Http\Controllers\Billing\BillingPreflightController::class, 'record'])->name('billing.board.preflight.record');

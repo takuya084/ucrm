@@ -16,6 +16,7 @@ import TimeInput from '@/Components/TimeInput.vue'
 import FlowMap from '@/Components/BillingFlowMap.vue'
 import BillingCalendar from '@/Components/BillingCalendar.vue'
 import DonePanel from '@/Components/BillingDonePanel.vue'
+import HouseholdReview from './HouseholdReview.vue'
 import {Head,Link,router,usePage} from '@inertiajs/vue3'
 import {provide,computed,reactive,ref,watch,nextTick,onMounted,onUnmounted} from 'vue'
 const props=defineProps({board:Object,guideDetail:{type:Boolean,default:true},focusChildId:Number});
@@ -422,7 +423,9 @@ const batchOptions=computed(()=>{
    <div v-if="page.props.billingIssue||Object.keys(page.props.errors||{}).length" role="alert"><IssuePanel :issue="page.props.billingIssue||board.input_issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
    <p v-if="!board.available" role="alert" class="rounded border border-amber-300 bg-amber-50 p-4">{{t('ui_f709d65f54')}}</p>
    <p v-if="!board.required" class="text-sm text-amber-900">{{t('ui_d98d341aa0')}}</p>
+   <HouseholdReview v-if="['cap','submission'].includes(keyNow)" :board="board" />
    <template v-if="keyNow==='submission'">
+   <a v-if="board.period_id" class="text-sm text-blue-800 underline" :href="route('billing.official-forms',{billingPeriod:board.period_id,inspection:1})">請求書・明細書・実績記録票・上限管理結果票を確認</a>
    <h2 v-if="board.office_issues.length || board.office_notices?.some(notice=>notice.blocks_submission)" id="billing-blockers" class="text-base font-bold text-red-900">{{t('notice_blockers')}}</h2>
    <div v-if="board.office_issues.length" role="alert" aria-labelledby="billing-blockers" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><IssuePanel v-for="issue in board.office_issues" :key="issue.code+issue.date" :issue="issue.issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
    <details v-if="board.office_notices?.length" id="billing-notices" class="rounded-lg border border-amber-300 bg-amber-50 p-4"><summary class="cursor-pointer font-semibold text-amber-900">{{t('notice_title')}}（{{board.office_notices.length}}）</summary><div class="mt-4 space-y-4"><NoticePanel v-for="notice in board.office_notices" :key="notice.key+notice.event_revision" :notice="notice" :month="board.month" :guide="board.guide" /></div></details>
