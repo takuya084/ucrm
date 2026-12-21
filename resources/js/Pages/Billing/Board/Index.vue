@@ -237,7 +237,8 @@ const w=(key,values={})=>String(props.board.guide.ui.worklist?.[key]??'').replac
 const acknowledged=ref(false)
 const targetUnverified=computed(()=>targets.value.reduce((sum,row)=>sum+(row.preflight?.unverified||0),0))
 const one=()=>targets.value.length===1?targets.value[0].child_id:null
-const prepareChecks=computed(()=>[
+const prepareChecks=computed(()=>{
+ const list=[
  ['guardian',targetGuardianUnconfirmed.value,targetGuardianUnconfirmed.value&&guardianHref(one())],
  ['transport',targetTransportAlerts.value,targetTransportAlerts.value&&transportHref(one())],
  ['interoffice',targetInterofficeAlerts.value,targetInterofficeAlerts.value&&interofficeHref(one())],
@@ -245,7 +246,12 @@ const prepareChecks=computed(()=>[
  ['reservation_unchecked',targetReservationUnchecked.value,null],
  ['professional',targetProfessionalAlerts.value,targetProfessionalAlerts.value&&route('billing.professional-support.index',{month:props.board.month,child_id:one()})],
  ['extension',targetExtensionAlerts.value,targetExtensionAlerts.value&&extensionHref(one())],
-].filter(([,count])=>count).map(([key,count,href])=>({key,text:w('check_'+key,{count}),href:href||null})))
+].filter(([,count])=>count).map(([key,count,href])=>({key,text:w('check_'+key,{count}),href:href||null,count}))
+ // Preflight items without their own line, so the list adds up to the count acknowledged below
+ const rest=targetUnverified.value-list.reduce((n,x)=>n+x.count,0)
+ if(rest>0)list.push({key:'other',text:w('check_other',{count:rest}),href:null,count:rest})
+ return list
+})
 const omittedBlocked=computed(()=>omitted.value.some(row=>!row.can_hold&&!row.invoice_correction?.open&&!row.invoice_correction?.closed))
 const pendingExports=computed(()=>props.board.exports.filter(e=>!e.is_submitted))
 const primary=computed(()=>{
