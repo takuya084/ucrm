@@ -515,7 +515,7 @@ final class BillingGuide
             'check_interoffice' => '他事業所との照合 {count}件', 'check_reservation' => '予約と実績の相違 {count}件',
             'check_reservation_unchecked' => '予約を取得できていない実績 {count}件', 'check_professional' => '専門的支援実施加算の要確認 {count}日',
             'check_extension' => '延長支援の要確認 {count}件', 'check_other' => 'その他の未確認 {count}件',
-            'ack' => '未確認 {count}件を確認しました（提出は止まりません）',
+            'remaining_outside'=>'今回確定せず残る児童 {count}名', 'unit'=>'件', 'ack' => '未確認 {count}件を確認しました（提出は止まりません）',
             'result' => '実行すると',
             'impact_blocks' => '提出を止めています', 'impact_advisory' => '提出は止まりません。確認するまで未確認として残ります',
             'cause' => '原因', 'impact' => '影響', 'todo' => '対応', 'fix_here' => '修正する', 'confirm_here' => '確認する',

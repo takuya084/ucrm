@@ -218,39 +218,27 @@ const selectedRows=computed(()=>props.board.rows.filter(r=>selected.value.includ
 const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&!r.guardian_dispute_date&&!r.reduction_unready&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
 const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
 const guardianDisputes=computed(()=>props.board.rows.filter(row=>row.guardian_dispute_date).length)
-const targetGuardianUnconfirmed=computed(()=>targets.value.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
 const guardianHref=(childId)=>route('billing.daily-records.index',{month:props.board.month,child_id:childId,guardian:'pending'})+'#guardian-confirmations'
 const professionalAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.professional_alerts,0))
-const targetProfessionalAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.professional_alerts,0))
 const extensionAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.extension_alerts,0))
-const targetExtensionAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.extension_alerts,0))
 const extensionHref=childId=>route('billing.extension-support.index',{month:props.board.month,child_id:childId})
 const transportAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.transport_alerts,0))
-const targetTransportAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.transport_alerts,0))
-const targetInterofficeAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.interoffice_alerts,0))
 const interofficeHref=childId=>route('billing.interoffice-review.index',{month:props.board.month,child_id:childId})
 const reservationHref=childId=>route('billing.reservation-review.index',{month:props.board.month,child_id:childId})
-const targetReservationAlerts=computed(()=>targets.value.reduce((sum,row)=>sum+row.reservation_billing_alerts,0))
-const targetReservationUnchecked=computed(()=>targets.value.reduce((sum,row)=>sum+row.reservation_unchecked,0))
 const transportHref=(childId)=>route('billing.daily-records.index',{month:props.board.month,child_id:childId,transport:'alerts'})+'#transport-reconciliation'
 const w=(key,values={})=>String(props.board.guide.ui.worklist?.[key]??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
 const acknowledged=ref(false)
-const targetUnverified=computed(()=>targets.value.reduce((sum,row)=>sum+(row.preflight?.unverified||0),0))
 const one=()=>targets.value.length===1?targets.value[0].child_id:null
+const selectedFindings=computed(()=>Object.assign({},...targets.value.map(row=>row.preflight?.items??{})))
+const pendingOutside=computed(()=>props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&r.state!=='no_claim'&&!targets.value.some(t=>t.child_id===r.child_id)&&!omitted.value.includes(r)))
+const targetUnverified=computed(()=>Object.keys(selectedFindings.value).length)
 const prepareChecks=computed(()=>{
- const list=[
- ['guardian',targetGuardianUnconfirmed.value,targetGuardianUnconfirmed.value&&guardianHref(one())],
- ['transport',targetTransportAlerts.value,targetTransportAlerts.value&&transportHref(one())],
- ['interoffice',targetInterofficeAlerts.value,targetInterofficeAlerts.value&&interofficeHref(one())],
- ['reservation',targetReservationAlerts.value,targetReservationAlerts.value&&reservationHref(one())],
- ['reservation_unchecked',targetReservationUnchecked.value,null],
- ['professional',targetProfessionalAlerts.value,targetProfessionalAlerts.value&&route('billing.professional-support.index',{month:props.board.month,child_id:one()})],
- ['extension',targetExtensionAlerts.value,targetExtensionAlerts.value&&extensionHref(one())],
-].filter(([,count])=>count).map(([key,count,href])=>({key,text:w('check_'+key,{count}),href:href||null,count}))
- // Preflight items without their own line, so the list adds up to the count acknowledged below
- const rest=targetUnverified.value-list.reduce((n,x)=>n+x.count,0)
- if(rest>0)list.push({key:'other',text:w('check_other',{count:rest}),href:null,count:rest})
- return list
+ const counts={}
+ for(const area of Object.values(selectedFindings.value))counts[area]=(counts[area]??0)+1
+ return Object.entries(counts).map(([key,count])=>({
+  key,count,text:props.board.guide.ui.preflight.areas[key]+' '+count+w('unit'),
+  href:route('billing.board.preflight',{month:props.board.month,child_id:one()})
+ }))
 })
 const omittedBlocked=computed(()=>omitted.value.some(row=>!row.can_hold&&!row.invoice_correction?.open&&!row.invoice_correction?.closed))
 const pendingExports=computed(()=>props.board.exports.filter(e=>!e.is_submitted))
@@ -287,7 +275,11 @@ function submit(){
  if(targets.value.length===1&&originCell.value)rememberTask({child:targets.value[0].child_id})
  if(['send','receipt','grant','deliver','proxy'].includes(action))payload.date=data.date
  if(action==='hold'||action==='grant'||action==='prepare')payload.reason=data.reason
- if(action==='prepare'&&targetUnverified.value&&acknowledged.value)payload.acknowledged=targetUnverified.value
+ if(action==='prepare'&&targetUnverified.value){
+  if(!acknowledged.value)return
+  payload.acknowledged=targetUnverified.value
+  payload.ack_basis=Object.fromEntries(targets.value.filter(r=>r.preflight).map(r=>[r.child_id,r.preflight.basis]))
+ }
  if(action==='prepare'&&omitted.value.length)payload.defer_tokens=Object.fromEntries(omitted.value.map(r=>[r.child_id,r.token]))
  if(action==='send')payload.export_id=Number(data.export_id)
  if(action==='receipt')payload.receipt_status=data.receipt_status
@@ -300,7 +292,7 @@ function submit(){
    if(expanded.value||originCell.value)finishRow(chosen.value||targets.value[0])
    else if(stageFilter.value&&complete.value){stageFilter.value=null;filter.value='all';nextTick(()=>locate('plan'))}
    else nextTick(()=>locate('plan'))
-  },onError:()=>{localError.value=t('work_failed');dialog.value.scrollTop=0},onFinish:()=>busy.value=false})
+  },onError:errors=>{acknowledged.value=false;localError.value=errors['data.acknowledged']||t('work_failed');dialog.value.scrollTop=0},onFinish:()=>busy.value=false})
 }
 function navigatePrimary(href){
  if(href.endsWith('#billing-notices'))return openNotices()
@@ -709,10 +701,14 @@ const batchOptions=computed(()=>{
    <p v-if="operation==='release'" class="text-sm">{{targets.map(r=>r.reason).join(' ／ ')}}</p>
    <p v-if="operation==='hold'||omitted.length"  class="border-l-4 border-amber-700 bg-amber-50 p-2 text-sm">{{t('work_hold_impact')}}</p>
    <p v-if="localError" role="alert" class="rounded border border-red-300 p-3 text-red-900">{{page.props.billingIssue?.what||localError}}</p>
+   <div v-if="operation==='prepare'&&pendingOutside.length" class="text-sm text-amber-950">
+    <strong>{{w('remaining_outside',{count:pendingOutside.length})}}</strong>
+    <p class="max-h-24 overflow-auto" tabindex="0">{{pendingOutside.map(r=>r.display_name).join(' / ')}}</p>
+   </div>
    <section v-if="operation==='prepare'&&(prepareChecks.length||targetUnverified)" data-testid="prepare-check" class="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
     <h3 class="font-semibold">{{w('check')}}</h3>
-    <ul v-if="prepareChecks.length" class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="item in prepareChecks" :key="item.key">{{item.text}} <Link v-if="item.href" :href="item.href" class="text-blue-900 underline">{{w('check_open')}}</Link></li></ul>
-    <Link v-if="!prepareChecks.some(i=>i.href)" :href="route('billing.board.preflight',{month:board.month,child_id:targets.length===1?targets[0].child_id:undefined})" class="mt-1 inline-block text-blue-900 underline">{{w('check_open')}}</Link>
+    <ul v-if="prepareChecks.length" class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="item in prepareChecks" :key="item.key">{{item.text}}</li></ul>
+    <Link :href="route('billing.board.preflight',{month:board.month,child_id:targets.length===1?targets[0].child_id:undefined})" class="mt-1 inline-block text-blue-900 underline">{{w('check_open')}}</Link>
     <label v-if="targetUnverified" class="mt-2 flex min-h-[44px] items-center gap-2 font-medium"><input v-model="acknowledged" type="checkbox" required /> {{w('ack',{count:targetUnverified})}}</label>
    </section>
    <div v-if="!guideDetail&&board.guide.actions[operation]" class="text-sm" data-testid="action-result">

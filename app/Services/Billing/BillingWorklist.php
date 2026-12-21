@@ -130,7 +130,8 @@ final class BillingWorklist
             default => 'child',
         };
         $status = $wait ? 'waiting' : (in_array($type, ['guardian', 'cap', 'interoffice'], true) || ($task['mode'] ?? null) === 'notices' ? 'confirm' : ($blocking ? 'fix' : 'confirm'));
-        $group = ($task['mode'] ?? '').':'.($task['code'] ?? $type).':'.$title;
+        $group = ($task['mode'] ?? '').':'.($task['code'] ?? $type).':'.$title
+            .'|'.$status.'|'.(int)$blocking.'|'.($task['month'] ?? $month).'|'.($row['service_type'] ?? '');
         $children = $row ? [$row['child_id'] => ['id' => $row['child_id'], 'name' => $row['display_name'], 'count' => 1, 'task' => self::slim($task)]] : [];
         $shared = $row && in_array($type, self::SHARED, true) ? self::sharedHref($type, $month, $row['service_type'] ?? null) : null;
         $label = match (true) {

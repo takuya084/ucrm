@@ -1519,6 +1519,10 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  // 照合事項あり（提出は止めない未確認）の2名を確定するときは、件数を確認したチェックが必須
  const ack=modal.getByRole('checkbox',{name:/^未確認 \d+件を確認しました（提出は止まりません）$/});
  await expect(ack).toBeVisible();
+ const summary=modal.getByTestId('prepare-check')
+ const counts=(await summary.locator('li').allTextContents()).map(line=>Number(line.match(/(\d+)件/)[1]))
+ expect(counts.length).toBeGreaterThan(0)
+ await expect(ack).toHaveAccessibleName(new RegExp('^未確認 '+counts.reduce((a,b)=>a+b,0)+'件を確認しました'))
  await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();
  await expect(modal).toBeVisible();await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(0);
  await ack.check();

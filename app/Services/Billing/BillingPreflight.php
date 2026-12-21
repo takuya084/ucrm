@@ -128,17 +128,19 @@ final class BillingPreflight
     }
 
     /** Called inside the confirmation transaction, after the shared guard has accepted current data. */
-    public function recordFinalization(BillingPeriod $scope, int $actor): void
+    public function recordFinalization(BillingPeriod $scope, int $actor): array
     {
         $selected = $scope->billingDetails()->whereNotIn('status', ['confirmed', 'submitted', 'corrected'])->pluck('child_id')->all();
         if (!$selected) {
-            return;
+            return [];
         }
-        foreach ($this->assess($scope->facility, $scope->year_month, $selected, $scope) as $row) {
+        $assessed = $this->assess($scope->facility, $scope->year_month, $selected, $scope);
+        foreach ($assessed as $row) {
             if (!$row['past']) {
                 $this->save($scope->facility_id, $scope->year_month, $row, 'finalize', $actor);
             }
         }
+        return $assessed->all();
     }
 
     public function history(int $facility, string $month, int $child): array

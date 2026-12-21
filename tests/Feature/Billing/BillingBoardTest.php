@@ -68,7 +68,7 @@ class BillingBoardTest extends TestCase {
   $plan=$agenda->project($board,$this->facility->id,null,true);
   $this->assertSame('prepare',$plan['agenda']['current']['key']);
   $this->assertEqualsCanonicalizing($this->ids(),$plan['agenda']['current']['ids']);
-  $this->assertSame(12,$plan['agenda']['current']['unverified']);
+  $this->assertSame(12+13+1,$plan['agenda']['current']['unverified']);
   $this->assertFalse(collect($plan['agenda']['pending'])->contains('key','preflight'));
   $board['office_issues']=[['message'=>'設定を確認']];
   $plan=$agenda->project($board,$this->facility->id,null,false);
@@ -80,7 +80,12 @@ class BillingBoardTest extends TestCase {
 
  private function ids():array {return array_map(fn($c)=>$c->id,$this->fixture['children']);}
  private function act(string $action,array $ids,array $data=[]){
-  $rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
+  $rows=collect($this->state()['rows'])->keyBy('child_id');
+  if ($action==='prepare' && !isset($data['acknowledged'])) {
+    $data+=\App\Services\Billing\BillingAcknowledgement::summary(
+     app(\App\Services\Billing\BillingPreflight::class)->assess($this->facility,'2026-07',$ids));
+   }
+   return $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);
  }
  private function closeAll():void {$this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();$this->act('calculate',$this->ids())->assertRedirect()->assertSessionHasNoErrors();}
 
@@ -823,7 +828,7 @@ class BillingBoardTest extends TestCase {
   $this->assertStringContainsString('guardian=pending',$guardian[0]['action']['href']);
   // 未確認は児童ごとに 保護者確認1・送迎の請求未連結2・児童に紐づく減算1 = 4件 × 3名。
   // 事業所・月の減算と予約照合（共通項目）は児童ごとに数えない
-  $this->assertSame(12,$submission['next']['unverified']);
+  $this->assertSame(12+13+1,$submission['next']['unverified']);
   $common=array_values(array_filter($submission['advisory'],fn($i)=>in_array($i['scope'],['office','external'],true)));
   $this->assertSame(['office','external'],array_column($common,'scope'));
  }
@@ -847,9 +852,24 @@ class BillingBoardTest extends TestCase {
  {
   $this->closeAll();
   $this->act('hold',[$this->ids()[0]],['acknowledged'=>3,'reason'=>'架空'])->assertUnprocessable()->assertJsonValidationErrors('data.acknowledged');
-  $this->act('prepare',$this->ids(),['acknowledged'=>12])->assertRedirect()->assertSessionHasNoErrors();
+  $rows=collect($this->state()['rows'])->keyBy('child_id');
+  $this->postJson('/billing/workflow/action',['month'=>'2026-07','action'=>'prepare','child_ids'=>$this->ids(),
+   'tokens'=>$rows->pluck('token','child_id')->all(),'confirmed'=>true])->assertUnprocessable()->assertJsonValidationErrors('data.acknowledged');
+  $summary=\App\Services\Billing\BillingAcknowledgement::summary(
+    app(\App\Services\Billing\BillingPreflight::class)->assess($this->facility,'2026-07',$this->ids()));
+  $this->act('prepare',$this->ids(),['acknowledged'=>1]+$summary)->assertUnprocessable()->assertJsonValidationErrors('data.acknowledged');
+  $summary['ack_basis'][$this->ids()[0]]=str_repeat('0',64);
+  $this->act('prepare',$this->ids(),$summary)->assertUnprocessable()->assertJsonValidationErrors('data.acknowledged');
+  $this->assertFalse(\App\Models\AuditLog::where('action','billing.prepare.unverified_acknowledged')->exists());
+  $this->assertFalse(\App\Models\BillingPreflightRecord::where('kind','finalize')->exists());
+  $this->act('prepare',$this->ids(),['acknowledged'=>12])->assertUnprocessable()->assertJsonValidationErrors('data.acknowledged');
+  $this->assertDatabaseCount('billing_exports',0);
+  $this->act('prepare',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
   $log=\App\Models\AuditLog::where('action','billing.prepare.unverified_acknowledged')->sole();
   $this->assertSame($this->facility->id,$log->facility_id);
-  $this->assertSame(['year_month'=>'2026-07','child_ids'=>$this->ids(),'unverified'=>12],$log->new_values);
+  $this->assertSame('2026-07',$log->new_values['year_month']);
+  $this->assertSame($this->ids(),$log->new_values['child_ids']);
+  $this->assertSame(12+13+1,$log->new_values['unverified']);
+  $this->assertEqualsCanonicalizing($this->ids(),array_keys($log->new_values['ack_basis']));
  }
 }

@@ -22,6 +22,23 @@ class BillingWorklistTest extends TestCase
         return ['child_id' => $id, 'display_name' => '架空児童'.$id, 'service_type' => 'houday', 'lead' => $tasks[0] ?? null, 'steps' => array_slice($tasks, 1)];
     }
 
+    public function test_same_title_never_hides_a_blocker_behind_waiting_or_advisory_items(): void
+    {
+        $task = ['stage'=>'submission', 'key'=>'preflight', 'mode'=>'link', 'title'=>'書類を確認',
+            'button'=>'確認する', 'rank'=>8, 'href'=>'/current'];
+        $board = $this->board([
+            $this->row(1, [['child'=>1, 'wait'=>'reply'] + $task]),
+            $this->row(2, [['child'=>2] + $task]),
+            $this->row(3, [['child'=>3, 'critical'=>true] + $task]),
+        ]);
+        $stage = BillingWorklist::project($board)['stages']['submission'];
+        $this->assertSame('架空児童3', $stage['next']['subject']);
+        foreach (['waiting'=>1, 'advisory'=>2, 'blocking'=>3] as $type=>$id) {
+            $this->assertCount(1, $stage[$type]);
+            $this->assertSame([$id], array_column($stage[$type][0]['children'], 'id'));
+        }
+    }
+
     public function test_blocked_preflight_is_a_fix_with_a_direct_link_and_comes_before_the_stage_action(): void
     {
         $fix = ['key' => 'preflight', 'stage' => 'submission', 'rank' => 8, 'title' => '迎えの加算が、利用実績に結び付いていません。', 'mode' => 'link',

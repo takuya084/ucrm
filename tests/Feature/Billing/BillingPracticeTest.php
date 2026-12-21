@@ -104,6 +104,11 @@ class BillingPracticeTest extends TestCase
     private function boardAction(string $action, array $ids, array $data = [], string $month = '2026-11'): void
     {
         $rows = $this->rows($month);
+        if ($action === 'prepare') {
+            $data += \App\Services\Billing\BillingAcknowledgement::summary(
+                app(\App\Services\Billing\BillingPreflight::class)->assess(
+                    \App\Models\Facility::findOrFail($this->practiceFacility), $month, $ids));
+        }
         $this->postJson('/billing/workflow/action', ['month' => $month, 'action' => $action, 'child_ids' => $ids,
             'tokens' => collect($ids)->mapWithKeys(fn ($id) => [$id => $rows[$id]['token']])->all(), 'confirmed' => true, 'data' => $data])
             ->assertRedirect()->assertSessionHasNoErrors();

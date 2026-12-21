@@ -462,7 +462,17 @@ final class BillingBoard
   $bundle->assertExportData($warnings,'board');
   $notices=app(BillingNoticeReview::class)->project($facility,$month,$warnings);
   if(array_filter($notices,fn($n)=>$n['blocks_submission']))IssueCatalog::raise('notice_judgement_required');
-  app(BillingPreflight::class)->recordFinalization($scoped,$actor);
+  $review=app(BillingPreflight::class);
+  $assessed=$review->recordFinalization($scoped,$actor);
+  foreach($assessed as $check){
+   if(!$check['past'] && BillingPreflight::level($check['checks'])==='blocked'){
+    $this->fail('submission_not_ready',['value1'=>$check['name']]);
+   }
+  }
+  $expected=BillingAcknowledgement::summary($assessed);
+  BillingAcknowledgement::verify($expected,$data);
+  if($expected)AuditLog::record('billing.prepare.unverified_acknowledged',null,null,
+   ['year_month'=>$month,'child_ids'=>$selectedIds,'unverified'=>$expected['acknowledged'],'ack_basis'=>$expected['ack_basis']],$facility);
   foreach($rows as $row){$case=$this->getCase($facility,$month,$row['child_id']);$case->fill(['finalized_at'=>now(),'revision'=>(int)$case->revision+1])->save();
    $detail=$period->billingDetails()->where('child_id',$row['child_id'])->sole();app(Nhif\NhifClaimBasis::class)->freeze($detail->setRelation('billingPeriod',$period),$actor);$detail->update(['status'=>'confirmed']);}
   if(!$period->isLocked())$period->update(['status'=>'confirmed','confirmed_by'=>auth()->user()?->staff?->id]);

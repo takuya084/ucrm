@@ -94,7 +94,8 @@ final class BillingAgenda
             }
             $row['assessment_level'] = $check['level'] ?? null;
             $row['preflight'] = $check ? ['level' => $check['level'], 'recorded' => $check['recorded'], 'unverified' => $check['unverified'],
-                'areas' => $check['areas']] : null;
+                'areas' => $check['areas'], 'basis' => $check['assessment']['basis'],
+                'items' => BillingAcknowledgement::items($check['assessment'])] : null;
             if ($check && $action === 'prepare' && !$blocked) {
                 $row['label'] = match ($check['level']) {
                     'blocked' => '提出保留',
@@ -261,7 +262,7 @@ final class BillingAgenda
                 if (! $ids) {
                     continue;
                 }
-                $task['unverified'] = array_sum(array_map(fn ($id) => $checks[$id]['unverified'] ?? 0, $ids));
+                $task['unverified'] = BillingAcknowledgement::summary(array_column(array_intersect_key($checks, array_flip($ids)), 'assessment'))['acknowledged'] ?? 0;
             }
             if (count($ids) > 1) {
                 unset($task['child'],$task['name']);
