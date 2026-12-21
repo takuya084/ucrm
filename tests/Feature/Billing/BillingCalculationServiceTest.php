@@ -637,6 +637,14 @@ class BillingCalculationServiceTest extends TestCase
         $user = User::factory()->create();
         Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空担当', 'role' => 'admin', 'is_active' => true]);
         $this->actingAs($user);
+        $master=ServiceCodeMaster::where('service_code','635705')->sole();
+        foreach (UsageRecord::where('child_id',$this->child->id)->get() as $visit) {
+            $support=\App\Models\SupportRecord::create(['usage_record_id'=>$visit->id,'child_id'=>$visit->child_id,'date'=>$visit->date,'staff_id'=>$user->staff->id,'care_note'=>'架空の意思疎通支援実施記録']);
+            \Illuminate\Support\Facades\DB::table('nhif_daily_reviews')->insert(['support_record_id'=>$support->id,'service_code_master_id'=>$master->id,
+                'reviewer_id'=>$user->id,'evidence'=>\Illuminate\Support\Facades\Crypt::encryptString(json_encode([
+                    'basis'=>\App\Services\Billing\Nhif\DailyAdditionEvidence::basis($support->fresh(),$visit,$master),'eligibility_checked'=>true,
+                    'communication_support_full_session'=>true,'specialist_checked'=>true,'reference'=>'架空の原簿']))]);
+        }
         $calculate = fn () => $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
         $period = $calculate();
         $detail = $period->billingDetails()->sole();
@@ -731,6 +739,14 @@ class BillingCalculationServiceTest extends TestCase
         $user = User::factory()->create();
         Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id, 'name' => '架空担当', 'role' => 'admin', 'is_active' => true]);
         $this->actingAs($user);
+        $master=ServiceCodeMaster::where('service_code','635705')->sole();
+        foreach (UsageRecord::where('child_id',$this->child->id)->get() as $visit) {
+            $support=\App\Models\SupportRecord::create(['usage_record_id'=>$visit->id,'child_id'=>$visit->child_id,'date'=>$visit->date,'staff_id'=>$user->staff->id,'care_note'=>'架空の意思疎通支援実施記録']);
+            \Illuminate\Support\Facades\DB::table('nhif_daily_reviews')->insert(['support_record_id'=>$support->id,'service_code_master_id'=>$master->id,
+                'reviewer_id'=>$user->id,'evidence'=>\Illuminate\Support\Facades\Crypt::encryptString(json_encode([
+                    'basis'=>\App\Services\Billing\Nhif\DailyAdditionEvidence::basis($support->fresh(),$visit,$master),'eligibility_checked'=>true,
+                    'communication_support_full_session'=>true,'specialist_checked'=>true,'reference'=>'架空の原簿']))]);
+        }
         $period = $this->service()->calculateMonthlyBilling($this->facility->id, '2026-12');
         $detail = $period->billingDetails()->sole();
         $designation = app(BillingNewDesignationRate::class);
@@ -1175,6 +1191,8 @@ class BillingCalculationServiceTest extends TestCase
     public function test_confirmation_reconciles_other_daily_additions_with_submitted_lines(): void
     {
         $master = $this->createCode('639801', 25, 'addition', [], enable: true);
+        $master->update(['service_name'=>'放デイ児童指導員等加配加算１']);
+        FacilityServiceSetting::where('service_code_master_id',$master->id)->sole()->update(['calculation_rule'=>['scope'=>'facility_daily','notification_reference'=>'架空届出']]);
         $this->createUsageRecord('2026-05-07');
         $otherUsage = $this->createUsageRecord('2026-05-08');
         $otherUsage->update(['billing_target' => false]);

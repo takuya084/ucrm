@@ -155,10 +155,30 @@ class PerformanceRecordMap
             return ['days' => [], 'totals' => [], 'issues' => [['code' => 'nhif_record_spec_unavailable', 'values' => ['month' => $yearMonth]]]];
         }
 
+        // Keep unassessed settings visible even when the calculator correctly omitted the charge.
+        if ($detail->exists && !in_array($detail->status,NhifClaimBasis::LOCKED_STATUSES,true)) {
+            $resolver = app(ServiceCodeResolver::class);
+            $usages = $detail->dailyServiceRecords->pluck('usageRecord')->filter()->unique('id');
+            foreach ($usages as $usage) {
+                $date = $usage->date->format('Y-m-d');
+                $active = $resolver->getActiveCodesForFacility($usage->facility_id,$date);
+                foreach ($active->where('category','addition')->where('service_type',$detail->service_type) as $master) {
+                    $class = $this->classify($master,$formType);
+                    if (in_array($class['kind'],['transport','absence','extension','professional_support','rate'],true) && $class['evidence']) continue;
+                    if ($yearMonth >= '2026-04' && ProfessionalSupportBilling::legacyCode($master)) continue;
+                    if (ServiceCodeResolver::dailyFacilityCode($master) || DailyAdditionEvidence::verified($master,$usage)) continue;
+                    $issues[] = ['code'=>$class['issue']??'nhif_addition_without_evidence',
+                        'values'=>['addition'=>$master->service_name,'date'=>$date]];
+                }
+            }
+        }
         $days = [];
         $counted = [];
         foreach ($detail->dailyServiceRecords->filter(fn ($r) => $r->usageRecord !== null) as $record) {
             $class = $this->classify($record->serviceCodeMaster, $formType);
+            if ($record->serviceCodeMaster?->service_code === '635705' && DailyAdditionEvidence::verified($record->serviceCodeMaster,$record->usageRecord)) {
+                $class = ['kind'=>'child_specific','aggregate'=>'none','evidence'=>true,'issue'=>null];
+            }
             $key = $class['kind'] ?? 'unknown';
             $usageId = (int) $record->usage_record_id;
             $date = $record->usageRecord->date->format('Y-m-d');

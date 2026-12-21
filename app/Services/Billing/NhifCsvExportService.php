@@ -27,6 +27,17 @@ use Illuminate\Support\Facades\Storage;
  */
 class NhifCsvExportService
 {
+    private function checkEvidence(BillingPeriod $period): void
+    {
+        foreach ($period->billingDetails as $detail) {
+            foreach (app(PerformanceRecordMap::class)->issues($detail,$period->year_month) as $issue) {
+                if (in_array($issue['code'],['nhif_addition_without_evidence','nhif_record_item_unknown'],true)) {
+                    IssueCatalog::raise($issue['code'],$issue['values']);
+                }
+            }
+        }
+    }
+
     /** サービス種類コード（共通編1.4 コード一覧: 61=児童発達支援, 63=放課後等デイサービス） */
     private const SERVICE_TYPE_CODES = ['jidou' => '61', 'houday' => '63'];
 
@@ -42,6 +53,7 @@ class NhifCsvExportService
     public function generateBillingCsv(BillingPeriod $period): string
     {
         $period=BillingClaimScope::eligible($period);
+        $this->checkEvidence($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $period->load([
@@ -80,6 +92,7 @@ class NhifCsvExportService
     public function generatePerformanceRecordCsv(BillingPeriod $period): string
     {
         $period=BillingClaimScope::eligible($period);
+        $this->checkEvidence($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $period->load([
