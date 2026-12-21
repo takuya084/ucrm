@@ -105,3 +105,16 @@ test('unchecked reductions and partner offices are never shown as no findings',(
 test('a transport check reads as a short day and direction',()=>{
   assert.equal(taskLabel({key:'transport:2026-11-04:dropoff',title:'2026-11-04 送迎 送り 1件',item:{}}),'11/4 送り')
 })
+
+test('unresolved shared checks, amounts and readiness are never completion',()=>{
+ const clean={...row,actual:{...row.actual,issues:[]},lead:null,steps:[],proxy_ready:true,guardian_paid:null}
+ for(const level of ['unknown','review']){
+  const check=cells({...clean,preflight:{level,recorded:true,unverified:0}},'submission',board)[0]
+  assert.equal(check.text,level==='unknown'?'判定不能':'要確認')
+  assert.notEqual(check.tone,'ok')
+ }
+ assert.equal(cells(clean,'guardian_payment',board)[1].text,'未記録')
+ assert.equal(cells({...clean,guardian_paid:0},'guardian_payment',board)[1].text,'0円')
+ assert.notEqual(cells(clean,'proxy',board)[1].tone,'ok')
+ assert.equal(cells(clean,'actual',{...board,close_available:true})[5].text,'未締め')
+})

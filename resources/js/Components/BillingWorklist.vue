@@ -1,7 +1,7 @@
 <script setup>
 // Per-stage work list. Grouping, status and order come from PHP BillingWorklist; this component only renders and navigates.
 import {computed,ref} from 'vue'
-const props=defineProps({work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,names:Array,doneText:String,lead:Object})
+const props=defineProps({previous:String,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,names:Array,doneText:String,lead:Object})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const next=computed(()=>props.work?.next)
@@ -12,7 +12,7 @@ const groupShown=computed(()=>!props.lead&&props.showGroup&&props.groupTask)
 const sameAsGroup=item=>groupShown.value&&item.action?.task?.key===props.groupTask.key&&!item.children?.length
 // The server's current task is shown as the next action; its own line is not repeated below.
 const sameAsLead=item=>props.lead&&item.children?.length===1&&item.children[0].id===props.lead.child&&item.children[0].task?.key===props.lead.key
-const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!groupShown.value&&!props.lead?1:0).filter(item=>!sameAsGroup(item)&&!sameAsLead(item))],['advisory',props.work?.advisory??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
+const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!groupShown.value&&!props.lead?1:0).filter(item=>!sameAsGroup(item)&&!sameAsLead(item))],['advisory',props.work?.advisory?.filter(i=>i.status!=='system')??[]],['system',props.work?.advisory?.filter(i=>i.status==='system')??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
 const openKey=ref(null)
 const LIMIT=6
 const shown=ref({})
@@ -29,8 +29,8 @@ function run(item,child=null){
 const subject=item=>item.children?.length>3?w('children',{count:item.children.length}):item.subject
 </script>
 <template>
- <section v-if="work" class="worklist" data-testid="billing-worklist" :aria-label="w('next')">
-  <div class="next" :data-kind="lead?'fix':groupShown?'action':next?.kind||'none'">
+ <section v-if="work" id="stage-findings" tabindex="-1" class="worklist" data-testid="billing-worklist" :aria-label="w('next')">
+  <div v-if="!groupShown||groupTask.due||groupTask.unverified" class="next" :data-kind="lead?'fix':groupShown?'action':next?.kind||'none'">
    <div class="min-w-0 flex-1">
     <p class="eyebrow">{{w('next')}}</p>
     <template v-if="lead">
@@ -49,6 +49,7 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
      <p class="headline">{{next.title}}</p><p class="meta">{{w('waiting_only')}}</p>
     </template>
     <p v-else-if="next?.kind==='done'" class="headline text-emerald-800">{{doneText||w('done')}}</p>
+    <p v-else-if="previous" class="headline text-slate-700">先に未完了の工程を確認してください</p>
     <p v-else class="headline text-slate-700">{{w('none')}}</p>
    </div>
    <slot name="action">
@@ -78,7 +79,7 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
 </template>
 <style scoped>
 .worklist{display:grid;gap:.75rem}
-.next{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;padding:1rem 1.25rem;border:1px solid #dbe3f0;border-radius:.75rem;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.next{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;padding:1rem 1.25rem;border-top:1px solid #dbe3f0;background:#fff}
 .next[data-kind=fix]{border-color:#f3c7c2;background:#fffaf9}
 .eyebrow{font-size:.75rem;font-weight:600;letter-spacing:.02em;color:#64748b}
 .headline{margin-top:.125rem;font-size:1.0625rem;font-weight:700;color:#0f172a;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}

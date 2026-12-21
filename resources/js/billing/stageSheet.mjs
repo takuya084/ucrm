@@ -16,7 +16,7 @@ export const actionStage = {close:'actual',calculate:'calculation',prepare:'subm
 const ok = (text='済')=>({text,tone:'ok'})
 const note = (text='対象なし')=>({text})
 const wait = text=>({text,tone:'wait'})
-const yen = n=>n==null?'—':Number(n).toLocaleString('ja-JP')+'円'
+const yen = n=>n==null?'未記録':Number(n).toLocaleString('ja-JP')+'円'
 function column(stage,t) {
   const type=t.key.split(':')[0]
   if(type==='cap'&&t.item?.target==='role'&&!t.item.href)return 0
@@ -32,11 +32,11 @@ function adjustments(row){
   if(row.preflight?.areas?.reduction==='blocked')return wait('減算 要修正')
   if(['review','unknown'].includes(row.preflight?.areas?.reduction))return wait('減算 未確認')
   if(row.professional_alerts||row.extension_alerts)return wait('加算 要確認')
-  return row.reduction_status?ok('確認済'):note('判定前')
+  return row.reduction_status==='automatic'?ok('自動検査済'):row.reduction_status==='manual'?ok('手動判定'):note('判定前')
 }
 function partners(row,complete){
   if(row.interoffice_alerts)return wait('相違 '+row.interoffice_alerts+'件')
-  if(row.role.role==='unknown')return note('―')
+  if(row.role.role==='unknown')return wait('未確認')
   if(!['self','other'].includes(row.role.role))return note('対象なし')
   return complete?ok('照合済'):wait('照合前')
 }
@@ -45,7 +45,9 @@ function overall(row){
   if(!check)return wait('確認前')
   if(check.level==='blocked')return wait('要修正')
   if(check.unverified)return wait('未確認 '+check.unverified+'件')
-  return ok('問題なし')
+  if(check.level==='unknown')return wait('判定不能')
+  if(check.level!=='clear')return wait('要確認')
+  return ok('自動検査済')
 }
 export function stageTasks(row,stage){
   return [row.lead,...row.steps,...(row.reference_tasks||[])].filter(t=>t?.stage===stage)
@@ -61,19 +63,19 @@ export function cells(row,stage,board){
   const issued=row.invoice_id
   const entries={
     actual:()=>[
-      days.length?ok(days.length+'日分'):note('記録なし'),{...time},{...time},
-      row.finalized?note('確定済'):row.reservation_unchecked||board.reservation_review?.configured!==true||board.reservation_review?.offline||board.reservation_review?.failed?note('―'):note('指摘なし'),
+      days.length?note(new Set(days.map(day=>day.date)).size+'日'):note('記録なし'),{...time},{...time},
+      row.finalized?note('確定済'):row.reservation_unchecked||board.reservation_review?.configured!==true||board.reservation_review?.offline||board.reservation_review?.failed?note('未照合'):note('指摘なし'),
       row.guardian_unconfirmed?wait('未確認'):row.confirmed_days.length?ok(row.confirmed_days.length+'日確認'):note('確認記録なし'),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
-        row.returned?wait('原請求を照合（5）'):row.actual.issues.length?wait('修正後'):!board.close_available?wait('開始日待ち'):wait('照合して締める')],
+        row.returned?wait('原請求の照合待ち'):row.actual.issues.length?wait('要修正'):!board.close_available?wait('開始日待ち'):wait('未締め')],
     calculation:()=>[closed,adjustments(row),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
     cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),partners(row,done(stage)),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
     submission:()=>[row.finalized?note('確定済'):overall(row),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
     acceptance:()=>[row.submitted?ok():note('提出記録なし'),receipt,note(),note()],
     guardian_invoice:()=>[receipt,issued?ok(yen(row.guardian_total)):note('作成前'),done(stage)?ok():note(issued?'配布前':'作成待ち')],
-    guardian_payment:()=>[note(yen(row.guardian_total)),done(stage)?ok(yen(row.guardian_paid||0)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
+    guardian_payment:()=>[note(yen(row.guardian_total)),done(stage)&&row.guardian_paid!=null?ok(yen(row.guardian_paid)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
     grant:()=>[note(yen(row.insurance)),note(yen(row.grant_amount)),grant],
-    proxy:()=>[grant,row.proxy_ready||done(stage)?ok('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
+    proxy:()=>[grant,row.proxy_ready||done(stage)?note('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
   }[stage]()
   if(row.household_pending){
     if(stage==='cap')entries.splice(0,3,wait('世帯の確認待ち'),note('―'),note('―'))

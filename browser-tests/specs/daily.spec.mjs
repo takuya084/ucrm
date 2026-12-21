@@ -35,7 +35,7 @@ async function boardAction(page,label){
  await page.getByRole('button',{name:label,exact:true}).first().click();
  const modal=page.getByRole('dialog');await expect(modal).toBeVisible();
  // 提出を止めない未確認がある確定は、件数を示したチェックを入れないと実行できない
- const ack=modal.getByRole('checkbox',{name:/^未確認 \d+件を確認しました/});
+ const ack=modal.getByRole('checkbox',{name:/^未確認 \d+件を残して確定することを了承します/});
  if(await ack.count()){await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();await expect(modal).toBeVisible();await ack.check();}
  await modal.getByRole('button',{name:label==='確定して提出データを作る'?'確定してZIPを作る':label,exact:true}).click();
  await expect(modal).not.toBeVisible();
@@ -1517,12 +1517,12 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  await expect(csvGuide).toContainText('「新規」の区分で出力されます');
  await expect(csvGuide).toContainText('対象の児童と利用月の審査結果を確認');
  // 照合事項あり（提出は止めない未確認）の2名を確定するときは、件数を確認したチェックが必須
- const ack=modal.getByRole('checkbox',{name:/^未確認 \d+件を確認しました（提出は止まりません）$/});
+ const ack=modal.getByRole('checkbox',{name:/^未確認 \d+件を残して確定することを了承します$/});
  await expect(ack).toBeVisible();
  const summary=modal.getByTestId('prepare-check')
  const counts=(await summary.locator('li').allTextContents()).map(line=>Number(line.match(/(\d+)件/)[1]))
  expect(counts.length).toBeGreaterThan(0)
- await expect(ack).toHaveAccessibleName(new RegExp('^未確認 '+counts.reduce((a,b)=>a+b,0)+'件を確認しました'))
+ await expect(ack).toHaveAccessibleName(new RegExp('^未確認 '+counts.reduce((a,b)=>a+b,0)+'件を残して確定することを了承します'))
  await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();
  await expect(modal).toBeVisible();await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(0);
  await ack.check();
@@ -1552,7 +1552,7 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  await heldFilter.click()
  const child=page.getByRole('article',{name:'架空配布児童 03の請求',exact:true});await child.getByRole('button',{name:'保留理由を確認',exact:true}).click();await expect(child).toContainText('架空：相手事業所からの結果待ち');
  await child.getByRole('button',{name:'保留を解除して請求を再開',exact:true}).click();modal=page.getByRole('dialog');await modal.getByRole('button',{name:'保留を解除する',exact:true}).click();await expect(modal).not.toBeVisible();
- await page.getByRole('button',{name:/^要対応/}).click()
+ await page.getByRole('button',{name:/^未締め/}).click()
  await boardAction(page,'実績を締める')
  await page.getByTestId('billing-flow-map').locator('[data-stage="calculation"]').click()
  await boardAction(page,'請求を計算する')
@@ -2364,7 +2364,7 @@ test('agenda opens one exact field before closing day and rechecks without anoth
   await expect(checkoutCell).toContainText('×')
   await expect(page.locator('[data-testid=supplements]')).not.toHaveAttribute('open','')
   await expect(page.getByTestId('billing-glossary')).not.toBeVisible()
-  await expect(plan.getByRole('article').first().locator('[data-column="1"]')).toContainText('○ 入力済')
+  await expect(plan.getByRole('article').first().locator('[data-column="1"]')).toContainText('○ 来所入力済')
   await expect(plan.getByRole('article').first().locator('[data-column="1"] button')).toHaveCount(0)
   await expect(plan.getByRole('article').first().locator('[data-task^="record:"]')).toHaveCount(1)
   await expect(page.getByRole('article').getByRole('checkbox')).toHaveCount(0)
@@ -2388,7 +2388,7 @@ test('agenda opens one exact field before closing day and rechecks without anoth
   const result=page.locator('#review-result')
   await expect(result).toContainText('解消した課題')
   await expect(plan.getByRole('article').filter({hasText:'退所時刻が未入力'})).toHaveCount(0)
-  await expect(checkoutCell).toContainText('○ 入力済')
+  await expect(checkoutCell).toContainText('○ 退所入力済')
   await expect(checkoutCell.getByRole('button')).toHaveCount(0)
   await expect(result).toContainText('次の作業')
   await expect(result).toContainText('2027-01-01')
@@ -2493,7 +2493,7 @@ test('guided December 03 unregistered fifth day returns to one cell, guards draf
   await leave.fill('17:05')
   await save.click()
   await expect(cell).toBeFocused()
-  await expect(cell).toContainText('○ 5日分')
+  await expect(cell.locator('.value')).toHaveText('5日')
   await expect(row.getByTestId('work-path')).toHaveCount(0)
   await expect(row.locator('[data-column="4"]')).toContainText('確認待ち')
   await expect(row.locator('[data-column="5"]')).toContainText('開始日待ち')

@@ -40,7 +40,9 @@ const shown=cell=>quiet(cell)?cell.tasks.slice(0,1):cell.tasks
     予約未照合 {{row.reservation_unchecked}}件
   </button>
   <span v-else class="value" :data-tone="cell.tone">
-   <span v-if="cell.tone==='ok'" class="mark">○ </span>{{cell.text}}
+   <template v-if="cell.text==='入力済'"><span class="mark">○ </span><span class="sr-only">{{columns[stage][i]}}入力済</span></template>
+   <template v-else-if="cell.tone==='ok'&&cell.text.endsWith('円')">{{cell.text}}</template>
+   <template v-else><span v-if="cell.tone==='ok'" class="mark">○ </span>{{cell.text}}</template>
   </span>
  </div>
 </template>

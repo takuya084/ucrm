@@ -179,16 +179,31 @@ const canInspect=row=>{
 }
 const workFor=row=>stageTasks(row,keyNow.value).map(t=>t.item).filter(Boolean)
 const isHere=row=>row.flow_stage===keyNow.value&&!(row.acceptance.needed&&keyNow.value==='guardian_invoice')||row.on_hold&&keyNow.value==='actual'||keyNow.value==='proxy'&&row.state==='complete'
+const finished=row=>stage.value.completed_ids.includes(row.child_id)
 const matches=(row,group)=>{
  if(group==='all')return true
  if(group==='held')return row.on_hold
  if(row.on_hold||row.state==='no_claim')return false
  const tasks=stageTasks(row,keyNow.value)
+ if(group==='done')return finished(row)
+ if(finished(row))return false
+ const repair=tasks.some(t=>!t.wait&&(t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'))
+ if(keyNow.value==='actual'){
+  const issue=repair||!!row.actual.issues.length||!!row.guardian_dispute_date
+  const waiting=!issue&&(!props.board.close_available||tasks.some(t=>t.wait))
+  return group===(issue?'attention':waiting?'waiting':'pending')
+ }
+ if(repair)return group==='repair'
+ if(['calculate','invoice','deliver','proxy'].includes(row.action)&&actionStage[row.action]===keyNow.value)return group==='pending'
  const attention=(row.household_pending&&['cap','submission'].includes(keyNow.value))||tasks.some(t=>!t.wait&&(t.item?.kind==='fix'||t.item?.blocking||t.mode==='issue'||t.key==='preflight'))||isHere(row)&&row.filter_group==='attention'&&row.kind!=='date'
- return group==='waiting'?!attention&&(tasks.some(t=>t.wait)||isHere(row)&&row.filter_group==='waiting'):attention
+ const waiting=!attention&&(tasks.some(t=>t.wait)||isHere(row)&&row.filter_group==='waiting')
+ return group===(attention?'attention':waiting?'waiting':'pending')
 }
 const filters=computed(()=>({
- attention:t('ui_568bbd01e3'),waiting:t('ui_8db6a77ac3'),
+ ...(keyNow.value==='actual'||scoped.value.some(r=>matches(r,'pending'))?{pending:props.board.guide.ui.stage_pending[keyNow.value]}:{}),
+ ...(scoped.value.some(r=>matches(r,'repair'))?{repair:t('stage_fixed')}:{}),
+ attention:t(keyNow.value==='actual'?'stage_fixed':'ui_568bbd01e3'),waiting:t(keyNow.value==='actual'?'stage_review':'ui_8db6a77ac3'),
+ ...(scoped.value.some(finished)?{done:t('stage_finished')}:{}),
  ...(keyNow.value==='actual'&&props.board.filter_counts.held?{held:t('ui_670ec25af8')}:{}),
  all:t('ui_b55eb06d25')
 }))
@@ -202,6 +217,12 @@ const across=computed(()=>[...new Map([...props.board.agenda.alerts,...tasks.val
  .filter(t=>t.stage===keyNow.value&&(t.month!==props.board.month||/^(return|claim)-/.test(t.key)))
  .map(t=>[t.key,t])).values()])
 const grid=computed(()=>({'--count':columns[keyNow.value].length}))
+const backStage=computed(()=>!complete.value&&!tasks.value.length&&!props.board.worklist?.stages?.[keyNow.value]?.next
+ ?props.board.flow.slice(0,props.board.flow.indexOf(stage.value)).find(s=>s.total>s.done):null)
+const dockVisible=computed(()=>selectedRows.value.length||(!batch.value&&(groupTask.value&&(!focusedRow.value||visibleTask(groupTask.value))||keyNow.value==='actual'&&!props.board.close_available&&scoped.value.some(r=>r.action==='close'))))
+function focusAction(){
+ document.querySelector('#stage-actions button:enabled')?.focus()
+}
 const manual=computed(()=>!focusedRow.value&&primary.value.action==='prepare'&&actionStage[primary.value.action]===keyNow.value&&primary.value.action!==groupTask.value?.key)
 function selectStage(key){
  if(!allowLeave())return
@@ -216,6 +237,7 @@ function selectStage(key){
 function setDetail(detail){if(isEditing.value||busy.value)return;router.patch(route('billing.board.guide-mode'),{detail},{preserveScroll:true,preserveState:true})}
 const selectedRows=computed(()=>props.board.rows.filter(r=>selected.value.includes(r.child_id)))
 const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&!r.guardian_dispute_date&&!r.reduction_unready&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
+const missingEvidence=computed(()=>targets.value.reduce((sum,row)=>sum+Number(row.guardian_unconfirmed||0),0))
 const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
 const guardianDisputes=computed(()=>props.board.rows.filter(row=>row.guardian_dispute_date).length)
 const guardianHref=(childId)=>route('billing.daily-records.index',{month:props.board.month,child_id:childId,guardian:'pending'})+'#guardian-confirmations'
@@ -253,6 +275,7 @@ const labels={close:t('ui_0e066a6038'),calculate:t('ui_36621d7431'),prepare:t('u
 const rowAction={invoice_correction:t('correction_title'),close:t('ui_9c4f3928db'),calculate:t('ui_4217608556'),prepare:t('ui_99a1464430'),send:t('ui_6cee75b34e'),invoice:t('ui_30c14603ae'),detail:t('ui_ab9bfa0188'),review:t('sheet_days'),payment:t('ui_af24deee0d'),grant:t('ui_48aac200c6'),deliver:t('ui_eb4543bb80'),proxy:t('ui_ff9cfb786f'),release:t('ui_e05600f15b'),correction:t('ui_f0c26c4679')}
 const tone=r=>keyNow.value==='guardian_payment'&&r.overpayment?'bg-amber-50 text-amber-900':r.state==='complete'?'bg-emerald-50 text-emerald-800':r.state==='ready'?'bg-blue-50 text-blue-800':r.state.includes('error')||r.state==='rejected'?'bg-red-50 text-red-800':'bg-slate-100 text-slate-700'
 function start(action,ids,extra={}){
+ if(busy.value||dialog.value?.open)return
  if(isEditing.value){editError.value=t('work_editing');nextTick(()=>locate('edit-error'));return}
  if(action==='close'&&!props.board.close_available)return
  if(expanded.value&&ids.length===1&&ids[0]===expanded.value)stageFilter.value=keyNow.value
@@ -489,7 +512,7 @@ const batchOptions=computed(()=>{
    <FlowMap :held="board.filter_counts.held" :flow="board.flow" :guide="board.guide" :selected="keyNow" @select="selectStage" />
    <section id="plan" tabindex="-1" data-testid="billing-agenda" class="billing-sheet" :aria-label="t('ui_7dc1044afe')" :data-sheet="keyNow" :style="grid">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-4 pb-2">
-     <span class="sr-only">{{t('ui_7dc1044afe')}}</span>
+     <button v-if="dockVisible" type="button" class="sr-only focus:not-sr-only focus:p-2" @click="focusAction">{{t('dock_label')}}</button>
      <h2 class="font-bold text-blue-950"  :data-testid="stageFilter?'billing-stage-filter':undefined">{{board.flow.indexOf(stage)+1}}. {{stage.title}}</h2>
      <span v-if="stage.total>stage.done" class="text-sm text-slate-600">{{t('focus_remaining',{count:stage.total-stage.done})}}</span>
      <template v-if="keyNow==='submission'">
@@ -497,21 +520,6 @@ const batchOptions=computed(()=>{
       <a v-if="board.period_id" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-blue-900" :href="route('billing.official-forms',{billingPeriod:board.period_id,inspection:1})">{{t('forms_check')}}</a>
      </template>
     </div>
-    <Worklist :work="board.worklist?.stages?.[keyNow]" :guide="board.guide" :disabled="busy||isEditing||!board.available"
-     :group-task="groupTask" :names="groupTask?.ids?.map(id=>board.rows.find(r=>r.child_id===id)?.display_name).filter(Boolean)" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)"
-     @begin="begin" @visit="visitWork" @household="openHousehold" :lead="lead" :done-text="t(board.flow.every(s=>s.done===s.total)?'plan_finished':'sheet_closed')">
-     <template #action>
-      <button v-if="lead" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" :aria-label="lead.subject+'　'+lead.title" @click="runLead">{{lead.button}}</button>
-      <button v-if="groupTask && visibleTask(groupTask) && (!batch||!selectedRows.length)" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg px-4 py-2 font-bold disabled:opacity-50" :class="lead?'border border-slate-300 bg-white text-blue-900':'bg-blue-800 text-white'" @click="begin(groupTask)">{{groupTask.button}}</button>
-      <button v-else-if="keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
-      <span v-else-if="lead" class="hidden"></span>
-      <button v-else-if="fixFirst" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="runFix(fixFirst)">{{fixFirst.action.label}}</button>
-      <button v-else-if="complete && nextStage"  type="button" class="rounded-lg bg-blue-800 px-4 py-3 font-bold text-white" @click="selectStage(nextStage.key);nextTick(()=>locate('plan'))">{{t('sheet_next',{title:nextStage.title})}}</button>
-     </template>
-    </Worklist>
-   <HouseholdReview ref="household" v-if="keyNow==='cap'" :board="board" :stage="keyNow" :disabled="isEditing||busy" @cap="selectStage('cap');nextTick(()=>locate('households'))" />
-   <div v-if="keyNow==='actual'&&!board.close_available&&board.rows.some(row=>row.action==='close')" id="close-availability" data-testid="close-availability" role="status" class="py-1 text-sm text-slate-700"><p>{{board.close_notice}}</p><p v-if="board.practice_close_hint" class="mt-2">{{board.practice_close_hint}}</p></div>
-   <div v-if="keyNow==='submission'&&pendingExports.length" id="exports" tabindex="-1" class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm"><p class="font-semibold">{{t('ui_8feb05313a')}}</p><ul class="mt-2 space-y-2"><li v-for="file in pendingExports" :key="file.id" class="flex flex-wrap items-center gap-3"><a :href="route('billing.board.download',file.id)" class="text-blue-800 underline">{{file.child_ids?.length||t('ui_b8e1cf9f89')}}{{t('ui_14ebd81073')}}</a><button type="button" class="text-blue-800 underline" @click="start('send',file.child_ids||[],{export_id:file.id})">{{t('ui_98c1687b6e')}}</button></li></ul><p class="mt-2 text-xs text-slate-600">{{t('ui_ce7176014b')}}</p></div>
     <div v-if="!focusedRow" class="flex flex-wrap items-center justify-between gap-2 py-2"><nav :aria-label="t('ui_343fd6093d')" class="flex flex-wrap gap-1"><button v-for="(label,key) in filters" :key="key" type="button" :aria-pressed="filter===key" class="min-h-[2.75rem] rounded-md px-3 py-2 text-sm" :class="filter===key?'border-b-2 border-blue-700 font-semibold text-blue-800':'text-slate-600 hover:bg-slate-50'" :disabled="isEditing" @click="returnedId=null;clearDraft();expanded=null;review=null;filter=key">{{label}} <span class="ml-1 text-xs">{{counts[key]}}</span></button></nav><label class="ml-auto text-sm"><span class="sr-only">{{t('ui_639969ccf4')}}</span><input :disabled="isEditing" v-model="search" :placeholder="t('ui_639969ccf4')" type="search" class="w-44 rounded-md border-slate-300 text-sm" /></label>
      <button v-if="selectable.length && !focusedRow" data-testid="batch-toggle" type="button" :aria-pressed="batch" :disabled="isEditing" class="billing-secondary" @click="toggleBatch">{{t(batch?'plan_exit':'plan_batch')}}</button>
     </div>
@@ -520,7 +528,7 @@ const batchOptions=computed(()=>{
      <span>{{t('child_focus',{child:focusedRow.display_name})}}</span>
      <Link :href="route('billing.workflow.index',{month:board.month})" class="underline">{{t('child_focus_clear')}}</Link>
     </div>
-    <div v-if="selectedRows.length" class="flex flex-wrap items-center gap-3 border-b bg-slate-50 px-4 py-3 text-sm" :aria-label="t('ui_f372e7248f')"><strong>{{selectedRows.length}}{{t('ui_70310f3b92')}}</strong><span v-if="!batchOptions.length">{{t('plan_batch_none')}}</span><button v-for="action in batchOptions" :key="action" type="button" :disabled="busy||(action==='close'&&!board.close_available)" :aria-describedby="action==='close'&&!board.close_available?'close-availability':undefined" class="rounded border bg-white px-3 py-2 text-blue-800 disabled:cursor-not-allowed disabled:opacity-50" @click="start(action,selected)">{{labels[action]}}</button><button type="button" class="ml-auto text-slate-600 underline" @click="selected=[]">{{t('ui_3f5c403e6f')}}</button></div>
+
     <div v-if="rows.length" class="sheet-header items-center border-b bg-slate-100 px-3 py-2 text-center text-sm font-medium text-slate-700">
      <div class="flex items-center gap-2">
      <label v-if="batch" class="inline-flex min-h-[2.75rem] min-w-[44px] items-center gap-2 px-2">
@@ -630,10 +638,36 @@ const batchOptions=computed(()=>{
     <div v-for="task in across" :key="task.key" class="border-t bg-amber-50 p-3 text-sm">
      <button type="button" class="text-left text-amber-950 underline" @click="begin(task)">{{task.month!==board.month?t('sheet_other'):''}}　{{task.month}}　{{task.name}}　{{task.title}}</button>
     </div>
+    <Worklist :previous="backStage?.title" :work="board.worklist?.stages?.[keyNow]" :guide="board.guide" :disabled="busy||isEditing||!board.available"
+     :group-task="groupTask" :names="groupTask?.ids?.map(id=>board.rows.find(r=>r.child_id===id)?.display_name).filter(Boolean)" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)"
+     @begin="begin" @visit="visitWork" @household="openHousehold" :lead="lead" :done-text="t(board.flow.every(s=>s.done===s.total)?'plan_finished':'sheet_closed')">
+     <template #action>
+      <button v-if="lead" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" :aria-label="lead.subject+'　'+lead.title" @click="runLead">{{lead.button}}</button>
+      <button v-else-if="fixFirst&&!(groupTask&&visibleTask(groupTask))" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="runFix(fixFirst)">{{fixFirst.action.label}}</button>
+      <button v-else-if="backStage" type="button" class="min-h-[44px] text-blue-900 underline" @click="selectStage(backStage.key);nextTick(()=>locate('plan'))">{{backStage.title}}</button>
+      <button v-else-if="complete && nextStage"  type="button" class="rounded-lg bg-blue-800 px-4 py-3 font-bold text-white" @click="selectStage(nextStage.key);nextTick(()=>locate('plan'))">{{t('sheet_next',{title:nextStage.title})}}</button>
+     </template>
+    </Worklist>
+   <HouseholdReview ref="household" v-if="keyNow==='cap'" :board="board" :stage="keyNow" :disabled="isEditing||busy" @cap="selectStage('cap');nextTick(()=>locate('households'))" />
+   <div v-if="keyNow==='actual'&&!board.close_available&&board.rows.some(row=>row.action==='close')" id="close-availability" data-testid="close-availability" role="status" class="py-1 text-sm text-slate-700"><p>{{board.close_notice}}</p><p v-if="board.practice_close_hint" class="mt-2">{{board.practice_close_hint}}</p></div>
+   <div v-if="keyNow==='submission'&&pendingExports.length" id="exports" tabindex="-1" class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm"><p class="font-semibold">{{t('ui_8feb05313a')}}</p><ul class="mt-2 space-y-2"><li v-for="file in pendingExports" :key="file.id" class="flex flex-wrap items-center gap-3"><a :href="route('billing.board.download',file.id)" class="text-blue-800 underline">{{file.child_ids?.length||t('ui_b8e1cf9f89')}}{{t('ui_14ebd81073')}}</a><button type="button" class="text-blue-800 underline" @click="start('send',file.child_ids||[],{export_id:file.id})">{{t('ui_98c1687b6e')}}</button></li></ul><p class="mt-2 text-xs text-slate-600">{{t('ui_ce7176014b')}}</p></div>
    <details v-if="manual && visibleTask(primary)" data-testid="other-actions" class="rounded-lg border bg-white px-4 py-3 text-sm">
     <summary class="cursor-pointer font-semibold text-slate-700">{{t('plan_direct')}}</summary>
     <button v-if="primary.action" type="button" :disabled="busy||!board.available||primary.disabled" :aria-describedby="primary.action==='close'&&!board.close_available?'close-availability':undefined" class="mt-4 w-full shrink-0 rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800 disabled:opacity-50 sm:mt-0 sm:w-auto" @click="primary.href?navigatePrimary(primary.href):start(primary.action,primary.ids,primary)">{{primary.label}}</button>
    </details>
+    <div v-if="dockVisible" id="stage-actions" class="action-dock" role="region" data-testid="stage-actions" :aria-label="t('dock_label')">
+    <div v-if="selectedRows.length" class="flex flex-wrap items-center gap-3 w-full text-sm" :aria-label="t('ui_f372e7248f')"><strong>{{selectedRows.length}}{{t('ui_70310f3b92')}}</strong><span v-if="!batchOptions.length">{{t('plan_batch_none')}}</span><button v-for="action in batchOptions" :key="action" type="button" :disabled="busy||(action==='close'&&!board.close_available)" :aria-describedby="action==='close'&&!board.close_available?'close-availability':undefined" class="rounded border bg-white px-3 py-2 text-blue-800 disabled:cursor-not-allowed disabled:opacity-50" @click="start(action,selected)">{{labels[action]}}</button><button type="button" class="ml-auto text-slate-600 underline" @click="selected=[]">{{t('ui_3f5c403e6f')}}</button></div>
+     <template v-else>
+      <button v-if="board.worklist?.stages?.[keyNow]?.blocking?.length" type="button" class="text-red-800 underline" @click="locate('stage-findings')">{{w('blocking')}} {{board.worklist.stages[keyNow].blocking.length}}</button>
+      <span v-if="groupTask?.ids?.length&&visibleTask(groupTask)">{{t('focus_target',{count:groupTask.ids.length})}}</span>
+      <button v-if="groupTask && visibleTask(groupTask) && !batch" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg px-4 py-2 font-bold disabled:opacity-50" :class="lead?'border border-slate-300 bg-white text-blue-900':'bg-blue-800 text-white'" @click="begin(groupTask)">{{groupTask.button}}</button>
+      <button v-else-if="!batch&&keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
+      <template v-else-if="groupTask&&!focusedRow">
+       <span>{{t('dock_filtered')}}</span>
+       <button type="button" class="min-h-[44px] text-blue-900 underline" :disabled="isEditing||busy" @click="filter='all';search=''">{{t('dock_reset')}}</button>
+      </template>
+     </template>
+    </div>
    </section>
    <details data-testid="supplements" class="references border-t bg-slate-50 px-3 text-sm text-slate-700">
     <summary class="cursor-pointer py-3 font-medium">{{t('sheet_help')}}</summary>
@@ -697,10 +731,11 @@ const batchOptions=computed(()=>{
      <button type="button" class="px-2 py-2 text-blue-900 underline" @click="targetQuery=''">{{t('focus_reset')}}</button>
     </div>
    </div>
-   <div v-if="operation!=='close'&&!['deliver','proxy'].includes(operation)" class="text-sm max-h-32 overflow-auto" tabindex="0">{{targetList.map(r=>r.display_name).join('、')}}</div>
+   <div v-if="operation!=='close'&&!['deliver','proxy'].includes(operation)" class="text-sm max-h-32 overflow-auto" tabindex="0"><div v-for="r in targetList" :key="r.child_id">{{r.display_name}}</div></div>
    <p v-if="operation==='release'" class="text-sm">{{targets.map(r=>r.reason).join(' ／ ')}}</p>
    <p v-if="operation==='hold'||omitted.length"  class="border-l-4 border-amber-700 bg-amber-50 p-2 text-sm">{{t('work_hold_impact')}}</p>
-   <p v-if="localError" role="alert" class="rounded border border-red-300 p-3 text-red-900">{{page.props.billingIssue?.what||localError}}</p>
+   <p v-if="missingEvidence&&['close','calculate','prepare','send'].includes(operation)" class="border-l-4 border-amber-700 pl-2 text-sm text-amber-950">{{t('guardian_evidence',{count:missingEvidence})}}</p>
+   <p v-if="localError"  role="alert" class="rounded border border-red-300 p-3 text-red-900">{{page.props.billingIssue?.what||localError}}</p>
    <div v-if="operation==='prepare'&&pendingOutside.length" class="text-sm text-amber-950">
     <strong>{{w('remaining_outside',{count:pendingOutside.length})}}</strong>
     <p class="max-h-24 overflow-auto" tabindex="0">{{pendingOutside.map(r=>r.display_name).join(' / ')}}</p>
@@ -717,7 +752,7 @@ const batchOptions=computed(()=>{
     <p class="text-amber-900">{{board.guide.actions[operation].undo}}</p>
    </div>
    <ActionGuide :action="operation" :guide="board.guide" :open="guideDetail" />
-   <div v-if="['deliver','proxy'].includes(operation)"  class="space-y-2 rounded-md bg-blue-50 p-3 text-sm" data-testid="delivery-papers">
+   <div v-if="['deliver','proxy'].includes(operation)"  class="max-h-60 overflow-auto space-y-2 text-sm" data-testid="delivery-papers">
     <p>{{t('plan_papers')}}</p>
     <div v-for="child in targetList" :key="child.child_id">
      <a v-if="operation==='deliver' && child.invoice_id" class="text-blue-900 underline" :href="route('billing.invoices.pdf',child.invoice_id)" target="_blank" rel="noopener">{{child.display_name}}　{{t('ui_93da2c9b97')}}</a>
@@ -739,6 +774,17 @@ const batchOptions=computed(()=>{
 </template>
 
 <style scoped>
+.action-dock {
+ position:sticky; bottom:0; z-index:12; background:white; border-top:1px solid var(--bill-line);
+ display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.5rem 1rem;
+ padding:.5rem .75rem calc(.5rem + env(safe-area-inset-bottom));
+ box-shadow:0 -4px 12px rgb(15 23 42 / .06); max-height:38dvh; overflow:auto;
+}
+.action-dock button {min-height:44px;overflow-wrap:anywhere}
+:global(html:has(.action-dock)) {scroll-padding-bottom:min(40dvh,12rem)}
+.billing-sheet :focus-visible {scroll-margin-block:1rem;outline:2px solid #1d4ed8;outline-offset:2px}
+@media print {.action-dock {display:none}}
+
 .board-title {display:grid;align-items:center;grid-template-columns:1fr auto auto;gap:.75rem}
 @media(max-width:639px){
  .board-title {grid-template-columns:1fr auto;gap:.5rem}
