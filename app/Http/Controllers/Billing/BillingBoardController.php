@@ -7,12 +7,27 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 final class BillingBoardController extends Controller {
+ public function household(Request $request,\App\Services\Billing\Nhif\HouseholdReview $review){
+  $staff=$request->user()->staff;
+  abort_unless($staff?->role==='admin' && $staff->is_active,403);
+  $data=$request->validate([
+   'month'=>'required|date_format:Y-m','status'=>'required|in:managed,excluded',
+   'children'=>'required|array|min:1','children.*'=>'required|integer|min:1|distinct','tokens'=>'required|array','tokens.*'=>'string|size:64',
+   'main'=>'nullable|integer','external'=>'required|boolean','reason'=>'nullable|in:correction,designation,change,renewal',
+   'certificate_checked'=>'required|date_format:Y-m-d|before_or_equal:today',
+   'guardian_checked'=>'required|date_format:Y-m-d|before_or_equal:today',
+   'municipality_checked'=>'required|date_format:Y-m-d|before_or_equal:today',
+  ]);
+  $review->record($this->facilityId(),$data['month'],$data,(int)$request->user()->id);
+  return back()->with('message','世帯の確認を記録しました。');
+ }
  public function index(Request $request,BillingBoard $board){
   $month=BillingMonth::resolve($request,true);
   $focus = filter_var($request->query('child_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
   $facility=$this->facilityId();
-  $data=$board->state($facility,$month);
+  $data=\App\Services\Billing\BillingFocus::board($board->state($facility,$month),$facility);
   $data=app(\App\Services\Billing\BillingAgenda::class)->project($data,$facility,$focus?:null,$request->user()->staff?->role==='admin');
+  $data['reviewHousehold']=$request->user()->staff?->role==='admin';
   return Inertia::render('Billing/Board/Index',[
    'board'=>$data,'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
   ]);

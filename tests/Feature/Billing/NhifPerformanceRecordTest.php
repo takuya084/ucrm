@@ -213,7 +213,8 @@ class NhifPerformanceRecordTest extends TestCase
 
     public function test_体制加算は実績記録票に記載欄がなく出力を止めない(): void
     {
-        $this->code('635010', '放デイ児童指導員等加配加算１', 75, 'addition', [], true);
+        $master=$this->code('635010', '放デイ児童指導員等加配加算１', 75, 'addition', [], true);
+        FacilityServiceSetting::where('service_code_master_id',$master->id)->firstOrFail()->update(['calculation_rule'=>['scope'=>'facility_daily','notification_reference'=>'架空の届出']]);
         $this->usage('2026-05-07');
         $period = $this->calculate();
 
@@ -226,11 +227,15 @@ class NhifPerformanceRecordTest extends TestCase
 
     public function test_実施記録のない加算が毎日付く設定は出力と提出準備を止めて設定へ案内する(): void
     {
-        // 家族支援加算は実施した日（月4回限度など）に限る。設定で有効にすると出席日すべてに付く
-        $this->code('635603', '放デイ家族支援加算Ⅰ１', 300, 'addition', [], true);
-        $this->usage('2026-05-07');
-        $this->usage('2026-05-08');
+        $master=$this->code('635603', '放デイ家族支援加算Ⅰ１', 300, 'addition', [], true);
+        $visits=[$this->usage('2026-05-07'),$this->usage('2026-05-08')];
         $period = $this->calculate();
+        $detail=$period->billingDetails()->sole();
+        $this->assertFalse($detail->billingDetailLines()->where('service_code','635603')->exists());
+        $this->assertFalse($detail->dailyServiceRecords()->where('service_code','635603')->exists());
+        $this->assertContains('nhif_addition_without_evidence',array_column(app(PerformanceRecordMap::class)->issues($detail,self::MONTH),'code'));
+        // Recreate the legacy, already-calculated two-day overclaim and keep the original export assertions.
+        $this->claim($detail,$master,$visits);
         $this->assertSame(2, (int) $period->billingDetails()->sole()->billingDetailLines()->where('service_code', '635603')->value('count'));
 
         try {

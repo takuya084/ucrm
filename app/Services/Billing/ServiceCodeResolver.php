@@ -218,8 +218,18 @@ class ServiceCodeResolver
             return TransportEvidence::performed($record, $direction);
         }
 
-        // 条件が無い、または一般的な加算はデフォルト適用
-        return true;
+        // A service setting is not proof that an individual intervention occurred.
+        if (Nhif\DailyAdditionEvidence::verified($code,$record)) return true;
+        return self::dailyFacilityCode($code);
+    }
+
+    public static function dailyFacilityCode(ServiceCodeMaster $code): bool
+    {
+        // Only explicitly reviewed facility-wide settings qualify, never a bare name.
+        $rule = $code->calculation_rule ?? [];
+        return ($rule['scope']??null)==='facility_daily' && filled($rule['notification_reference']??null)
+            && preg_match('/児童指導員等加配加算|専門的支援体制加算|福祉専門職員配置等加算/u',$code->service_name)===1
+            && app(Nhif\PerformanceRecordMap::class)->classify($code,Nhif\PerformanceRecordMap::FORM_TYPES[$code->service_type]??'')['kind']==='facility';
     }
 
     /**

@@ -51,6 +51,7 @@ final class IssueCatalog
  }
  private static function fix(string $kind,string $label,array $context):array {
   $fix=['label'=>$label,'when'=>BillingGuide::text('compare_evidence')];$child=$context['child_id']??null;$month=$context['month']??null;
+  if($kind==='household')return $fix+['href'=>route('billing.workflow.index',['month'=>$month,'resume_stage'=>'cap','child_id'=>$child]).'#households'];
   if($kind==='reload')return $fix+['action'=>'reload'];
   if($kind==='payment'&&!empty($context['invoice_id']))return $fix+['href'=>route('billing.board.payment-review',$context['invoice_id'])];
   if($kind==='facility')return $fix+['href'=>route('facility.edit')];

@@ -42,7 +42,7 @@ class RecipientCertificateController extends Controller
             AuditLog::record('recipient_certificate.parties_changed',$certificate,null,['external_facility_ids'=>$externalIds]);
         });
 
-        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]):to_route('children.show',$child))
+        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]+(request()->boolean('inspection')?['child_id'=>$child->id,'resume_stage'=>'submission']:[])):to_route('children.show',$child))
             ->with(['message' => '受給者証を登録しました。', 'status' => 'success']);
     }
 
@@ -97,7 +97,7 @@ class RecipientCertificateController extends Controller
             if($before!==$externalIds)AuditLog::record('recipient_certificate.parties_changed',$certificate,['external_facility_ids'=>$before],['external_facility_ids'=>$externalIds]);
         });
 
-        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]):to_route('children.show',$child))
+        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]+(request()->boolean('inspection')?['child_id'=>$child->id,'resume_stage'=>'submission']:[])):to_route('children.show',$child))
             ->with(['message' => '受給者証を更新しました。', 'status' => 'success']);
     }
 

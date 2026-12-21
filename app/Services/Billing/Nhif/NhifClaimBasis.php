@@ -112,6 +112,10 @@ final class NhifClaimBasis
     /** 確定時に根拠を保存する。必須情報が欠けていれば確定させない。 */
     public function freeze(BillingDetail $detail, ?int $userId): NhifClaimBasisRecord
     {
+        app(HouseholdReview::class)->assertIndividual($detail->billingPeriod->facility_id,$detail->billingPeriod->year_month,[$detail->child_id]);
+        foreach (app(PerformanceRecordMap::class)->issues($detail,$detail->billingPeriod->year_month) as $issue) {
+            if ($issue['code']==='nhif_addition_without_evidence') IssueCatalog::raise($issue['code'],$issue['values']);
+        }
         $basis = $this->resolve($detail);
         if ($basis['issues']) {
             IssueCatalog::raise($basis['issues'][0]['code'], $basis['issues'][0]['values']);

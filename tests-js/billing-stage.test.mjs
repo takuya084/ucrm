@@ -72,3 +72,11 @@ test('reference checks remain in exactly one stage, apart from submission and re
  }
  assert.deepEqual(seen.sort(),refs.sort())
 })
+
+test('household checks and current findings outrank prior review history',()=>{
+  const pending={...row,reviewed:true,household_pending:true,assessment_level:'unknown'}
+  assert.equal(cells(pending,'cap',board)[0].text,'世帯の確認待ち')
+  assert.equal(cells(pending,'submission',board)[1].text,'保留')
+  assert.equal(cells({...pending,household_pending:false},'submission',board)[0].text,'照合履歴あり')
+  assert.equal(taskLabel({direct:'/edit',code:'nhif_decision_code_missing'}),'支給決定区分が未入力')
+})

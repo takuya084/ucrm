@@ -220,5 +220,30 @@ class NhifSubmissionReconcileTest extends TestCase
         $warnings = $validate();
         $this->assertSame([$this->child->id], $warnings->pluck('child_id')->all(), '請求対象の児童に知らせる');
         $this->assertSame('warning', $warnings->first()['level'], '世帯の判定は推測できないため、出力は止めず確認を促す');
+        $gate=app(\App\Services\Billing\Nhif\HouseholdReview::class);
+        $ids=[$this->child->id,$sibling->id];
+        $facility=$this->facility->id;
+        $states=$gate->states($facility,self::MONTH,$ids);
+        $this->assertSame(['unknown','unknown'],array_column($states,'status'));
+        $board = \App\Services\Billing\BillingFocus::board(
+            app(\App\Services\Billing\BillingBoard::class)->state($facility, self::MONTH), $facility);
+        $cap = collect($board['flow'])->firstWhere('key', 'cap');
+        $this->assertContains($this->child->id, $cap['scope_ids']);
+        $this->assertNotContains($this->child->id, $cap['completed_ids']);
+        $this->assertTrue(collect($board['rows'])->firstWhere('child_id', $this->child->id)['household_pending']);
+        $this->assertDatabaseCount('nhif_household_reviews', 0);
+        $user=\App\Models\User::factory()->create();
+        \App\Models\Staff::create(['user_id'=>$user->id,'facility_id'=>$facility,'name'=>'管理','is_active'=>true,'role'=>'admin']);
+        $this->actingAs($user);
+        $request=['month'=>self::MONTH,'children'=>$ids,'main'=>$ids[0],'external'=>false,
+            'status'=>'managed','certificate_checked'=>'2025-04-01','guardian_checked'=>'2025-04-01',
+            'municipality_checked'=>'2025-04-01','tokens'=>array_column($states,'token','child_id')];
+        $this->postJson(route('billing.household'),$request)->assertRedirect();
+        $this->assertSame(['managed','managed'],array_column($gate->states($facility,self::MONTH,$ids),'status'));
+        $this->postJson(route('billing.household'),$request)->assertUnprocessable();
+        $this->assertDatabaseCount('nhif_household_reviews',2);
+        $this->assertStringNotContainsString('managed',\Illuminate\Support\Facades\DB::table('nhif_household_reviews')->value('payload'));
+        $this->expectException(\App\Exceptions\BillingIssueException::class);
+        $gate->assertIndividual($facility,self::MONTH,[$ids[1]]);
     }
 }

@@ -40,6 +40,7 @@ final class OfficialForms
     /** 確定済み: 作成済みの提出用ファイル（ZIP）から作る */
     public function fromExport(BillingExport $export): array
     {
+        abort_unless($export->hasMatchingContents(), 409);
         $zip = new ZipArchive();
         abort_unless($zip->open(Storage::disk('local')->path($export->file_path)) === true, 404);
         $contents = [];
@@ -54,22 +55,70 @@ final class OfficialForms
         ];
     }
 
-    /** 未確定: 提出用と同じ生成処理で一時的に作り、読み終えたら削除する。作れない場合は理由と修正先を返す */
+    /** Inspection never changes the submission scope or shows partial municipal totals. */
     public function draft(BillingPeriod $period): array
     {
-        $paths = [];
-        try {
-            $paths[] = $this->csv->generateBillingCsv($period);
-            $paths[] = $this->csv->generatePerformanceRecordCsv($period);
-            $paths[] = $this->csv->generateCapManagementCsv($period->facility_id, $period->year_month, BillingClaimScope::eligible($period)->claimChildIds, $period->processingMonth);
-            $contents = array_map(fn ($p) => (string) Storage::disk('local')->get($p), array_filter($paths));
-        } catch (BillingIssueException $e) {
-            return ['status' => 'blocked', 'issue' => IssueCatalog::describe($e->issueCode, $e->issueValues, ['month' => $period->year_month])];
-        } finally {
-            Storage::disk('local')->delete(array_filter($paths));
+        $scope=BillingClaimScope::eligible($period);
+        $ids=$scope->claimChildIds;
+        $all=$period->billingDetails()->pluck('child_id')->merge(\App\Models\UsageRecord::where('facility_id',$period->facility_id)
+            ->where('date','like',$period->year_month.'%')->where('billing_target',true)->whereIn('status',['attended','absent_notice'])
+            ->pluck('child_id'))->unique()->all();
+        $names=\App\Models\Child::where('facility_id',$period->facility_id)->whereIn('id',$all)->pluck('name','id');
+        $issues=[];
+        foreach (array_diff($all,$ids) as $id) {
+            $issues[]=['name'=>$names[$id]??'','what'=>'保留・今回の対象外','fixes'=>[]];
         }
+        $blocked=static fn($e,$list)=>['status'=>'blocked','year_month'=>$period->year_month,'issues'=>$list,
+            'issue'=>IssueCatalog::describe($e->issueCode,$e->issueValues,['month'=>$period->year_month])];
+        try {
+            if (!$ids) IssueCatalog::raise('details_empty',['month'=>$period->year_month]);
+            $forms=$this->preview($scope);
+        } catch (BillingIssueException $failure) {
+            $good=[];
+            foreach ($ids as $id) {
+                $single=BillingClaimScope::select($period,[$id]);
+                try {
+                    $this->preview($single);
+                    $good[]=$id;
+                } catch (BillingIssueException $e) {
+                    $context=['child_id'=>$id,'month'=>$period->year_month,'date'=>$e->issueValues['date']??null];
+                    $issue=IssueCatalog::describe($e->issueCode,$e->issueValues,$context);
+                    $certificate=$single->billingDetails()->first()?->recipient_certificate_id;
+                    if ($certificate && in_array($e->issueCode,['nhif_decision_code_missing','nhif_decision_code_mismatch'],true)) {
+                        $issue['fixes']=[['label'=>'支給決定の区分を確認','href'=>route('children.certificates.edit',[
+                            'child'=>$id,'certificate'=>$certificate,'billing_month'=>$period->year_month,'inspection'=>1
+                        ]).'#certificate-decision_service_code']];
+                    }
+                    $issues[]=['name'=>$names[$id]??'']+$issue;
+                }
+            }
+            if (!$good || count($good)===count($ids)) return $blocked($failure,$issues);
+            try {
+                $forms=$this->preview(BillingClaimScope::select($period,$good));
+            } catch (BillingIssueException $e) {
+                return $blocked($e,$issues);
+            }
+        }
+        if ($issues) $forms['invoices']=[];
+        return $forms+['status'=>'draft','issues'=>$issues,'export'=>null];
+    }
 
-        return $this->build($period, $contents) + ['status' => 'draft', 'export' => null];
+    private function preview(BillingPeriod $period): array
+    {
+        $paths=[];
+        $csv=$this->csv->forInspection();
+        try {
+            $paths[]=$csv->generateBillingCsv($period);
+            $paths[]=$csv->generatePerformanceRecordCsv($period);
+            $paths[]=$csv->generateCapManagementCsv($period->facility_id,$period->year_month,$period->claimChildIds,$period->processingMonth);
+            $contents=array_map(fn($p)=>(string)Storage::disk('local')->get($p),array_filter($paths));
+            return $this->build($period,$contents);
+        } finally {
+            foreach (array_filter($paths) as $path) {
+                Storage::disk('local')->delete($path);
+                if (str_starts_with($path,'nhif-drafts/')) Storage::disk('local')->deleteDirectory(dirname($path));
+            }
+        }
     }
 
     private function build(BillingPeriod $period, array $contents): array
@@ -87,10 +136,10 @@ final class OfficialForms
         foreach ($this->rows($data, 'K112', '01') as $r) {
             $invoices[] = [
                 'service_ym' => $r[2], 'municipality' => $r[3], 'amount' => (int) $r[5],
-                'lines' => array_map(fn ($d) => ['type' => $d[6], 'count' => (int) $d[7], 'units' => (int) $d[8], 'total' => (int) $d[9], 'benefit' => (int) $d[10], 'copayment' => (int) $d[12], 'subsidy' => (int) ($d[13] ?? 0)],
+                'lines' => array_map(fn ($d) => ['type' => $d[6], 'count' => (int) $d[7], 'units' => (int) $d[8], 'total' => (int) $d[9], 'benefit' => (int) $d[10], 'copayment' => (int) $d[12], 'subsidy' => $d[13] ?? ''],
                     array_values(array_filter($this->rows($data, 'K112', '02'), fn ($d) => $d[3] === $r[3]))),
-                'subtotal' => ['count' => (int) $r[6], 'units' => (int) $r[7], 'total' => (int) $r[8], 'benefit' => (int) $r[9], 'subsidy' => (int) ($r[12] ?? 0), 'copayment' => (int) $r[11]],
-                'grand' => ['count' => (int) $r[16], 'units' => (int) $r[17], 'total' => (int) $r[18], 'benefit' => (int) $r[19], 'subsidy' => (int) ($r[22] ?? 0), 'copayment' => (int) $r[21]],
+                'subtotal' => ['count' => (int) $r[6], 'units' => (int) $r[7], 'total' => (int) $r[8], 'benefit' => (int) $r[9], 'subsidy' => $r[12] ?? '', 'copayment' => (int) $r[11]],
+                'grand' => ['count' => (int) $r[16], 'units' => (int) $r[17], 'total' => (int) $r[18], 'benefit' => (int) $r[19], 'subsidy' => $r[22] ?? '', 'copayment' => (int) $r[21]],
             ];
         }
 

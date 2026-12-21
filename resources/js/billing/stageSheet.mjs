@@ -41,21 +41,25 @@ export function cells(row,stage,board){
   const entries={
     actual:()=>[
       days.length?ok(days.length+'日分'):note('記録なし'),{...time},{...time},
-      row.finalized?note('確定済'):row.reservation_unchecked?wait('未照合'):note('指摘なし'),
+      row.finalized?note('確定済'):row.reservation_unchecked||board.reservation_review?.configured===false?note('―'):note('指摘なし'),
       row.guardian_unconfirmed?wait('未確認'):row.confirmed_days.length?ok(row.confirmed_days.length+'日確認'):note('確認記録なし'),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
         row.returned?wait('原請求を照合（5）'):row.actual.issues.length?wait('修正後'):!board.close_available?wait('開始日待ち'):wait('照合して締める')],
     calculation:()=>[closed,note('指摘なし'),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
     cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),note('指摘なし'),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
-    submission:()=>[row.reviewed?ok('確認済'):row.finalized?note('確定済'):wait('確認前'),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
+    submission:()=>[row.reviewed?(['review','unknown','blocked'].includes(row.assessment_level)?wait('照合履歴あり'):ok('確認済')):row.finalized?note('確定済'):wait('確認前'),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
     acceptance:()=>[row.submitted?ok():note('提出記録なし'),receipt,note(),note()],
     guardian_invoice:()=>[receipt,issued?ok(yen(row.guardian_total)):note('作成前'),done(stage)?ok():note(issued?'配布前':'作成待ち')],
     guardian_payment:()=>[note(yen(row.guardian_total)),done(stage)?ok(yen(row.guardian_paid||0)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
     grant:()=>[note(yen(row.insurance)),note(yen(row.grant_amount)),grant],
     proxy:()=>[grant,row.proxy_ready||done(stage)?ok('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
   }[stage]()
+  if(row.household_pending){
+    if(stage==='cap')entries.splice(0,3,wait('世帯の確認待ち'),note('―'),note('―'))
+    if(stage==='submission')entries.splice(0,3,wait('上限管理待ち'),wait('保留'),note('―'))
+  }
   for(const task of stageTasks(row,stage)){
-    if(task.mode==='action'||task.key==='opening')continue
+    if(task.mode==='action'||task.key==='opening'||task.code==='nhif_household_pending')continue
     const i=column(stage,task)
     const cell=entries[i]
     if(!cell.tasks)cell.tasks=[]
@@ -64,6 +68,9 @@ export function cells(row,stage,board){
   return entries
 }
 export function taskLabel(task){
+  if(task.direct)return task.code==='nhif_decision_code_missing'?'支給決定区分が未入力':'支給決定区分を照合'
+  if(task.mode==='issue'&&task.short)return task.short
+  if(task.key==='preflight')return '照合する'
   const day=task.title.match(/\d{4}-(\d\d)-(\d\d)/)
   const shortDay=day?Number(day[1])+'/'+Number(day[2]):''
   if(task.key.startsWith('guardian:'))return shortDay+(task.item.blocking?' 相違':'')

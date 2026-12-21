@@ -35,6 +35,7 @@ final class BillingAgenda
         $groups = [];
         $blocked = $board['office_issues'] || collect($board['office_notices'])->contains('blocks_submission', true);
         $checks = $this->preflight($board, $facility);
+        $board['common'] = BillingFocus::common(array_column($checks, 'assessment'), $month);
         $new = fn ($key, $stage, $rank, $title, $why, $button, $mode, $extra = []) => $extra + compact('key', 'stage', 'rank', 'title', 'why', 'button', 'mode') + ['month' => $month];
         $put = function (array $task) use (&$pending, &$waiting, &$alerts, $today, $month) {
             $date = $task['due'] ?? null;
@@ -82,6 +83,24 @@ final class BillingAgenda
             $list = [];
             $row['reference_tasks'] = [];
             $row['reviewed'] = $checks[$id]['recorded'] ?? false;
+            $check = $checks[$id] ?? null;
+            if ($state === 'ready' && !$check) {
+                $row['label'] = '照合結果なし';
+            }
+            if ($blocked && $state === 'ready') {
+                $row['label'] = $board['office_issues'] ? '事業所設定待ち' : '事業所の確認待ち';
+            }
+            $row['assessment_level'] = $check['level'] ?? null;
+            if ($check && $action === 'prepare' && !$blocked) {
+                $row['label'] = match ($check['level']) {
+                    'blocked' => '提出保留',
+                    'unknown','review' => '照合事項あり',
+                    default => $row['reviewed'] ? '照合済' : '自動検査済',
+                };
+            }
+            if (!empty($row['household_pending']) && $row['flow_stage']==='cap') {
+                $row['label']='世帯確認待ち';
+            }
             foreach ($row['work'] as $item) {
                 $key = $item['key'];
                 $type = explode(':', $key)[0];
@@ -172,7 +191,8 @@ final class BillingAgenda
                     if (($issue['blocks'] ?? null) === 'warning') {
                         continue;
                     }
-                    $list[] = $new('issue:'.$i, $row['flow_stage'] ?? 'calculation', 7, $issue['what'], $issue['why'], '修正箇所を確認する', 'issue', $base + ['index' => $i, 'critical' => true] + $due);
+                    $household = ($issue['code'] ?? '') === 'nhif_household_pending';
+                    $list[] = $new('issue:'.$i, ($state === 'output_error' && !$household ? 'submission' : $row['flow_stage']) ?? 'calculation', 7, $issue['what'], $issue['why'], '修正箇所を確認する', 'issue', $base + ['index' => $i, 'critical' => true, 'code'=>$issue['code']??null, 'short'=>$issue['title']??null, 'direct'=>$issue['direct']??null] + $due);
                 }
             } elseif (in_array($action, ['payment', 'grant'], true)) {
                 $parent = $action === 'payment';
@@ -272,6 +292,12 @@ final class BillingAgenda
             if ($step['alerts'] && !in_array($step['status'], ['complete', 'none'], true)) {
                 $step['status'] = 'problem';
             }
+            if ($step['key']==='cap') {
+                $households = collect($board['households'] ?? [])->whereNotNull('group');
+                $step['alerts'] = max(0, $step['alerts'] - count(array_filter($alerts, fn ($a) =>
+                    $a['stage']==='cap' && $a['month']===$month && ($a['code']??null)==='nhif_household_pending')))
+                    + $households->pluck('group')->unique()->count();
+            }
             if (!$first && array_diff($ids, $step['completed_ids'])) {
                 $first = $step['key'];
             }
@@ -311,7 +337,7 @@ final class BillingAgenda
 
     private function preflight(array $board, int $facility): array
     {
-        $ids = collect($board['rows'])->where('action', 'prepare')->pluck('child_id')->all();
+        $ids = collect($board['rows'])->whereIn('action', ['prepare','detail'])->where('finalized', false)->pluck('child_id')->all();
         if (! $ids) {
             return [];
         }
@@ -329,6 +355,7 @@ final class BillingAgenda
             $result[$check['id']] = [
                 'recorded' => hash_equals($check['basis'],$history->get($check['id'],'')),
                 'blocked' => $level === 'blocked',
+                'level' => $level, 'assessment' => $check,
                 'why' => ($first ? ($first['date'] ?? $month).'　'.$copy[$first['area']].'などを確認。' : '自動検査で指摘はありません。').'原簿と照合して確認結果を記録します。確定は別の操作です。',
             ];
         }

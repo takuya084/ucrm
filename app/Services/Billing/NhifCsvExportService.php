@@ -27,6 +27,26 @@ use Illuminate\Support\Facades\Storage;
  */
 class NhifCsvExportService
 {
+    private bool $inspection = false;
+
+    public function forInspection(): self
+    {
+        $copy=clone $this;
+        $copy->inspection=true;
+        return $copy;
+    }
+
+    private function checkEvidence(BillingPeriod $period): void
+    {
+        foreach ($period->billingDetails as $detail) {
+            foreach (app(PerformanceRecordMap::class)->issues($detail,$period->year_month) as $issue) {
+                if (in_array($issue['code'],['nhif_addition_without_evidence','nhif_record_item_unknown'],true)) {
+                    IssueCatalog::raise($issue['code'],$issue['values']);
+                }
+            }
+        }
+    }
+
     /** サービス種類コード（共通編1.4 コード一覧: 61=児童発達支援, 63=放課後等デイサービス） */
     private const SERVICE_TYPE_CODES = ['jidou' => '61', 'houday' => '63'];
 
@@ -42,6 +62,8 @@ class NhifCsvExportService
     public function generateBillingCsv(BillingPeriod $period): string
     {
         $period=BillingClaimScope::eligible($period);
+        app(Nhif\HouseholdReview::class)->assertIndividual($period->facility_id,$period->year_month,$period->billingDetails->pluck('child_id')->all());
+        $this->checkEvidence($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $period->load([
@@ -80,6 +102,8 @@ class NhifCsvExportService
     public function generatePerformanceRecordCsv(BillingPeriod $period): string
     {
         $period=BillingClaimScope::eligible($period);
+        app(Nhif\HouseholdReview::class)->assertIndividual($period->facility_id,$period->year_month,$period->billingDetails->pluck('child_id')->all());
+        $this->checkEvidence($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
         $period->load([
@@ -111,6 +135,7 @@ class NhifCsvExportService
     {
         $facility = Facility::findOrFail($facilityId);
         $plan = $this->capResultPlan($facilityId, $yearMonth, $childIds);
+        app(Nhif\HouseholdReview::class)->assertIndividual($facilityId,$yearMonth,array_map(fn($x)=>$x['management']->child_id,$plan));
         foreach ($plan as $item) {
             if ($item['issue'] !== null) {
                 IssueCatalog::raise($item['issue'], ['month' => $yearMonth]);
@@ -603,6 +628,7 @@ class NhifCsvExportService
     {
         $fileName = $dataType . substr($serviceYm, 2) . '.CSV'; // 例: データ種別K11+提供年月202607 → K112607.CSV
         $dir      = 'billing_csv/' . ($facility->facility_code ?: 'F' . $facility->id);
+        if ($this->inspection) $dir = 'nhif-drafts/'.\Illuminate\Support\Str::uuid();
         $filePath = "{$dir}/{$fileName}";
 
         Storage::disk('local')->put($filePath, $builder->render());

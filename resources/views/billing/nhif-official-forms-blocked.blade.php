@@ -11,6 +11,10 @@
 <body>
     <h1 style="font-size:18px">{{ \App\Services\Billing\BillingGuide::text('official_forms_title') }}</h1>
     <p>{{ \App\Services\Billing\BillingGuide::text('official_forms_blocked') }}</p>
+    <a href="{{ route('billing.workflow.index',['month'=>$forms['year_month'],'resume_stage'=>'submission']) }}">確定・提出に戻る</a>
+    @if (!empty($forms['issues']))
+        @include('billing.nhif-inspection-issues')
+    @else
     <div class="issue">
         <strong>{{ $forms['issue']['title'] }}</strong>
         <p>{{ $forms['issue']['what'] }}</p>
@@ -18,5 +22,6 @@
             @if (!empty($fix['href']))<p><a href="{{ $fix['href'] }}">{{ $fix['label'] }}</a></p>@endif
         @endforeach
     </div>
+    @endif
 </body>
 </html>

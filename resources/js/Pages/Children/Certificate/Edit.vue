@@ -3,9 +3,10 @@ import {billingText} from '@/billing/text'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
-import { reactive, ref } from 'vue'
+import { reactive, ref, computed } from 'vue'
 import { router } from '@inertiajs/vue3'
 
+const inspection = new URLSearchParams(window.location.search).get('inspection')==='1'
 const props = defineProps({
   billingReturnMonth:String,billingGuide:Object,
   child:              Object,
@@ -40,7 +41,7 @@ const form = reactive({
 
 const update = () => {
   router.patch(
-    route('children.certificates.update', { child: props.child.id, certificate: props.certificate.id,...(props.billingReturnMonth?{billing_month:props.billingReturnMonth}:{}) }),
+    route('children.certificates.update', { child: props.child.id, certificate: props.certificate.id,...(props.billingReturnMonth?{billing_month:props.billingReturnMonth,inspection:inspection?1:undefined}:{}) }),
     form
   )
 }
@@ -65,6 +66,12 @@ const destroy = () => {
   }
 }
 
+const returnUrl = computed(() => props.billingReturnMonth
+  ? route('billing.workflow.index', {
+      month: props.billingReturnMonth,
+      ...(inspection ? {child_id: props.child.id, resume_stage: 'submission'} : {}),
+    })
+  : route('children.show', props.child.id))
 const inputClass = 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300'
 const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
 
@@ -80,12 +87,13 @@ const statusColor = {
   <Head :title="child.name + ' - 受給者証編集'" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <div class="flex items-center gap-4">
-        <Link v-if="billingReturnMonth" :href="route('billing.workflow.index',{month:billingReturnMonth})" class="text-sm text-primary-700 underline">{{t('billing_return')}}</Link>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Link v-if="billingReturnMonth" :href="returnUrl" class="text-sm text-primary-700 underline">{{t('billing_return')}}</Link>
         <Link v-else :href="route('children.show', child.id)" class="text-gray-400 hover:text-gray-600 text-sm">
           ← {{ child.name }} へ戻る
         </Link>
         <h2 class="font-semibold text-xl text-gray-800">受給者証 編集</h2>
+        <span v-if="billingReturnMonth" class="break-all text-sm text-gray-800" data-testid="certificate-claim-context">{{ child.name }} ／ {{ billingReturnMonth }}</span>
         <span :class="['px-2 py-1 rounded-full text-xs font-medium', statusColor[certificate.status]]">
           {{ STATUS_LABELS[certificate.status] }}
         </span>
@@ -150,7 +158,7 @@ const statusColor = {
               </div>
               <div>
                 <label for="certificate-decision_service_code" :class="labelClass">{{ t('decision_code_label') }}</label>
-                <select id="certificate-decision_service_code" v-model="form.decision_service_code" :disabled="!form.service_type" :class="inputClass">
+                <select id="certificate-decision_service_code" class="scroll-mt-48" v-model="form.decision_service_code" :disabled="!form.service_type" :class="inputClass">
                   <option value="">{{ t('decision_code_unset') }}</option>
                   <option v-for="d in decisionCodes.filter(d=>d.service_type===form.service_type)" :key="d.code" :value="d.code">{{ d.name }}（{{ d.code }}）</option>
                 </select>
@@ -224,7 +232,7 @@ const statusColor = {
                 class="px-4 py-2 text-sm border border-red-300 text-red-500 rounded-md hover:bg-red-50"
               >削除</button>
               <div class="flex gap-3">
-                <Link :href="route('children.show', child.id)" class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50">
+                <Link :href="returnUrl" class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50">
                   キャンセル
                 </Link>
                 <button type="submit" class="px-6 py-2 text-sm text-white bg-primary-500 rounded-md hover:bg-primary-600">

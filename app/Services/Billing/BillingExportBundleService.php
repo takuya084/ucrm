@@ -97,7 +97,11 @@ class BillingExportBundleService
         }
 
         // 同一世帯の複数児童の上限額管理（複数児童用の結果票 K421）は未対応。同じ保護者の児童が複数いれば、受給者証で確認を促す
-        foreach ($this->sharedGuardianChildren($period) as $childId) {
+        foreach (app(Nhif\HouseholdReview::class)->states($facility->id,$period->year_month,$period->billingDetails->pluck('child_id')->all()) as $row) {
+            if (!in_array($row['status'],['unknown','managed'],true)) continue;
+            $childId=$row['child_id'];
+            $warnings[] = IssueCatalog::warning('nhif_household_pending',['month'=>$period->year_month],'error',['child_id'=>$childId,'month'=>$period->year_month]);
+            if ($row['status']!=='unknown') continue;
             $warnings[] = IssueCatalog::warning('nhif_cap_household_check', ['month' => $period->year_month], 'warning', ['child_id' => $childId, 'month' => $period->year_month]);
         }
 
@@ -114,22 +118,6 @@ class BillingExportBundleService
         }
 
         return $warnings;
-    }
-
-    /** 請求対象の児童のうち、同じ事業所に同じ保護者の児童がほかにもいるもの（同一世帯の可能性） */
-    private function sharedGuardianChildren(BillingPeriod $period): array
-    {
-        $ids = $period->billingDetails->pluck('child_id')->unique()->values()->all();
-        if ($ids === []) {
-            return [];
-        }
-        $guardians = \Illuminate\Support\Facades\DB::table('child_guardian_relations')
-            ->join('children', 'children.id', '=', 'child_guardian_relations.child_id')
-            ->where('children.facility_id', $period->facility_id)
-            ->get(['child_guardian_relations.child_id', 'child_guardian_relations.guardian_id'])
-            ->groupBy('guardian_id')
-            ->filter(fn ($rows) => $rows->pluck('child_id')->unique()->count() > 1);
-        return $guardians->flatten(1)->pluck('child_id')->unique()->intersect($ids)->values()->all();
     }
 
     public function assertExportData(array $warnings, string $field = 'billing'): void

@@ -5,7 +5,7 @@ import FlashMessage from '@/Components/FlashMessage.vue'
 import MonthlyReduction from './MonthlyReduction.vue'
 import NewDesignationRate from './NewDesignationRate.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 
 const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object, designationHistory: Object})
 const month = ref(props.month)
@@ -25,12 +25,16 @@ const finding = useForm({
   kind: '', child_id: null, state: 'unknown', first_month: '', resolved_month: '', reference: '',
   staff_kind: '', required_fte: '', actual_fte: '', staff_exception: 'unknown',
 })
+const ordered=computed(()=>props.review.findings.filter(r=>!props.selected||!r.scope_id||r.scope_id===props.selected)
+  .sort((a,b)=>Number(!!a.scope_id)-Number(!!b.scope_id)||Number(b.unknown)-Number(a.unknown)))
+const officeMissing=computed(()=>ordered.value.filter(r=>!r.scope_id&&r.unknown))
+const missingMonths=computed(()=>Object.keys(props.review.gaps??{}).filter(k=>/^\d{4}-\d{2}/.test(k)))
 const name = id => props.children.find(child => child.id === Number(id))?.name ?? '対象児童'
 const formatNumber = number => new Intl.NumberFormat('ja-JP').format(number)
 const save = (form, operation, onSuccess) => form
   .transform(values => ({...values, month: props.month, service_type: props.serviceType}))
   .post(route('billing.reductions.' + operation), {preserveScroll: true, onSuccess})
-const findingStatus = row => row.unknown ? '判定不能' : row.rate ? '減算対象' : '当月の減算なし'
+const findingStatus = row => row.unknown ? '根拠未登録' : row.rate ? '減算対象' : '当月の減算なし'
 let originalFinding
 const mayChangeFinding=useBillingDraft(()=>editing.value&&JSON.stringify(finding.data())!==originalFinding,()=>finding.processing)
 useBillingDraft(()=>scope.isDirty||confirmation.isDirty,()=>scope.processing||confirmation.processing)
@@ -41,6 +45,7 @@ function edit(row) {
   finding.clearErrors()
   Object.assign(finding, {kind: row.kind, child_id: row.scope_id || null, ...row.fact})
   originalFinding=JSON.stringify(finding.data())
+  nextTick(()=>document.querySelector('#finding-edit select')?.focus())
 }
 watch(() => [props.month, props.serviceType, props.selected], () => {
   scope.defaults(scopeValues()).reset()
@@ -150,7 +155,7 @@ const source = {
 
       <section id="reduction-scope" class="scroll-mt-24 space-y-3 rounded-lg border bg-white p-4">
         <h2 class="font-semibold">指定内容と利用実績</h2>
-        <p v-if="!review.supported" class="text-sm text-amber-900">判定不能。対象年度、指定類型、サービス提供単位と指定定員を確認してください。</p>
+        <p v-if="!review.supported" class="text-sm text-amber-900">{{review.gaps?.scope||'対象年度・指定類型・単位・定員を確認してください。'}}</p>
         <form v-if="scopeEditable" class="space-y-3" @submit.prevent="save(scope, 'scope')">
           <label class="block text-sm">指定類型<select v-model="scope.designation" :class="inputClass">
             <option v-for="(label, value) in designation" :key="value" :value="value">{{ label }}</option>
@@ -176,15 +181,15 @@ const source = {
           <p>直近3か月は、定員11人以下で「（定員＋3）×開所日数」、12人以上で「定員×開所日数×125%」を延べ利用人数が上回ると当月が対象です。</p>
         </details>
         <p v-if="review.rolling" class="text-sm">過去3か月（{{ review.rolling.months.join('、') }}）の延べ利用 {{ review.rolling.attendance }}人 ／ 上限 {{ review.rolling.limit }}人 ／ {{ review.rolling.applied ? '当月の減算対象' : '当月の減算なし' }}</p>
-        <p v-else class="text-sm text-amber-900">過去3か月の判定不能。各月の指定定員・開所日数・出席実績を確認してください。</p>
+        <p v-else class="text-sm text-amber-900">前3か月の根拠不足 · {{missingMonths.join("、")}} の指定定員・開所日・出席数を確認</p>
         <div v-if="review.dayRows.length" class="overflow-x-auto">
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50"><tr><th class="p-2">利用日</th><th class="p-2">出席</th><th class="p-2">定員</th><th class="p-2">定員の超過</th><th class="p-2">日別減算の基準</th><th class="p-2">日別判定</th></tr></thead>
             <tbody class="divide-y"><tr tabindex="-1" :id="'reduction-'+row.date" v-for="row in review.dayRows" :key="row.date">
               <th scope="row" class="p-2 font-medium">{{ row.date }}</th><td class="p-2">{{ row.attendance }}人</td><td class="p-2">{{ row.capacity ?? '未確認' }}</td>
-              <td class="p-2">{{ row.above_capacity === null ? '判定不能' : row.above_capacity ? '超過あり' : '超過なし' }}</td>
-              <td class="p-2">{{ row.limit === null ? '判定不能' : row.limit + '人を超える' }}</td>
-              <td class="p-2">{{ row.applied === null ? '判定不能' : row.applied ? '減算対象' : '減算なし' }}</td>
+              <td class="p-2">{{ row.above_capacity === null ? '未確認' : row.above_capacity ? '超過あり' : '超過なし' }}</td>
+              <td class="p-2">{{ row.limit === null ? '未確認' : row.limit + '人を超える' }}</td>
+              <td class="p-2">{{ row.applied === null ? '未確認' : row.applied ? '減算対象' : '減算なし' }}</td>
             </tr></tbody>
           </table>
         </div>
@@ -192,7 +197,7 @@ const source = {
 
       <section class="space-y-3 rounded-lg border bg-white p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold">職員配置・個別支援計画・運営要件</h2>
+          <h2 class="font-semibold">事業所共通 · 未登録 {{officeMissing.length}}件</h2>
           <Link :href="route('operation-records.index')" class="text-sm text-blue-800 underline">運営記録を開く</Link>
         </div>
         <details class="text-sm text-slate-700">
@@ -204,10 +209,11 @@ const source = {
           </ul>
         </details>
         <ul class="divide-y">
-          <li v-for="row in review.findings" :key="row.kind + ':' + row.scope_id" :id="'reduction-finding-'+row.kind+'-'+row.scope_id" class="scroll-mt-24 grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+          <li v-for="(row,i) in ordered"  :key="row.kind + ':' + row.scope_id" :id="'reduction-finding-'+row.kind+'-'+row.scope_id" class="scroll-mt-24 grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
             <div>
+              <h3 v-if="row.scope_id&&!ordered[i-1]?.scope_id" class="mb-2 font-bold">児童別</h3>
               <p class="font-medium">{{ labels[row.kind] }}<span v-if="row.scope_id"> ／ {{ name(row.scope_id) }}</span></p>
-              <p class="text-xs text-slate-600">{{ source[row.kind] }}</p>
+
               <p v-if="row.fact?.reference" class="mt-1 whitespace-pre-wrap text-xs text-slate-600">{{ row.fact.reference }}</p>
             </div>
             <div><p :class="row.unknown || row.rate ? 'text-amber-900' : 'text-slate-700'">{{ findingStatus(row) }}<span v-if="row.rate"> ／ 基本報酬 {{ row.rate }}%</span></p>
@@ -215,8 +221,9 @@ const source = {
             <button v-if="editable" type="button" class="justify-self-start text-blue-800 underline" @click="edit(row)">確認を記録</button>
           </li>
         </ul>
-        <form v-if="editing" class="space-y-3 rounded border bg-slate-50 p-3" @submit.prevent="save(finding, 'finding', () => editing = null)">
+        <form id="finding-edit" v-if="editing" class="space-y-3 rounded border bg-slate-50 p-3" @submit.prevent="save(finding, 'finding', () => editing = null)">
           <h3 class="font-medium">{{ labels[editing.kind] }}<span v-if="editing.scope_id"> ／ {{ name(editing.scope_id) }}</span></h3>
+          <p class="text-sm text-slate-700">{{source[editing.kind]}}</p>
           <label class="block text-sm">根拠確認の結果<select v-model="finding.state" :class="inputClass">
             <option value="unknown">判定不能</option><option value="compliant">当月の要件を満たす</option><option value="deficient">不足・未実施を確認した</option>
           </select></label>

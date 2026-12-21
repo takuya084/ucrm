@@ -135,7 +135,7 @@ final class BillingFlow
         return match ($stage) {
             'actual' => $closed,
             'calculation' => $calculated && !$row['reduction_unready'],
-            'cap' => $calculated && $row['role']['role'] !== 'unknown' && !collect($row['tasks'])->contains('done', false),
+            'cap' => empty($row['household_pending']) && $calculated && $row['role']['role'] !== 'unknown' && !collect($row['tasks'])->contains('done', false),
             'submission' => $row['finalized'] && $row['submitted'],
             'acceptance' => $row['submitted'] && !$row['acceptance']['needed'] && $row['progress'] !== 'rejected'
                 && !$row['returned'] && !$row['correction'],
@@ -148,7 +148,7 @@ final class BillingFlow
 
     private static function usesCap(array $row): bool
     {
-        return !empty($row['tasks']) || !empty($row['interoffice_alerts']) || in_array($row['state'], ['cap_wait', 'certificate'], true);
+        return !empty($row['household_pending']) || !empty($row['tasks']) || !empty($row['interoffice_alerts']) || in_array($row['state'], ['cap_wait', 'certificate'], true);
     }
 
     private static function isIn(array $row, string $stage): bool

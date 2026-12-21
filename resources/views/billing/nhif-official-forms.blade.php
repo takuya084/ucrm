@@ -15,6 +15,15 @@
         $chars = array_pad($chars, -$n, '');
         return implode('', array_map(fn ($c) => '<td class="box">'.e($c).'</td>', array_slice($chars, -$n)));
     };
+    // Dompdf can size an entire table to an unbroken Japanese name before wrapping cells.
+    $printName = static function ($name) use ($pdf) {
+        if (!$pdf) return e((string) $name);
+        preg_match_all('/\X/u', (string) $name, $glyphs);
+        return implode('<br>', array_map(
+            static fn ($line) => e(implode('', $line)), array_chunk($glyphs[0], 12)
+        ));
+    };
+    $partial = !empty($forms['issues']);
     $draft = $forms['status'] === 'draft';
 @endphp
 <style>
@@ -43,12 +52,16 @@
     .rec { table-layout: fixed; }
     .rec td, .rec th { font-size: 7px; padding: 1px; text-align: center; word-wrap: break-word; }
     .rec th { font-size: 6px; }
+    td { overflow-wrap: anywhere; word-wrap: break-word; }
+    tr { page-break-inside: avoid; }
+    .partial { color:#991b1b; font-size:12px; font-weight:normal; padding:4px; }
     @media print { .bar { display: none; } }
 </style>
 </head>
 <body>
 @unless ($pdf)
     <div class="bar">
+        <a href="{{ route('billing.workflow.index',['month'=>$forms['year_month'],'resume_stage'=>'submission']) }}">確定・提出に戻る</a> ／
         <strong>{{ $g('official_forms_title') }}</strong>（{{ $forms['year_month'] }}）
         @if ($forms['status'] === 'confirmed')
             <div>{{ $g('official_forms_confirmed', ['file' => $forms['export']['file_name'], 'date' => $forms['export']['created_at']?->timezone('Asia/Tokyo')->format('Y-m-d H:i')]) }}</div>
@@ -56,7 +69,11 @@
             <div>{{ $g('official_forms_draft') }}</div>
         @endif
         <div>{{ $g('official_forms_names') }}</div>
-        <button type="button" onclick="window.print()">{{ $g('official_forms_print') }}</button>
+        @if ($partial)
+            <div class="partial" role="alert">一部のみ表示・提出不可　確認可能 {{ count($forms['statements']) }}名 ／ 未表示 {{ count($forms['issues']) }}名。市町村別の合計は表示しません。</div>
+            @include('billing.nhif-inspection-issues')
+        @endif
+        <button type="button"  onclick="window.print()">{{ $g('official_forms_print') }}</button>
         <a href="{{ $pdfUrl }}">{{ $g('official_forms_pdf') }}</a>
     </div>
 @endunless
@@ -65,6 +82,7 @@
 @foreach ($forms['invoices'] as $inv)
     @php $ym = $reiwa($inv['service_ym']); @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no">（様式第一）</div>
         <h1>障害児通所給付費・入所給付費等請求書</h1>
@@ -81,7 +99,7 @@
                     <tr><td rowspan="5" class="c" style="width:14px">請<br>求<br>事<br>業<br>者</td><td class="lbl c">指定事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
                     <tr><td class="lbl c">住　所<br>（所在地）</td><td style="height:34px">{{ $forms['facility']['address'] }}</td></tr>
                     <tr><td class="lbl c">電話番号</td><td>{{ $forms['facility']['tel'] }}</td></tr>
-                    <tr><td class="lbl c">名　称</td><td style="height:26px">{{ $forms['facility']['name'] }}</td></tr>
+                    <tr><td class="lbl c">名　称</td><td style="height:26px">{!! $printName($forms['facility']['name']) !!}</td></tr>
                     <tr><td class="lbl c">職・氏名</td><td style="height:18px"></td></tr>
                 </table>
             </td>
@@ -121,6 +139,7 @@
 @foreach ($forms['statements'] as $st)
     @php $ym = $reiwa($st['service_ym']); @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no">（様式第二）</div>
         <h1>障害児通所給付費・入所給付費等明細書</h1>
@@ -136,14 +155,14 @@
             <td style="width:50%; vertical-align:top">
                 <table class="g full">
                     <tr><td class="lbl">受給者証番号</td><td><table><tr>{!! $boxes($st['certificate'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">給付決定保護者<br>氏　　　　　名</td><td>{{ $st['people']['guardian'] }}</td></tr>
-                    <tr><td class="lbl">給付決定に係る<br>障害児氏名</td><td>{{ $st['people']['child'] }}</td></tr>
+                    <tr><td class="lbl">給付決定保護者<br>氏　　　　　名</td><td>{!! $printName($st['people']['guardian']) !!}</td></tr>
+                    <tr><td class="lbl">給付決定に係る<br>障害児氏名</td><td>{!! $printName($st['people']['child']) !!}</td></tr>
                 </table>
             </td>
             <td style="width:50%; vertical-align:top">
                 <table class="g full">
                     <tr><td rowspan="3" class="c" style="width:12px">請<br>求<br>事<br>業<br>者</td><td class="lbl">指定事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">事業者及び<br>その事業所<br>の名称</td><td>{{ $forms['facility']['name'] }}</td></tr>
+                    <tr><td class="lbl">事業者及び<br>その事業所<br>の名称</td><td>{!! $printName($forms['facility']['name']) !!}</td></tr>
                     <tr><td class="lbl">地域区分</td><td>{{ $st['area'] }}</td></tr>
                 </table>
             </td>
@@ -213,6 +232,7 @@
         $count = fn ($key) => count(array_filter($rec['days'], fn ($d) => ($d['items'][$key] ?? '') !== ''));
     @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no" style="text-align:right">{{ $houday ? '（様式5）' : '（様式3）' }}</div>
         <table class="full"><tr>
@@ -220,8 +240,8 @@
             <td><h1>{{ $houday ? '放課後等デイサービス提供実績記録票' : '児童発達支援提供実績記録票' }}</h1></td>
         </tr></table>
         <table class="g full">
-            <tr><td class="lbl">受給者証<br>番　　号</td><td><table><tr>{!! $boxes($rec['certificate'], 10) !!}</tr></table></td><td class="lbl">給付決定保護者氏名<br>（障害児氏名）</td><td>{{ $rec['people']['guardian'] }}<br>（{{ $rec['people']['child'] }}）</td><td class="lbl">事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
-            <tr><td class="lbl">契約支給量</td><td colspan="3"></td><td class="lbl">事業者及び<br>その事業所</td><td>{{ $forms['facility']['name'] }}</td></tr>
+            <tr><td class="lbl">受給者証<br>番　　号</td><td><table><tr>{!! $boxes($rec['certificate'], 10) !!}</tr></table></td><td class="lbl">給付決定保護者氏名<br>（障害児氏名）</td><td>{!! $printName($rec['people']['guardian']) !!}<br>（{!! $printName($rec['people']['child']) !!}）</td><td class="lbl">事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
+            <tr><td class="lbl">契約支給量</td><td colspan="3"></td><td class="lbl">事業者及び<br>その事業所</td><td>{!! $printName($forms['facility']['name']) !!}</td></tr>
         </table>
         <table class="g full rec" style="margin-top:4px">
             <tr>
@@ -261,6 +281,7 @@
 @foreach ($forms['caps'] as $cap)
     @php $ym = $reiwa($cap['service_ym']); @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no">（様式第18号）</div>
         <h1>利用者負担上限額管理結果票</h1>
@@ -270,14 +291,14 @@
                 <table class="g full">
                     <tr><td class="lbl">市町村番号</td><td><table><tr>{!! $boxes($cap['municipality'], 6) !!}</tr></table></td></tr>
                     <tr><td class="lbl">受給者証番号</td><td><table><tr>{!! $boxes($cap['certificate'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">支給決定障害者等<br>氏名</td><td>{{ $cap['people']['guardian'] }}</td></tr>
-                    <tr><td class="lbl">支給決定に係る<br>障害児氏名</td><td>{{ $cap['people']['child'] }}</td></tr>
+                    <tr><td class="lbl">支給決定障害者等<br>氏名</td><td>{!! $printName($cap['people']['guardian']) !!}</td></tr>
+                    <tr><td class="lbl">支給決定に係る<br>障害児氏名</td><td>{!! $printName($cap['people']['child']) !!}</td></tr>
                 </table>
             </td>
             <td style="width:50%; vertical-align:top">
                 <table class="g full">
                     <tr><td rowspan="2" class="c" style="width:12px">管<br>理<br>事<br>業<br>者</td><td class="lbl">指定事業所番号</td><td><table><tr>{!! $boxes($forms['facility']['code'], 10) !!}</tr></table></td></tr>
-                    <tr><td class="lbl">事業所及び<br>その事業所<br>の名称</td><td>{{ $forms['facility']['name'] }}</td></tr>
+                    <tr><td class="lbl">事業所及び<br>その事業所<br>の名称</td><td>{!! $printName($forms['facility']['name']) !!}</td></tr>
                 </table>
             </td>
         </tr></table>
