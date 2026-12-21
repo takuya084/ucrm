@@ -303,6 +303,11 @@ class NhifClaimBasisTest extends TestCase
         $this->attend('2026-04-02');
         $this->attend('2026-05-07');
         $period = $this->calculate('2026-05');
+        $archive = app(BillingExportBundleService::class)->generateBundle($period->fresh());
+        $archive->update(['is_submitted'=>true,'submitted_at'=>now()]);
+        $user = \App\Models\User::factory()->create();
+        \App\Models\Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$user->id,'name'=>'テスト','role'=>'admin','is_active'=>true]);
+        Contract::sole()->update(['contracted_amount'=>8]);
         $period->billingDetails()->update(['status' => 'confirmed']);
         $args = ['facility' => $this->facility->id, 'month' => '2026-05'];
 
@@ -310,6 +315,11 @@ class NhifClaimBasisTest extends TestCase
         $this->artisan('billing:record-claim-basis', $args + ['--child' => [$this->child->id]])->assertSuccessful();
         $this->assertDatabaseCount('nhif_claim_bases', 0);
 
+        $this->artisan('billing:record-claim-basis', $args + ['--child'=>[$this->child->id], '--apply'=>true])->assertExitCode(2);
+        $args += ['--export'=>$archive->id,'--user'=>$user->id];
+        $this->artisan('billing:record-claim-basis', $args + ['--child'=>[$this->child->id], '--apply'=>true,'--sha256'=>str_repeat('a',64)])->assertFailed();
+        $this->assertDatabaseCount('nhif_claim_bases', 0);
+        $args['--sha256']=$archive->content_sha256;
         $this->artisan('billing:record-claim-basis', $args + ['--child' => [$this->child->id], '--apply' => true])->assertSuccessful();
         $this->assertDatabaseCount('nhif_claim_bases', 1);
         $rows = $this->rows(app(NhifCsvExportService::class)->generateBillingCsv($period->fresh()));
