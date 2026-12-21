@@ -58,14 +58,18 @@ class BillingBoardTest extends TestCase {
   $this->assertStringContainsString('month=2026-06',$agenda['alerts'][0]['href']);
  }
 
- public function test_next_work_review_precedes_preparation_and_office_blockers_prevent_recommending_it(): void
+ // 仕様変更（UI/UX改善）: 以前は児童ごとの総合チェックで「確認結果を記録」するまで確定を次の作業にしなかった。
+ // 提出を止める問題（blocked）は児童ごとの修正作業として残し、止めない確認は確定ダイアログで件数を示して確認させる。
+ public function test_next_work_offers_preparation_without_per_child_review_and_office_blockers_prevent_recommending_it(): void
  {
   $this->closeAll();
   $board=$this->state();
   $agenda=app(\App\Services\Billing\BillingAgenda::class);
   $plan=$agenda->project($board,$this->facility->id,null,true);
-  $this->assertSame('preflight',$plan['agenda']['current']['key']);
-  $this->assertCount(2,collect($plan['agenda']['pending'])->where('key','preflight'));
+  $this->assertSame('prepare',$plan['agenda']['current']['key']);
+  $this->assertEqualsCanonicalizing($this->ids(),$plan['agenda']['current']['ids']);
+  $this->assertSame(12,$plan['agenda']['current']['unverified']);
+  $this->assertFalse(collect($plan['agenda']['pending'])->contains('key','preflight'));
   $board['office_issues']=[['message'=>'設定を確認']];
   $plan=$agenda->project($board,$this->facility->id,null,false);
   $this->assertFalse(collect($plan['agenda']['pending'])->contains('key','prepare'));
@@ -793,5 +797,59 @@ class BillingBoardTest extends TestCase {
    $this->assertSame('detail',$issue['fixes'][0]['action']);
    $this->assertStringContainsString('国保連',$issue['fixes'][0]['label']);
   }
+ }
+
+ private function worklist():array {
+  $page=null;
+  $this->get('/billing/workflow?month=2026-07')->assertOk()->assertInertia(function($p)use(&$page){$page=$p->toArray()['props'];});
+  return $page['board']['worklist']['stages'];
+ }
+
+ public function test_worklist_offers_confirmation_for_all_ready_children_without_visiting_each_preflight(): void
+ {
+  $this->closeAll();
+  $submission=$this->worklist()['submission'];
+  // 3名とも止める問題がなく、児童ごとに総合チェックを開かなくても確定が次の操作になる
+  $this->assertSame('action',$submission['next']['kind']);
+  $this->assertSame('prepare',$submission['next']['action']['task']['key']);
+  $this->assertEqualsCanonicalizing($this->ids(),$submission['next']['action']['task']['ids']);
+  $this->assertSame([],array_values(array_filter($submission['blocking'],fn($i)=>$i['scope']==='child')));
+  // 3名に同じ原因（保護者の実績確認が未記録・各1日）があれば1件にまとめ、提出は止めない
+  $guardian=array_values(array_filter($submission['advisory'],fn($i)=>$i['title']==='保護者の実績確認が未記録'));
+  if(!$guardian)$guardian=array_values(array_filter($this->worklist()['actual']['advisory'],fn($i)=>$i['title']==='保護者の実績確認が未記録'));
+  $this->assertCount(1,$guardian);
+  $this->assertCount(3,$guardian[0]['children']);
+  $this->assertFalse($guardian[0]['blocks']);
+  $this->assertStringContainsString('guardian=pending',$guardian[0]['action']['href']);
+  // 未確認は児童ごとに 保護者確認1・送迎の請求未連結2・児童に紐づく減算1 = 4件 × 3名。
+  // 事業所・月の減算と予約照合（共通項目）は児童ごとに数えない
+  $this->assertSame(12,$submission['next']['unverified']);
+  $common=array_values(array_filter($submission['advisory'],fn($i)=>in_array($i['scope'],['office','external'],true)));
+  $this->assertSame(['office','external'],array_column($common,'scope'));
+ }
+
+ public function test_worklist_blocks_only_the_disputed_child_once_and_confirms_the_others(): void
+ {
+  [$first,$second,$third]=$this->ids();
+  $this->closeAll();
+  $this->recordGuardian($first,'disputed')->assertRedirect()->assertSessionHasNoErrors();
+  $stages=$this->worklist();
+  $blocking=collect($stages)->flatMap(fn($s)=>$s['blocking'])->filter(fn($i)=>collect($i['children'])->pluck('id')->contains($first))->values();
+  $this->assertCount(1,$blocking->unique('group'));
+  $this->assertTrue($blocking[0]['blocks']);
+  $this->assertSame([$first],collect($blocking[0]['children'])->pluck('id')->all());
+  $prepare=collect(app(\App\Services\Billing\BillingAgenda::class)->project(\App\Services\Billing\BillingFocus::board($this->state(),$this->facility->id),$this->facility->id,null,true)['agenda']['pending'])->firstWhere('key','prepare');
+  $this->assertEqualsCanonicalizing([$second,$third],$prepare['ids']);
+  $this->act('prepare',[$first])->assertUnprocessable();
+ }
+
+ public function test_acknowledging_unverified_items_on_preparation_is_audited_and_only_allowed_for_preparation(): void
+ {
+  $this->closeAll();
+  $this->act('hold',[$this->ids()[0]],['acknowledged'=>3,'reason'=>'架空'])->assertUnprocessable()->assertJsonValidationErrors('data.acknowledged');
+  $this->act('prepare',$this->ids(),['acknowledged'=>12])->assertRedirect()->assertSessionHasNoErrors();
+  $log=\App\Models\AuditLog::where('action','billing.prepare.unverified_acknowledged')->sole();
+  $this->assertSame($this->facility->id,$log->facility_id);
+  $this->assertSame(['year_month'=>'2026-07','child_ids'=>$this->ids(),'unverified'=>12],$log->new_values);
  }
 }

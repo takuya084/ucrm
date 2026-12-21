@@ -91,6 +91,8 @@ final class BillingAgenda
                 $row['label'] = $board['office_issues'] ? '事業所設定待ち' : '事業所の確認待ち';
             }
             $row['assessment_level'] = $check['level'] ?? null;
+            $row['preflight'] = $check ? ['level' => $check['level'], 'recorded' => $check['recorded'], 'unverified' => $check['unverified'],
+                'areas' => $check['areas']] : null;
             if ($check && $action === 'prepare' && !$blocked) {
                 $row['label'] = match ($check['level']) {
                     'blocked' => '提出保留',
@@ -201,9 +203,13 @@ final class BillingAgenda
                     $parent ? '保護者の入金を照合' : '国保連の入金を照合', 'row', $base + ['target' => $action, 'wait' => 'external']);
             } elseif (isset(self::ACTIONS[$action]) && ! ($action === 'close' && ! $board['close_available']) && ! ($action === 'prepare' && $blocked)) {
                 [$stage,$rank,$why] = self::ACTIONS[$action];
-                if (isset($checks[$id]) && (! $row['reviewed'] || $checks[$id]['blocked'])) {
+                // 総合チェックで止めている項目（完全性検査と同じ条件）がある児童だけ、修正先を作業にする。
+                // 止めない確認（未確認・要確認）は確定の確認画面で一覧にし、児童ごとの照合訪問を必須にしない。
+                if (($checks[$id]['blocked'] ?? false) && $action === 'prepare') {
                     $check = $checks[$id];
-                    $list[] = $new('preflight', 'submission', 45, '確定前に8分野を照合', $check['why'], 'この児童の総合チェックへ', 'link', $base + $due + ['href' => route('billing.board.preflight', ['month' => $month, 'child_id' => $id]), 'critical' => $check['blocked']]);
+                    $list[] = $new('preflight', 'submission', 8, $check['first']['message'] ?? '総合チェックの要修正', $check['why'],
+                        '修正する', 'link', $base + $due + ['href' => $check['first']['href'] ?? route('billing.board.preflight', ['month' => $month, 'child_id' => $id]),
+                            'critical' => true, 'short' => ($check['first']['area'] ?? '総合チェック').'の不一致', 'direct' => $check['first']['href'] ?? null]);
                 }
                 $label = BillingGuide::text(self::LABELS[$action]);
                 $entry = $new($action, $stage, $rank, $label, $why, $label, 'action', $base + ['ids' => [$id]] + (in_array($action, ['prepare', 'send'], true) ? $due : []));
@@ -247,8 +253,13 @@ final class BillingAgenda
                 $task['download'] = route('billing.board.download', $file['id']);
                 $ids = $file['child_ids'];
             }
-            if ($action === 'prepare' && collect($ids)->contains(fn ($id) => isset($checks[$id]) && (! $checks[$id]['recorded'] || $checks[$id]['blocked']))) {
-                continue;
+            if ($action === 'prepare') {
+                // 止めている児童は除き、残りの児童で確定できる。未確認の件数は確認画面で示す。
+                $ids = array_values(array_filter($ids, fn ($id) => ! ($checks[$id]['blocked'] ?? false)));
+                if (! $ids) {
+                    continue;
+                }
+                $task['unverified'] = array_sum(array_map(fn ($id) => $checks[$id]['unverified'] ?? 0, $ids));
             }
             if (count($ids) > 1) {
                 unset($task['child'],$task['name']);
@@ -355,6 +366,11 @@ final class BillingAgenda
             $result[$check['id']] = [
                 'recorded' => hash_equals($check['basis'],$history->get($check['id'],'')),
                 'blocked' => $level === 'blocked',
+                'first' => $level === 'blocked' ? BillingPreflightPresentation::findingFor($first, $check, $month) : null,
+                // 提出を止めない確認（要確認・判定不能）の数。事業所・月・連携の共通項目は児童ごとに数えない
+                'unverified' => count(array_filter($check['checks'], fn ($c) => in_array($c['level'], ['review', 'unknown'], true)
+                    && ! in_array(BillingFocus::scope($c, $check['reductionKeys'] ?? []), ['system', 'facility', 'month'], true))),
+                'areas' => collect($check['checks'])->groupBy('area')->map(fn ($c) => BillingPreflight::level($c->all()))->all(),
                 'level' => $level, 'assessment' => $check,
                 'why' => ($first ? ($first['date'] ?? $month).'　'.$copy[$first['area']].'などを確認。' : '自動検査で指摘はありません。').'原簿と照合して確認結果を記録します。確定は別の操作です。',
             ];

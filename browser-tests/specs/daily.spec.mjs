@@ -34,6 +34,9 @@ async function boardAction(page,label){
  await showAction(page,label)
  await page.getByRole('button',{name:label,exact:true}).first().click();
  const modal=page.getByRole('dialog');await expect(modal).toBeVisible();
+ // 提出を止めない未確認がある確定は、件数を示したチェックを入れないと実行できない
+ const ack=modal.getByRole('checkbox',{name:/^未確認 \d+件を確認しました/});
+ if(await ack.count()){await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();await expect(modal).toBeVisible();await ack.check();}
  await modal.getByRole('button',{name:label==='確定して提出データを作る'?'確定してZIPを作る':label,exact:true}).click();
  await expect(modal).not.toBeVisible();
 }
@@ -1422,8 +1425,9 @@ test('billing board exposes one next action and preserves month across details',
  await expect(page.getByText('2026年7月利用分（8月10日提出）',{exact:true})).toBeVisible();
  const originalViewport = page.viewportSize();
  const flowStages = page.getByTestId('billing-flow-map').getByRole('list');
+ // 仕様変更: 広い画面（1280px以上）では9工程を1行の工程バーにする。タブレットでは3列のまま
  await page.setViewportSize({width: 1280, height: 900});
- await expect(flowStages).toHaveCSS('grid-template-columns', /^(?:[\d.]+px ){2}[\d.]+px$/);
+ await expect(flowStages).toHaveCSS('grid-template-columns', /^(?:[\d.]+px ){8}[\d.]+px$/);
  await page.setViewportSize({width: 820, height: 1024});
  await expect(flowStages).toHaveCSS('grid-template-columns', /^(?:[\d.]+px ){2}[\d.]+px$/);
 await enableBatch(page)
@@ -1512,6 +1516,12 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  await expect(csvGuide).toBeVisible();
  await expect(csvGuide).toContainText('「新規」の区分で出力されます');
  await expect(csvGuide).toContainText('対象の児童と利用月の審査結果を確認');
+ // 照合事項あり（提出は止めない未確認）の2名を確定するときは、件数を確認したチェックが必須
+ const ack=modal.getByRole('checkbox',{name:/^未確認 \d+件を確認しました（提出は止まりません）$/});
+ await expect(ack).toBeVisible();
+ await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();
+ await expect(modal).toBeVisible();await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(0);
+ await ack.check();
  await modal.getByRole('button',{name:'確定してZIPを作る',exact:true}).click();
  await expect(modal).not.toBeVisible();
  await expect(page.getByText('提出データ作成済',{exact:true})).toHaveCount(2);await expect(page.getByTestId('billing-flow-map').locator('[data-stage="actual"]')).toContainText('保留 1')
@@ -2140,18 +2150,12 @@ test('guided ordinary month completes all nine stages with independent payments 
   await row(1).getByTestId('work-path').getByRole('button').click()
   await boardCloseAndCalculate(page)
   await expect(page.locator('article[data-progression="ready"]')).toHaveCount(2);await expect(page.getByText('照合事項あり',{exact:true})).toHaveCount(2);await expect(page.getByText('提出可',{exact:true})).toHaveCount(0)
-  for(const i of [1,2]){
-    const next=page.getByTestId('start-current')
-    await expect(next).toHaveText('照合する');await expect(next).toHaveAttribute('data-task','preflight')
-    await next.click()
-    await expect(page.getByTestId('task-context')).toContainText('架空配布児童 0'+i)
-    await expect(page.getByRole('navigation',{name:'パンくず'}).locator('[aria-current=page]')).toHaveText('請求前の総合チェック')
-    await page.getByRole('button',{name:'この確認結果を記録'}).click()
-    await expect(page.getByText('総合チェックの確認結果を記録しました。')).toBeVisible()
-    await page.getByTestId('resume-board').click()
-    await expect(page.locator('#review-result')).toContainText('確認記録あり')
-  }
+  // 仕様変更: 児童ごとに総合チェックを開いて記録しなくても、止める問題がなければ確定が次の操作になる。
+  // 総合チェックは工程の見出しから開ける。止めない未確認は確定ダイアログで件数を確認する（boardAction）
   await expect(page.getByTestId('start-current')).toHaveText('確定して提出データを作る')
+  await expect(page.locator('[data-task=preflight]')).toHaveCount(0)
+  await expect(page.getByTestId('billing-worklist')).toContainText('未確認')
+  await expect(page.getByRole('link',{name:'総合チェック',exact:true})).toHaveAttribute('href',/\/billing\/workflow\/preflight\?month=2026-07/)
   await boardAction(page,'確定して提出データを作る')
   await map.locator('[data-stage="submission"]').click()
   const download=page.waitForEvent('download')

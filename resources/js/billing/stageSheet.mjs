@@ -26,6 +26,27 @@ function column(stage,t) {
     reduction:1,professional:1,extension:1,cap:2,interoffice:1,preflight:0,
     receipt:1,return:2,claim:3,payment:1,overpayment:2,correction:2,grant:2})[type]??0
 }
+// 確認していないものを「指摘なし」「確認済」と表示しない。判定はサーバーの値（減算の判定・他事業所との相違・総合チェック）をそのまま使う。
+function adjustments(row){
+  if(row.reduction_unready||row.reduction_status==='unknown')return wait('減算 未確認')
+  if(row.preflight?.areas?.reduction==='blocked')return wait('減算 要修正')
+  if(['review','unknown'].includes(row.preflight?.areas?.reduction))return wait('減算 未確認')
+  if(row.professional_alerts||row.extension_alerts)return wait('加算 要確認')
+  return row.reduction_status?ok('確認済'):note('判定前')
+}
+function partners(row,complete){
+  if(row.interoffice_alerts)return wait('相違 '+row.interoffice_alerts+'件')
+  if(row.role.role==='unknown')return note('―')
+  if(!['self','other'].includes(row.role.role))return note('対象なし')
+  return complete?ok('照合済'):wait('照合前')
+}
+function overall(row){
+  const check=row.preflight
+  if(!check)return wait('確認前')
+  if(check.level==='blocked')return wait('要修正')
+  if(check.unverified)return wait('未確認 '+check.unverified+'件')
+  return ok('問題なし')
+}
 export function stageTasks(row,stage){
   return [row.lead,...row.steps,...(row.reference_tasks||[])].filter(t=>t?.stage===stage)
 }
@@ -41,13 +62,13 @@ export function cells(row,stage,board){
   const entries={
     actual:()=>[
       days.length?ok(days.length+'日分'):note('記録なし'),{...time},{...time},
-      row.finalized?note('確定済'):row.reservation_unchecked||board.reservation_review?.configured===false?note('―'):note('指摘なし'),
+      row.finalized?note('確定済'):row.reservation_unchecked||board.reservation_review?.configured!==true||board.reservation_review?.offline||board.reservation_review?.failed?note('―'):note('指摘なし'),
       row.guardian_unconfirmed?wait('未確認'):row.confirmed_days.length?ok(row.confirmed_days.length+'日確認'):note('確認記録なし'),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
         row.returned?wait('原請求を照合（5）'):row.actual.issues.length?wait('修正後'):!board.close_available?wait('開始日待ち'):wait('照合して締める')],
-    calculation:()=>[closed,note('指摘なし'),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
-    cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),note('指摘なし'),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
-    submission:()=>[row.reviewed?(['review','unknown','blocked'].includes(row.assessment_level)?wait('照合履歴あり'):ok('確認済')):row.finalized?note('確定済'):wait('確認前'),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
+    calculation:()=>[closed,adjustments(row),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
+    cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),partners(row,done(stage)),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
+    submission:()=>[row.finalized?note('確定済'):overall(row),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
     acceptance:()=>[row.submitted?ok():note('提出記録なし'),receipt,note(),note()],
     guardian_invoice:()=>[receipt,issued?ok(yen(row.guardian_total)):note('作成前'),done(stage)?ok():note(issued?'配布前':'作成待ち')],
     guardian_payment:()=>[note(yen(row.guardian_total)),done(stage)?ok(yen(row.guardian_paid||0)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],

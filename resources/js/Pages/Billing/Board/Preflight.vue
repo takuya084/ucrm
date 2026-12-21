@@ -31,6 +31,14 @@ const groups = computed(()=>{
     return {...group,findings,level}
   }).filter(g=>g.findings.length).sort((a,b)=>Number(b.level==='blocked')-Number(a.level==='blocked'))
 })
+// 要修正 → 要確認 → 外部回答待ち → システム側の問題 の順。担当者が直せるものを先に出す
+const ORDER=['fix','confirm','waiting','system']
+const work=computed(()=>props.copy.worklist??{})
+const status=computed(()=>work.value.status??{})
+const sections=computed(()=>ORDER.map(key=>{
+  const days=groups.value.map(group=>({heading:group.heading,findings:group.findings.filter(f=>(f.status??'confirm')===key)})).filter(d=>d.findings.length)
+  return {status:key,days,findings:days.flatMap(d=>d.findings)}
+}).filter(section=>section.findings.length))
 const issues=id=>props.submissionIssues?.[id]??[]
 const priority=c=>issues(c.id).length||c.personalLevel==='blocked'?2:affected.value.includes(c.id)?1:0
 const individual = computed(()=>props.children.slice().sort((a,b)=>priority(b)-priority(a)||b.personal-a.personal))
@@ -94,25 +102,32 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
 
         <p v-if="selected.past" class="rounded-lg border bg-white p-4 text-sm text-slate-600">{{ selected.has_result ? copy.historical : copy.historical_missing }}</p>
         <template v-if="selected.has_result">
-          <section class="rounded-lg border bg-white p-4" aria-labelledby="preflight-daily">
-            <h2 id="preflight-daily" class="mb-2 font-semibold">個別の確認事項</h2>
-            <p v-if="!groups.length" class="text-sm text-slate-600">{{selected.days.length?'個別の指摘なし':copy.daily_empty}}</p>
-            <div v-for="group in groups" :key="group.heading" class="border-t">
-              <details :open="!group.date || group.level==='blocked'">
-                <summary class="flex cursor-pointer flex-wrap justify-between gap-2 py-3 text-sm"><span>{{group.heading}}</span><span class="text-amber-900">{{statusLabel(group.level)}} {{group.findings.length}}件</span></summary>
-                <ul class="divide-y text-sm">
-                  <li v-for="(finding,i) in group.findings" :key="i" class="py-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <strong>{{finding.area}} <span v-if="finding.level==='blocked'" class="text-red-800">提出保留</span></strong>
-                      <Link :href="finding.href" class="py-2 text-blue-800 underline">{{copy.open_source}}</Link>
-                    </div>
-                    <p>{{finding.reason||finding.message}}</p>
-                    <details class="mt-1 text-slate-700"><summary class="cursor-pointer">理由と対応方法</summary>
-                      <p v-if="finding.reason&&finding.reason!==finding.message">{{finding.message}}</p><p>{{finding.fix}}</p>
-                    </details>
-                  </li>
-                </ul>
-              </details>
+          <section class="space-y-3" aria-labelledby="preflight-daily">
+            <h2 id="preflight-daily" class="sr-only">個別の確認事項</h2>
+            <p v-if="!sections.length" class="rounded-lg border bg-white p-4 text-sm text-slate-600">{{selected.days.length?'個別の指摘なし':copy.daily_empty}}</p>
+            <div v-for="section in sections" :key="section.status" :data-status="section.status" class="rounded-lg border bg-white">
+              <h3 class="flex items-center gap-2 border-b px-4 py-2 text-sm font-semibold"><span class="chip" :data-status="section.status">{{status[section.status]}}</span><span class="text-slate-500">{{section.findings.length}}件</span></h3>
+              <template v-for="day in section.days" :key="day.heading">
+                <details :open="section.status==='fix' || section.days.length===1">
+                  <summary class="flex cursor-pointer flex-wrap justify-between gap-2 px-4 py-2 text-sm text-slate-600"><span>{{day.heading}}</span><span>{{day.findings.length}}件</span></summary>
+                  <ul class="divide-y text-sm">
+                    <li v-for="(finding,i) in day.findings" :key="i" class="grid gap-1 px-4 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
+                      <div>
+                        <p><strong class="mr-2">{{finding.area}}</strong>{{finding.reason||finding.message}}</p>
+                        <dl v-if="finding.level==='unknown'" class="mt-1 grid grid-cols-[3.5rem_1fr] gap-x-2 text-slate-700">
+                          <dt class="text-slate-500">{{work.cause}}</dt><dd>{{finding.message}}</dd>
+                          <dt class="text-slate-500">{{work.impact}}</dt><dd>{{finding.impact}}</dd>
+                          <dt class="text-slate-500">{{work.todo}}</dt><dd>{{finding.fix}}</dd>
+                        </dl>
+                        <details v-else class="mt-1 text-slate-700"><summary class="cursor-pointer text-slate-500">理由と対応方法</summary>
+                          <p v-if="finding.reason&&finding.reason!==finding.message">{{finding.message}}</p><p>{{finding.impact}}</p><p>{{finding.fix}}</p>
+                        </details>
+                      </div>
+                      <Link v-if="finding.href" :href="finding.href" class="justify-self-start rounded-md border border-slate-300 px-3 py-2 font-medium text-blue-900 sm:justify-self-end">{{copy.open_source}}</Link>
+                    </li>
+                  </ul>
+                </details>
+              </template>
             </div>
           </section>
           <section class="text-sm" aria-labelledby="preflight-areas">
@@ -189,3 +204,10 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
     </div>
   </Layout>
 </template>
+<style scoped>
+.chip{display:inline-block;border-radius:999px;padding:.0625rem .5rem;font-size:.75rem;font-weight:600;background:#f1f5f9;color:#334155}
+.chip[data-status=fix]{background:#fee2e2;color:#991b1b}
+.chip[data-status=confirm]{background:#fef3c7;color:#92400e}
+.chip[data-status=waiting]{background:#e0e7ff;color:#3730a3}
+.chip[data-status=system]{background:#e2e8f0;color:#334155}
+</style>

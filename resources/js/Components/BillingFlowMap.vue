@@ -11,9 +11,9 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
 </script>
 <template>
  <section v-if="!helpOnly" class="billing-flow" :aria-label="t('flow_title')" data-testid="billing-flow-map">
-  <h2 class="text-sm font-medium text-slate-600">{{t('flow_title')}}</h2>
+  <h2 class="sr-only">{{t('flow_title')}}</h2>
   <p class="sr-only">{{t('flow_hint')}}</p>
-  <ol class="stage-list mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">
+  <ol class="stage-list grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-9 xl:gap-0">
    <li v-for="(stage,index) in flow" :key="stage.key">
     <button type="button" class="stage flex h-full min-h-[3rem] w-full flex-col text-left text-sm" :aria-pressed="selected===stage.key" :data-stage="stage.key" :data-status="stage.status" @click="emit('select',stage.key)">
      <span class="flex w-full flex-wrap items-center gap-1"><span class="font-medium" :class="{'underline underline-offset-4':selected===stage.key}">{{index+1}}. {{stage.title}}</span>
@@ -47,6 +47,15 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
 .stage[data-status=complete] .stage-meta {color:var(--bill-ok)}
 @media (forced-colors:active) {.stage[aria-pressed=true] {border-color:Highlight}}
 
+/* 広い画面では9工程を1行の工程バーにする（位置・残り・警告だけ。説明は「？」の補足へ） */
+@media (min-width:1280px){
+ .stage-list{border:1px solid #e2e8f0;border-radius:.625rem;background:#fff;overflow:hidden}
+ .stage-list>li+li{border-inline-start:1px solid #f1f5f9}
+ .stage{border-inline-start:0;border-bottom:3px solid transparent;border-radius:0;padding:.375rem .5rem;min-height:3.25rem}
+ .stage[aria-pressed=true]{border-bottom-color:var(--bill-action)}
+ .stage .font-medium{font-size:.8125rem}
+ .stage-meta{font-size:.75rem}
+}
 @media (min-width: 380px) and (max-width: 639px) {
  .stage-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
  .stage-list button { padding-inline: .25rem; line-height: 1.25; }

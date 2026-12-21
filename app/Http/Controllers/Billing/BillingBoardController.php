@@ -28,6 +28,7 @@ final class BillingBoardController extends Controller {
   $data=\App\Services\Billing\BillingFocus::board($board->state($facility,$month),$facility);
   $data=app(\App\Services\Billing\BillingAgenda::class)->project($data,$facility,$focus?:null,$request->user()->staff?->role==='admin');
   $data['reviewHousehold']=$request->user()->staff?->role==='admin';
+  $data['worklist']=\App\Services\Billing\BillingWorklist::project($data);
   return Inertia::render('Billing/Board/Index',[
    'board'=>$data,'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
   ]);
@@ -74,7 +75,7 @@ final class BillingBoardController extends Controller {
    'month'=>['required','date_format:Y-m'],'action'=>['required','in:close,calculate,prepare,send,invoice,hold,release,receipt,grant,deliver,proxy,payment'],
    'child_ids'=>['required','array','min:1','max:500'],'child_ids.*'=>['required','integer','distinct','min:1'],
    'tokens'=>['required','array'],'tokens.*'=>['required','string','size:64'],'confirmed'=>['required','accepted'],
-   'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference,defer_tokens'],
+   'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference,defer_tokens,acknowledged'],
    'data.reason'=>['required_if:action,hold','nullable','string','max:1000'],
    'data.date'=>['required_if:action,send,receipt,grant,deliver,proxy,payment','date_format:Y-m-d','before_or_equal:today'],
    'data.amount'=>['required_if:action,grant,payment','integer','min:0','max:1000000000'],
@@ -82,8 +83,14 @@ final class BillingBoardController extends Controller {
    'data.export_id'=>['required_if:action,send','integer','min:1'],
    'data.defer_tokens'=>['sometimes','array','max:500'],'data.defer_tokens.*'=>['string','size:64'],
    'data.reference'=>['nullable','string','max:300'],
+   // 確定ダイアログで示した「提出は止めない未確認」の件数。確認したことを監査ログに残すだけで、止める条件には使わない
+   'data.acknowledged'=>['sometimes','prohibited_unless:action,prepare','integer','min:1','max:100000'],
   ]);
   $result=$board->action($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
+  if(isset($input['data']['acknowledged'])){
+   \App\Models\AuditLog::record('billing.prepare.unverified_acknowledged',null,null,
+    ['year_month'=>$input['month'],'child_ids'=>array_values($input['child_ids']),'unverified'=>$input['data']['acknowledged']],$this->facilityId());
+  }
   return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>$result['message'],'status'=>'success','export_id'=>$result['export_id']??null,'billing_done'=>['action'=>$input['action'],'count'=>count($input['child_ids'])]]);
  }
  private const ACTUAL_MESSAGES = [

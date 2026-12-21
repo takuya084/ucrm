@@ -53,7 +53,7 @@ final class BillingPreflightController extends Controller
             'officeBlocked' => $officeBlocked,
             'common' => $common,
             'configured' => app(\App\Services\Billing\ReservationAttendanceReview::class)->scope($facility) !== null,
-            'copy' => BillingGuide::all()['ui']['preflight'],
+            'copy' => BillingGuide::all()['ui']['preflight'] + ['worklist' => BillingGuide::all()['ui']['worklist']],
             'children' => $child ? [] : $rows->map(fn ($row) => [
                 'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'count' => count($row['checks']),
                 'personal'=>count($individual($row)), 'personalLevel'=>BillingPreflight::level($individual($row)),
