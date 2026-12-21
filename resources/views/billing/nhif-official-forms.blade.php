@@ -15,6 +15,7 @@
         $chars = array_pad($chars, -$n, '');
         return implode('', array_map(fn ($c) => '<td class="box">'.e($c).'</td>', array_slice($chars, -$n)));
     };
+    $partial = !empty($forms['issues']);
     $draft = $forms['status'] === 'draft';
 @endphp
 <style>
@@ -43,12 +44,16 @@
     .rec { table-layout: fixed; }
     .rec td, .rec th { font-size: 7px; padding: 1px; text-align: center; word-wrap: break-word; }
     .rec th { font-size: 6px; }
+    td { overflow-wrap: anywhere; word-wrap: break-word; }
+    tr { page-break-inside: avoid; }
+    .partial { color:#991b1b; font-size:12px; font-weight:normal; padding:4px; }
     @media print { .bar { display: none; } }
 </style>
 </head>
 <body>
 @unless ($pdf)
     <div class="bar">
+        <a href="{{ route('billing.workflow.index',['month'=>$forms['year_month'],'resume_stage'=>'submission']) }}">確定・提出に戻る</a> ／
         <strong>{{ $g('official_forms_title') }}</strong>（{{ $forms['year_month'] }}）
         @if ($forms['status'] === 'confirmed')
             <div>{{ $g('official_forms_confirmed', ['file' => $forms['export']['file_name'], 'date' => $forms['export']['created_at']?->timezone('Asia/Tokyo')->format('Y-m-d H:i')]) }}</div>
@@ -56,7 +61,11 @@
             <div>{{ $g('official_forms_draft') }}</div>
         @endif
         <div>{{ $g('official_forms_names') }}</div>
-        <button type="button" onclick="window.print()">{{ $g('official_forms_print') }}</button>
+        @if ($partial)
+            <div class="partial" role="alert">一部のみ表示・提出不可　確認可能 {{ count($forms['statements']) }}名 ／ 未表示 {{ count($forms['issues']) }}名。市町村別の合計は表示しません。</div>
+            @include('billing.nhif-inspection-issues')
+        @endif
+        <button type="button"  onclick="window.print()">{{ $g('official_forms_print') }}</button>
         <a href="{{ $pdfUrl }}">{{ $g('official_forms_pdf') }}</a>
     </div>
 @endunless
@@ -65,6 +74,7 @@
 @foreach ($forms['invoices'] as $inv)
     @php $ym = $reiwa($inv['service_ym']); @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no">（様式第一）</div>
         <h1>障害児通所給付費・入所給付費等請求書</h1>
@@ -121,6 +131,7 @@
 @foreach ($forms['statements'] as $st)
     @php $ym = $reiwa($st['service_ym']); @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no">（様式第二）</div>
         <h1>障害児通所給付費・入所給付費等明細書</h1>
@@ -213,6 +224,7 @@
         $count = fn ($key) => count(array_filter($rec['days'], fn ($d) => ($d['items'][$key] ?? '') !== ''));
     @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no" style="text-align:right">{{ $houday ? '（様式5）' : '（様式3）' }}</div>
         <table class="full"><tr>
@@ -261,6 +273,7 @@
 @foreach ($forms['caps'] as $cap)
     @php $ym = $reiwa($cap['service_ym']); @endphp
     <div class="sheet">
+        @if ($partial)<div class="partial">一部のみ・未完成の確認用（提出不可）</div>@endif
         @if ($draft)<div class="mark">{{ $g('official_forms_draft_mark') }}</div>@endif
         <div class="form-no">（様式第18号）</div>
         <h1>利用者負担上限額管理結果票</h1>

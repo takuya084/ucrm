@@ -6,6 +6,7 @@ import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
 import { reactive, ref } from 'vue'
 import { router } from '@inertiajs/vue3'
 
+const inspection = new URLSearchParams(window.location.search).get('inspection')==='1'
 const props = defineProps({
   billingReturnMonth:String,billingGuide:Object,
   child:              Object,
@@ -40,7 +41,7 @@ const form = reactive({
 
 const update = () => {
   router.patch(
-    route('children.certificates.update', { child: props.child.id, certificate: props.certificate.id,...(props.billingReturnMonth?{billing_month:props.billingReturnMonth}:{}) }),
+    route('children.certificates.update', { child: props.child.id, certificate: props.certificate.id,...(props.billingReturnMonth?{billing_month:props.billingReturnMonth,inspection:inspection?1:undefined}:{}) }),
     form
   )
 }
@@ -81,7 +82,7 @@ const statusColor = {
   <BreezeAuthenticatedLayout>
     <template #header>
       <div class="flex items-center gap-4">
-        <Link v-if="billingReturnMonth" :href="route('billing.workflow.index',{month:billingReturnMonth})" class="text-sm text-primary-700 underline">{{t('billing_return')}}</Link>
+        <Link v-if="billingReturnMonth" :href="route('billing.workflow.index',{month:billingReturnMonth,...(inspection?{child_id:child.id,resume_stage:'submission'}:{})})" class="text-sm text-primary-700 underline">{{t('billing_return')}}</Link>
         <Link v-else :href="route('children.show', child.id)" class="text-gray-400 hover:text-gray-600 text-sm">
           ← {{ child.name }} へ戻る
         </Link>

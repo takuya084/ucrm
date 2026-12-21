@@ -26,7 +26,7 @@ class NhifOfficialFormController extends Controller
         return response()->view($forms['status'] === 'blocked' ? 'billing.nhif-official-forms-blocked' : 'billing.nhif-official-forms', [
             'forms' => $forms,
             'pdf' => false,
-            'pdfUrl' => route('billing.official-forms.pdf', array_filter(['billingPeriod' => $billingPeriod->id, 'export' => $forms['export']['id'] ?? null])),
+            'pdfUrl' => route('billing.official-forms.pdf', array_filter(['billingPeriod' => $billingPeriod->id, 'export' => $forms['export']['id'] ?? null,'inspection'=>$forms['status']==='draft'?1:null])),
         ]);
     }
 
@@ -36,7 +36,7 @@ class NhifOfficialFormController extends Controller
         abort_if($forms['status'] === 'blocked', 422, $forms['issue']['what'] ?? '');
         AuditLog::record('exported', $subject);
 
-        $suffix = $forms['status'] === 'confirmed' ? 'export'.$forms['export']['id'] : 'draft';
+        $suffix = $forms['status'] === 'confirmed' ? 'export'.$forms['export']['id'] : (empty($forms['issues'])?'draft':'partial-draft');
         return RuntimePdf::loadView('billing.nhif-official-forms', ['forms' => $forms, 'pdf' => true, 'pdfUrl' => null])
             ->setPaper('a4', 'portrait')
             ->download("nhif-forms-{$billingPeriod->year_month}-{$suffix}.pdf");
@@ -46,6 +46,9 @@ class NhifOfficialFormController extends Controller
     private function resolve(Request $request, BillingPeriod $period): array
     {
         abort_if($period->facility_id !== $this->facilityId(), 403);
+        if ($request->boolean('inspection') && !$request->filled('export') && !$period->isLocked()) {
+            return [$this->forms->draft($period),$period];
+        }
         $exports = BillingExport::where('facility_id', $this->facilityId())->where('billing_period_id', $period->id)->where('kind', 'bundle');
         $export = $request->filled('export')
             ? (clone $exports)->findOrFail((int) $request->query('export'))

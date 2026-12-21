@@ -62,7 +62,7 @@ class NhifCsvExportService
     public function generateBillingCsv(BillingPeriod $period): string
     {
         $period=BillingClaimScope::eligible($period);
-        if (!$this->inspection) app(Nhif\HouseholdReview::class)->assertIndividual($period->facility_id,$period->year_month,$period->billingDetails->pluck('child_id')->all());
+        app(Nhif\HouseholdReview::class)->assertIndividual($period->facility_id,$period->year_month,$period->billingDetails->pluck('child_id')->all());
         $this->checkEvidence($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);
@@ -102,7 +102,7 @@ class NhifCsvExportService
     public function generatePerformanceRecordCsv(BillingPeriod $period): string
     {
         $period=BillingClaimScope::eligible($period);
-        if (!$this->inspection) app(Nhif\HouseholdReview::class)->assertIndividual($period->facility_id,$period->year_month,$period->billingDetails->pluck('child_id')->all());
+        app(Nhif\HouseholdReview::class)->assertIndividual($period->facility_id,$period->year_month,$period->billingDetails->pluck('child_id')->all());
         $this->checkEvidence($period);
 
         app(\App\Services\Billing\BillingCompletenessGuard::class)->assertPeriod($period);

@@ -172,6 +172,28 @@ class NhifOfficialFormTest extends TestCase
         $this->actingAs($this->user)->get(route('billing.official-forms.pdf', $period->id))->assertStatus(422);
     }
 
+    public function test_partial_inspection_is_scoped_and_does_not_change_the_claim(): void
+    {
+        $period=$this->period();
+        $other=Child::create(['name'=>'架空の未登録児童','facility_id'=>$this->facility->id,'contract_status'=>'active']);
+        $bad=$period->billingDetails()->sole()->replicate();
+        $bad->child_id=$other->id;
+        $bad->recipient_certificate_id=null;
+        $bad->save();
+        $before=$period->billingDetails()->get()->toArray();
+        $this->child->update(['name'=>str_repeat('長い児童名',8)]);
+        $html=$this->actingAs($this->user)->get(route('billing.official-forms',$period))->assertOk()->getContent();
+        $this->assertStringContainsString('一部のみ表示・提出不可',$html);
+        $this->assertStringContainsString('架空の未登録児童',$html);
+        $this->assertStringContainsString(str_repeat('長い児童名',8),$html);
+        $this->assertStringContainsString('（様式第二）',$html);
+        $this->assertStringNotContainsString('（様式第一）',$html);
+        $this->get(route('billing.official-forms.pdf',$period))->assertOk()->assertHeader('content-type','application/pdf');
+        $this->assertSame($before,$period->fresh()->billingDetails()->get()->toArray());
+        $this->assertDatabaseCount('billing_exports',0);
+        $this->assertTrue($period->fresh()->isDraft());
+    }
+
     public function test_他の事業所の帳票は見られない(): void
     {
         $period = $this->period();

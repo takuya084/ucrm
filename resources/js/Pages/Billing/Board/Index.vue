@@ -425,7 +425,7 @@ const batchOptions=computed(()=>{
    <p v-if="!board.required" class="text-sm text-amber-900">{{t('ui_d98d341aa0')}}</p>
    <HouseholdReview v-if="['cap','submission'].includes(keyNow)" :board="board" />
    <template v-if="keyNow==='submission'">
-   <a v-if="board.period_id" class="text-sm text-blue-800 underline" :href="route('billing.official-forms',{billingPeriod:board.period_id,inspection:1})">請求書・明細書・実績記録票・上限管理結果票を確認</a>
+   <a v-if="board.period_id" class="text-sm text-blue-800 underline" :href="route('billing.official-forms',{billingPeriod:board.period_id,inspection:1})">{{t('forms_check')}}</a>
    <h2 v-if="board.office_issues.length || board.office_notices?.some(notice=>notice.blocks_submission)" id="billing-blockers" class="text-base font-bold text-red-900">{{t('notice_blockers')}}</h2>
    <div v-if="board.office_issues.length" role="alert" aria-labelledby="billing-blockers" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><IssuePanel v-for="issue in board.office_issues" :key="issue.code+issue.date" :issue="issue.issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
    <details v-if="board.office_notices?.length" id="billing-notices" class="rounded-lg border border-amber-300 bg-amber-50 p-4"><summary class="cursor-pointer font-semibold text-amber-900">{{t('notice_title')}}（{{board.office_notices.length}}）</summary><div class="mt-4 space-y-4"><NoticePanel v-for="notice in board.office_notices" :key="notice.key+notice.event_revision" :notice="notice" :month="board.month" :guide="board.guide" /></div></details>
