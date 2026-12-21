@@ -489,7 +489,7 @@ const batchOptions=computed(()=>{
     </div>
     <Worklist :work="board.worklist?.stages?.[keyNow]" :guide="board.guide" :disabled="busy||isEditing||!board.available"
      :group-task="groupTask" :names="groupTask?.ids?.map(id=>board.rows.find(r=>r.child_id===id)?.display_name).filter(Boolean)" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)"
-     @begin="begin" @visit="visitWork" @household="openHousehold">
+     @begin="begin" @visit="visitWork" @household="openHousehold" :done-text="t(board.flow.every(s=>s.done===s.total)?'plan_finished':'sheet_closed')">
      <template #action>
       <button v-if="groupTask && visibleTask(groupTask) && (!batch||!selectedRows.length)" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="begin(groupTask)">{{groupTask.button}}</button>
       <button v-else-if="keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
@@ -525,7 +525,7 @@ const batchOptions=computed(()=>{
       <div class="col-span-full flex flex-wrap items-center gap-x-2 text-sm md:col-span-1">
        <input v-if="batch&&canSelect(row)" v-model="selected" type="checkbox" :value="row.child_id" :aria-label="row.display_name+t('ui_10dc270127')" />
        <strong class="break-words basis-full">{{row.name}}<span v-if="row.disambiguation" class="block text-xs font-normal text-slate-600">{{row.disambiguation}}</span></strong>
-       <div v-if="isHere(row)&&!editing[row.child_id]&&!row.household_pending&&!row.diagnostics.some(d=>d.direct)&&!(keyNow==='actual'&&row.action==='close')"   class="text-xs"><span class="inline-block rounded px-1 font-semibold" :class="tone(row)">{{row.label}}</span><p v-if="row.on_hold">{{row.reason}}</p></div>
+       <div v-if="isHere(row)&&!row.office_wait&&!editing[row.child_id]&&!row.household_pending&&!row.diagnostics.some(d=>d.direct)&&!(keyNow==='actual'&&row.action==='close')"   class="text-xs"><span class="inline-block rounded px-1 font-semibold" :class="tone(row)">{{row.label}}</span><p v-if="row.on_hold">{{row.reason}}</p></div>
        <button v-if="canInspect(row)" :disabled="busy||isEditing" type="button" :aria-expanded="expanded===row.child_id" class="row-inspect inline-block min-h-[36px] text-left text-sm text-blue-800" @click="toggleRow(row)">{{expanded===row.child_id?t('ui_322134e6c3'):row.overpayment&&keyNow==='guardian_payment'?t('ui_d5765b3ddc'):isHere(row)&&rowAction[row.action]||(keyNow==='actual'?t('sheet_days'):t('sheet_detail'))}}</button>
        <span v-if="returnedId===row.child_id&&!matches(row,filter)" class="block text-xs">{{t('work_returned')}}</span>
        <details v-if="batchAction(row,'hold')&&!batch" :open="exceptionId===row.child_id" class="inline-block text-xs text-slate-600" data-testid="hold-menu">
@@ -695,12 +695,12 @@ const batchOptions=computed(()=>{
     <Link v-if="!prepareChecks.some(i=>i.href)" :href="route('billing.board.preflight',{month:board.month,child_id:targets.length===1?targets[0].child_id:undefined})" class="mt-1 inline-block text-blue-900 underline">{{w('check_open')}}</Link>
     <label v-if="targetUnverified" class="mt-2 flex min-h-[44px] items-center gap-2 font-medium"><input v-model="acknowledged" type="checkbox" required /> {{w('ack',{count:targetUnverified})}}</label>
    </section>
-   <div v-if="board.guide.actions[operation]" class="text-sm" data-testid="action-result">
+   <div v-if="!guideDetail&&board.guide.actions[operation]" class="text-sm" data-testid="action-result">
     <p class="font-medium text-slate-500">{{w('result')}}</p>
     <p>{{board.guide.actions[operation].changes}}</p>
     <p class="text-amber-900">{{board.guide.actions[operation].undo}}</p>
    </div>
-   <ActionGuide :action="operation" :guide="board.guide" :open="false" />
+   <ActionGuide :action="operation" :guide="board.guide" :open="guideDetail" />
    <div v-if="['deliver','proxy'].includes(operation)"  class="space-y-2 rounded-md bg-blue-50 p-3 text-sm" data-testid="delivery-papers">
     <p>{{t('plan_papers')}}</p>
     <div v-for="child in targetList" :key="child.child_id">

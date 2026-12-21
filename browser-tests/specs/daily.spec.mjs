@@ -1854,7 +1854,8 @@ test('phase 3 office issues explain why ready children are waiting for settings'
  const blockerPosition = await blocker.boundingBox();
  const flowPosition = await page.getByTestId('billing-flow-map').boundingBox();
  expect(blockerPosition.y).toBeLessThan(flowPosition.y);
- await expect(page.locator('article[data-progression="ready"]').getByText('事業所設定待ち',{exact:true})).toHaveCount(3);await expect(page.getByRole('button',{name:'事業所の請求設定を確認する',exact:true})).toBeVisible();
+ // 仕様変更: 事業所の問題は児童ごとに繰り返さず、作業リストの1件として示す（3名とも提出可にはならない）
+ await expect(page.locator('article[data-progression="ready"]')).toHaveCount(3);await expect(page.locator('article[data-progression="ready"]').getByText('事業所設定待ち',{exact:true})).toHaveCount(0);await expect(page.getByText('提出可',{exact:true})).toHaveCount(0);await expect(page.getByTestId('billing-worklist')).toContainText('提出を止めている事業所の問題');await expect(page.getByRole('button',{name:'事業所の請求設定を確認する',exact:true})).toBeVisible();
 });
 test('phase 3 staffing decision records a reason and is invalidated by a relevant source edit',async({page})=>{
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');await boardCloseAndCalculate(page);

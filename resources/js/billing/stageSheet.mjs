@@ -98,6 +98,7 @@ export function taskLabel(task){
   if(task.key==='overpayment')return '入金記録が請求額を'+task.item.title.split(' ').at(-1)+'超えています。'
   if(task.key.startsWith('record:'))return shortDay+' '+task.title.replace(/^.*時刻が未入力$/, '未入力').replace(day?.[0],'').trim()
   if(task.key.startsWith('missing:'))return shortDay+' 未登録'
+  if(task.key.startsWith('transport:')&&day)return shortDay+' '+task.title.replace(day[0],'').replace(/^\s*送迎\s*/,'').replace(/\s*1件$/,'').trim()
   if(['preflight','payment','grant'].includes(task.key))return task.button
   if(task.key==='receipt')return '結果を照合'
   return task.title

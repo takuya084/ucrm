@@ -70,6 +70,9 @@ final class BillingWorklist
             $here = array_values(array_filter($items, fn ($i) => $i['stage'] === $key));
             foreach ($here as &$item) {
                 $item['children'] = array_values($item['children']);
+                if (count($item['children']) > 1) {
+                    $item['subject'] = implode('・', array_column($item['children'], 'name'));
+                }
             }
             unset($item);
             usort($here, fn ($a, $b) => [! $a['blocks'], self::SCOPES[$a['scope']] ?? 9, $a['rank'], $a['title']]

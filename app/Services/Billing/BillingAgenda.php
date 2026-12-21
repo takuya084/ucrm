@@ -89,6 +89,8 @@ final class BillingAgenda
             }
             if ($blocked && $state === 'ready') {
                 $row['label'] = $board['office_issues'] ? '事業所設定待ち' : '事業所の確認待ち';
+                // 事業所の問題は作業リストに1件だけ出す。児童の行では繰り返さない
+                $row['office_wait'] = true;
             }
             $row['assessment_level'] = $check['level'] ?? null;
             $row['preflight'] = $check ? ['level' => $check['level'], 'recorded' => $check['recorded'], 'unverified' => $check['unverified'],

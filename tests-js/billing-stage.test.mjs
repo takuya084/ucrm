@@ -101,3 +101,7 @@ test('unchecked reductions and partner offices are never shown as no findings',(
   for(const stage of Object.keys(columns))for(const cell of cells({...row,lead:null,steps:[],role:{role:'other'},reduction_status:'unknown'},stage,board))
     assert.notEqual(cell.text,'指摘なし')
 })
+
+test('a transport check reads as a short day and direction',()=>{
+  assert.equal(taskLabel({key:'transport:2026-11-04:dropoff',title:'2026-11-04 送迎 送り 1件',item:{}}),'11/4 送り')
+})

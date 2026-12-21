@@ -47,7 +47,7 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
 .stage[data-status=complete] .stage-meta {color:var(--bill-ok)}
 @media (forced-colors:active) {.stage[aria-pressed=true] {border-color:Highlight}}
 
-/* 広い画面では9工程を1行の工程バーにする（位置・残り・警告だけ。説明は「？」の補足へ） */
+/* Wide screens: the nine stages form one bar (position, progress and warnings only; explanations live in the supplements). */
 @media (min-width:1280px){
  .stage-list{border:1px solid #e2e8f0;border-radius:.625rem;background:#fff;overflow:hidden}
  .stage-list>li+li{border-inline-start:1px solid #f1f5f9}

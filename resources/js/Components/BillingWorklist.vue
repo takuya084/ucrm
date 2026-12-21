@@ -1,14 +1,16 @@
 <script setup>
-// 工程ごとの「やること」一覧。区分・順番・まとめ方はサーバー（BillingWorklist）が決め、この画面は表示と移動だけを行う。
+// Per-stage work list. Grouping, status and order come from PHP BillingWorklist; this component only renders and navigates.
 import {computed,ref} from 'vue'
-const props=defineProps({work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,names:Array})
+const props=defineProps({work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,names:Array,doneText:String})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const next=computed(()=>props.work?.next)
 const fixNext=computed(()=>next.value?.kind==='fix'?props.work.blocking[0]:null)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
-// 次の操作に出した問題は一覧で繰り返さない
-const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!(props.showGroup&&props.groupTask)?1:0)],['advisory',props.work?.advisory??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
+// A problem shown as the next action is not repeated in the list.
+const groupShown=computed(()=>props.showGroup&&props.groupTask)
+const sameAsGroup=item=>groupShown.value&&item.action?.task?.key===props.groupTask.key&&!item.children?.length
+const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!groupShown.value?1:0).filter(item=>!sameAsGroup(item))],['advisory',props.work?.advisory??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
 const openKey=ref(null)
 const LIMIT=6
 const shown=ref({})
@@ -21,7 +23,8 @@ function run(item,child=null){
  if(action.href)return emit('visit',action.href,item)
  if(action.task)return emit('begin',action.task)
 }
-const subject=item=>item.children?.length>1?w('children',{count:item.children.length}):item.subject
+// Up to three children are named; more are counted and listed on demand.
+const subject=item=>item.children?.length>3?w('children',{count:item.children.length}):item.subject
 </script>
 <template>
  <section v-if="work" class="worklist" data-testid="billing-worklist" :aria-label="w('next')">
@@ -39,7 +42,7 @@ const subject=item=>item.children?.length>1?w('children',{count:item.children.le
     <template v-else-if="next?.kind==='waiting'">
      <p class="headline">{{next.title}}</p><p class="meta">{{w('waiting_only')}}</p>
     </template>
-    <p v-else-if="next?.kind==='done'" class="headline text-emerald-800">{{w('done')}}</p>
+    <p v-else-if="next?.kind==='done'" class="headline text-emerald-800">{{doneText||w('done')}}</p>
     <p v-else class="headline text-slate-700">{{w('none')}}</p>
    </div>
    <slot name="action">
@@ -53,7 +56,7 @@ const subject=item=>item.children?.length>1?w('children',{count:item.children.le
      <span class="chip" :data-status="item.status">{{w('status.'+item.status)}}</span>
      <span class="title">{{item.title}}</span>
      <span class="subject">
-      <button v-if="item.children?.length>1" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
+      <button v-if="item.children?.length>3" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
       <template v-else>{{item.subject}}</template>
       <span class="scope">{{w('scope.'+item.scope)}}</span>
      </span>
