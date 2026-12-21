@@ -252,7 +252,7 @@ final class BillingBoard
   $flow=BillingFlow::stages($rows,$primary['action']==='navigate'?'prepare':$primary['action']);
   return ['input_issue'=>IssueCatalog::describe('validation_input',[],['month'=>$month]),'guide'=>BillingGuide::all(),'filter_counts'=>$filterCounts,'month'=>$month,'month_label'=>BillingMonth::label($month),'required'=>(bool)config('billing_workflow.required',true),'available'=>Schema::hasTable('billing_child_cases'),
    'office_notices'=>$officeNotices,'office_issues'=>$officeIssues,'interoffice_alerts'=>$interoffice->sum('count'),
-   'reservation_review'=>['configured'=>$reservation['configured'],'alerts'=>$reservationAlerts->sum(),'unchecked'=>$reservationUnchecked->sum(),'checked_at'=>$reservation['checked_at']],
+   'reservation_review'=>['offline'=>count($reservation['offline']??[]),'failed'=>count(array_filter($reservation['coverage']??[],fn($v)=>$v==='failed')),'configured'=>$reservation['configured'],'alerts'=>$reservationAlerts->sum(),'unchecked'=>$reservationUnchecked->sum(),'checked_at'=>$reservation['checked_at']],
    'revision'=>$overview['revision'],'rows'=>$rows,'primary'=>$primary,'exports'=>$exports,'period_id'=>$period?->id,
    'deadline'=>$tomorrow->copy()->day(config('billing_workflow.submission_day'))->toDateString(),'days_left'=>(int)now('Asia/Tokyo')->startOfDay()->diffInDays($tomorrow->copy()->day(config('billing_workflow.submission_day')),false),
    'close_available'=>$closeAvailable,'close_notice'=>$closeAvailable?null:$closeNotice,'practice_close_hint'=>!$closeAvailable&&str_starts_with((string)Facility::findOrFail($facility)->name,BillingPractice::FACILITY)?BillingGuide::text('close_practice_hint'):null,

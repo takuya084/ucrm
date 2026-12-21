@@ -27,6 +27,14 @@ const statuses = {
 }
 const coverage = computed(() => Object.entries(props.review.coverage).sort(([a], [b]) => a.localeCompare(b)))
 const loadedDays = computed(() => coverage.value.filter(([, status]) => status === 'loaded').length)
+const offline = computed(()=>props.review.offline?.length||0)
+const commonStatus = new Set(['unavailable','not_checked','unlinked','account_unconfirmed'])
+const unresolved = computed(()=>props.review.rows.filter(r=>commonStatus.has(r.status)&&!r.billing_review&&!r.history?.length&&!r.reason&&!r.reason_stale))
+const byAccount = computed(()=>[...new Map(unresolved.value.filter(r=>['unlinked','account_unconfirmed'].includes(r.status)).map(r=>[r.child_id,r])).values()])
+const compareRows=computed(()=>{const grouped=new Set(unresolved.value);return props.review.rows.filter(r=>!grouped.has(r))})
+const matched=computed(()=>compareRows.value.filter(r=>r.status==='matches'&&!r.history?.length&&!r.reason&&!r.reason_stale))
+const showMatches=ref(false)
+const visibleRows=computed(()=>{const ok=new Set(matched.value);return compareRows.value.filter(r=>!ok.has(r)||showMatches.value||location.hash==='#reservation-'+r.child_id+'-'+r.date)})
 const failedDays = computed(() => coverage.value.filter(([, status]) => status !== 'loaded').length)
 const reviewHref = (child, month = props.month) => route('billing.reservation-review.index', {month, child_id: child || undefined})
 const recordsHref = row => route('billing.daily-records.index', {month: props.month, child_id: row.child_id})
@@ -69,18 +77,29 @@ watch(() => [props.month, props.child], () => { monthInput.value = props.month; 
           </button>
         </div>
         <ul v-if="refresh.hasErrors" role="alert" class="text-red-800"><li v-for="(error, field) in refresh.errors" :key="field">{{ error }}</li></ul>
-        <p v-if="!review.configured" class="text-amber-900">P-YOYAKUとの事業所連携を確認してください。</p>
-        <p v-else-if="review.checked_at">予約取得 {{ loadedDays }}日<span v-if="failedDays">、取得できなかった日 {{ failedDays }}日</span>（{{ review.checked_at }}時点）</p>
+        <p v-if="!review.configured" class="text-amber-900">P-YOYAKU 未連携 · 管理者が事業所の連携設定を確認してください。</p>
+        <p v-else-if="review.checked_at">予約取得 {{ loadedDays }}日<span v-if="failedDays"> ／ 接続障害 {{offline}}日 ／ 取得失敗 {{failedDays-offline}}日</span>（{{ review.checked_at }}時点）</p>
         <p v-else>対象月の予約をまだ取得していません。</p>
-        <details v-if="coverage.length"><summary class="cursor-pointer text-blue-800">日別の取得状況</summary><ul class="mt-2 grid gap-1 sm:grid-cols-3"><li v-for="[date, status] in coverage" :key="date">{{ date }}　{{ status === 'loaded' ? '取得済み' : '取得不能' }}</li></ul></details>
-        <p class="text-slate-600">予約は利用開始・終了の予定、実績はUCRMに記録された利用時刻です。算定は個別支援計画と支援の実績、短縮理由などを確認してください。</p>
+        <details v-if="coverage.length"><summary class="cursor-pointer text-blue-800">日別の取得状況</summary><ul class="mt-2 grid gap-1 sm:grid-cols-3"><li v-for="[date, status] in coverage" :key="date">{{ date }}　{{status==='loaded'?'取得済み':review.offline?.includes(date)?'接続障害':'取得失敗'}}</li></ul></details>
+        <p class="text-slate-600">予約は予定です。実績は日別の記録で確認します。</p>
       </section>
-      <nav v-if="children.length" class="flex flex-wrap gap-2 text-sm" aria-label="児童の絞り込み">
+      <div v-if="unresolved.length" class="border-l-4 border-amber-500 px-4 py-2 text-sm" role="status">
+        <strong>{{unresolved.length}}件は未照合</strong> · 予約の有無は未確認です。
+        <p v-if="review.configured&&failedDays">接続状況を確認して再取得してください。</p>
+        <div v-for="r in byAccount" :key="r.child_id" class="py-1">{{r.name}} · {{r.status==='unlinked'?'児童の連携なし':'アカウント未確認'}}</div>
+      </div>
+      <label v-if="children.length>10&&review.configured">児童
+        <select class="ml-2 max-w-full rounded" :value="child??''" @change="router.get(reviewHref($event.target.value))">
+          <option value="">全児童</option><option v-for="item in children" :key="item.id" :value="item.id">{{label(item)}}</option>
+        </select>
+      </label>
+      <nav v-else-if="children.length&&(review.configured||child)"  class="flex flex-wrap gap-2 text-sm" aria-label="児童の絞り込み">
         <Link :href="reviewHref(null)" :aria-current="!child ? 'page' : undefined" class="rounded border bg-white px-3 py-2 text-blue-800" :class="{'font-semibold': !child}">全児童</Link>
         <Link v-for="item in children" :key="item.id" :href="reviewHref(item.id)" :aria-current="child === item.id ? 'page' : undefined" class="rounded border bg-white px-3 py-2 text-blue-800" :class="{'font-semibold': child === item.id}">{{ label(item) }}</Link>
       </nav>
       <p v-if="!review.rows.length" class="rounded-lg border bg-white p-4 text-sm text-slate-600">対象の予約や利用実績がありません。</p>
-      <article v-for="row in review.rows" tabindex="-1" :id="'reservation-'+row.child_id+'-'+row.date" :key="key(row)" class="space-y-3 rounded-lg border bg-white p-4 text-sm" :class="{'border-amber-200': attention(row)}">
+      <button v-if="matched.length" class="py-2 text-blue-800" :aria-expanded="showMatches" @click="showMatches=!showMatches">一致 {{matched.length}}件 · {{showMatches?'閉じる':'記録を見る'}}</button>
+      <article v-for="row in visibleRows"  tabindex="-1" :id="'reservation-'+row.child_id+'-'+row.date" :key="key(row)" class="space-y-3 rounded-lg border bg-white p-4 text-sm" :class="{'border-amber-200': attention(row)}">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div><h2 class="font-semibold">{{ row.date }}　{{ row.name }}</h2><p class="mt-1" :class="{'text-amber-950': attention(row)}">{{ statuses[row.status][0] }}</p></div>
           <Link :href="recordsHref(row)" class="text-blue-800 underline">日別実績を確認する</Link>
