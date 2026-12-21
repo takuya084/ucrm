@@ -25,7 +25,7 @@ final class HouseholdReview
             $current=$last?->month===$month && ($prior['signature']??null)===$signature;
             $status=$current ? $prior['status'] : (($links || ($prior['status']??'')==='managed')?'unknown':'none');
             $out[$id]=['child_id'=>(int)$id,'status'=>$status,'revision'=>$last?->month===$month?(int)$last->revision:0,
-                'previous_main'=>$prior['main']??null,'signature'=>$signature,'token'=>hash('sha256',$signature.'|'.$last?->id.'|'.$id.'|'.$month)];
+                'previous_main'=>$prior['main']??null,'linked'=>$links !== [],'signature'=>$signature,'token'=>hash('sha256',$signature.'|'.$last?->id.'|'.$id.'|'.$month)];
         }
         return $out;
     }

@@ -25,14 +25,8 @@ final class BillingBoardController extends Controller {
   $month=BillingMonth::resolve($request,true);
   $focus = filter_var($request->query('child_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
   $facility=$this->facilityId();
-  $data=$board->state($facility,$month);
+  $data=\App\Services\Billing\BillingFocus::board($board->state($facility,$month),$facility);
   $data=app(\App\Services\Billing\BillingAgenda::class)->project($data,$facility,$focus?:null,$request->user()->staff?->role==='admin');
-  $states=app(\App\Services\Billing\Nhif\HouseholdReview::class)->states($facility,$month,array_column($data['rows'],'child_id'));
-  $data['households']=array_values(array_map(function ($row) use ($states) {
-    $state=$states[$row['child_id']];
-    unset($state['signature']);
-    return $state+['name'=>$row['name']];
-  },$data['rows']));
   $data['reviewHousehold']=$request->user()->staff?->role==='admin';
   return Inertia::render('Billing/Board/Index',[
    'board'=>$data,'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,

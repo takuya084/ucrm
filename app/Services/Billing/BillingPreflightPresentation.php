@@ -10,7 +10,7 @@ final class BillingPreflightPresentation
         $result = $row['past'] ? ($final['result'] ?? null) : ['checks' => $row['checks'], 'days' => $row['days']];
         $checks = $result['checks'] ?? [];
         $status = fn (array $findings) => BillingPreflight::level($findings);
-        $format = fn ($check) => self::finding($check, $row['id'], $month, $row['service_type']);
+        $format = fn ($check) => self::finding($check, $row['id'], $month, $row['service_type'], $row['reductionKeys'] ?? []);
 
         return [
             'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'has_result' => $result !== null, 'basis' => $row['basis'],
@@ -80,7 +80,7 @@ final class BillingPreflightPresentation
         ];
     }
 
-    private static function finding(array $check, int $child, string $month, ?string $type): array
+    private static function finding(array $check, int $child, string $month, ?string $type, array $keys): array
     {
         ['area' => $area, 'level' => $level, 'code' => $code, 'date' => $date, 'values' => $values, 'reason' => $reason] = $check;
         $href = self::href($area, $child, $month, $type);
@@ -92,13 +92,15 @@ final class BillingPreflightPresentation
             'professional' => $date ? "professional-$date" : null,
             'reservation' => $date ? "reservation-$child-$date" : null,
             'extension' => $date ? "extension-$child-$date" : null,
-            'reduction' => $date ? "reduction-$date" : null,
+            'reduction' => $date ? "reduction-$date" :
+                (($keys[$reason] ?? null) === 'plan' ? "reduction-finding-plan-$child" : null),
             'interoffice' => $date ? "interoffice-$date" : null,
         };
         if ($anchor) $href = explode('#', $href)[0].'#'.$anchor;
         $issue = IssueCatalog::has($code) ? IssueCatalog::describe($code, $values + ['date' => $date ?? $month],
             ['child_id' => $child, 'month' => $month, 'service_type' => $type]) : null;
         return [
+            'scope'=>BillingFocus::scope($check, $keys), 'code'=>$code, 'areaKey'=>$area,
             'area' => BillingGuide::text('preflight.areas.'.$area), 'level' => $level, 'date' => $date,
             'message' => $issue['what'] ?? self::message($area, $code, $values),
             'reason' => $reason, 'fix' => $issue['after'] ?? BillingGuide::text('preflight.fixes.'.$area),
