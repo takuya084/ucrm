@@ -36,7 +36,7 @@ export function prerequisite(flow,stage,rows){
  }
  // Prefer a child closest to this step. The individual exceptions stay in the list.
  const first=candidates.sort((a,b)=>path.indexOf(b.key)-path.indexOf(a.key))[0]
- return first?{...map.get(first.key),child:first.row.display_name}:null
+ return first?{...map.get(first.key),child:first.row.display_name,finalized:first.row.finalized}:null
 }
 const actionFor=t=>t.code==='nhif_decision_code_missing'?'支給決定の区分を修正する':
  ({receipt:'受付結果を記録する',payment:'保護者の入金を確認する',grant:'国保連の入金を確認する',preflight:'請求内容を確認する'})[t.key]||
@@ -96,6 +96,15 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
   return hint(wait,alternate?.title,forward(alternate))
  }
  if(stage.total&&stage.done===stage.total)return hint(key==='calculation'?'計算済み。金額と根拠を原簿と比べます。':'',next?next.title+'へ':null,forward(next))
- if(previous)return hint([previous.child,'先に必要な作業があります。'].filter(Boolean).join('　'),previous.title+'へ戻る',forward(previous))
+ if(previous){
+  const reason={
+   actual:'実績が未締めです。',calculation:'計算結果を確認できません。',
+   cap:'上限管理の確認が残っています。',
+   submission:previous.finalized?'確定済みですが送信記録がありません。':'未確定です。請求内容を確認します。',
+   acceptance:'受付結果の確認が残っています。',guardian_invoice:'請求書の配布記録がありません。',
+   grant:'国保連からの入金を確認します。'
+  }[previous.key]
+  return hint([previous.child,reason].filter(Boolean).join('　'),previous.title+'へ戻る',forward(previous))
+ }
  return hint(rows.length?'':'条件に合う児童がいません。')
 }

@@ -1,7 +1,7 @@
 <script setup>
 // Per-stage work list. Grouping, status and order come from PHP BillingWorklist; this component only renders and navigates.
 import {computed,ref} from 'vue'
-const props=defineProps({tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean})
+const props=defineProps({tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
@@ -42,7 +42,7 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
   <slot/>
   <p v-if="showGroup&&groupTask?.due" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
-   <h3>{{w(key)}} <span class="count">{{list.length}}</span></h3>
+   <h3>{{w(key==='blocking'&&list.length<work.blocking.length?'blocking_more':key)}} <span class="count">{{list.length}}</span></h3>
 
    <ul>
     <li v-for="item in list.slice(0,shown[key]?undefined:LIMIT)" :key="item.key" :data-scope="item.scope">
@@ -53,9 +53,9 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
       <template v-else>{{item.subject}}</template>
       <span v-if="item.subject!==w('scope.'+item.scope)" class="scope">{{w('scope.'+item.scope)}}</span>
      </span>
-     <button v-if="item.action&&item!==tip?.action?.item" type="button" class="act" :disabled="disabled" @click="run(item)">{{item.action.label}}</button>
+     <button v-if="item.action&&item!==tip?.action?.item&&(!item.action.household||canReviewHousehold)" type="button" class="act" :disabled="disabled" @click="run(item)">{{item.action.label}}</button>
      <ul v-if="openKey===item.key" class="children">
-      <li v-for="child in item.children" :key="child.id"><button type="button" class="link" :disabled="disabled||!child.task&&!item.action" @click="run(item,child)">{{child.name}}<span v-if="child.count>1" class="text-slate-500"> · {{w('days',{count:child.count})}}</span></button></li>
+      <li v-for="child in item.children" :key="child.id"><button type="button" class="link" :disabled="disabled||!child.task&&!item.action||item.action?.household&&!canReviewHousehold" @click="run(item,child)">{{child.name}}<span v-if="child.count>1" class="text-slate-500"> · {{w('days',{count:child.count})}}</span></button></li>
      </ul>
     </li>
    </ul>

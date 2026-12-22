@@ -514,6 +514,7 @@ final class BillingGuide
         'worklist_input'=>'入力する','worklist_check'=>'確認する','worklist_open'=>'開く',
         // 請求ボードの「やること」一覧。短い問題名と操作だけを並べ、理由・根拠は開いたときに示す
         'worklist' => [
+            'blocking_total'=>'要対応 計{count}件',
             'previous'=>'先に未完了の工程を確認してください','next' => '次にすること', 'blocking' => '修正が必要な項目', 'blocking_more' => 'その他の修正項目', 'then' => '続けて：{title}', 'advisory' => '職員が確認すること','system'=>'自動照合できなかった項目', 'waiting' => '外部の回答待ち',
             'more' => 'ほか {count}件', 'children' => '{count}名', 'days' => '{count}件', 'none' => 'この工程で対応が必要な問題はありません。',
             'done' => 'この工程は完了しています。', 'go_next' => '{title}へ進む', 'waiting_only' => '外部からの回答を待っています。届いたら記録します。',

@@ -45,6 +45,8 @@ test('later stages follow this child, not the first incomplete stage of another 
  assert.equal(prerequisite(flow,stage('acceptance'),[b]).key,'cap')
  assert.equal(prerequisite(flow,stage('acceptance'),[b,a]).key,'submission')
  assert.equal(prerequisite(flow,stage('grant'),[a]).child,'A')
+ const projection={...base,group:null,stage:stage('grant'),previous:prerequisite(flow,stage('grant'),[a])}
+ assert.match(coach({...projection,stage:{...projection.stage,total:2,done:0}}).message,/未確定/)
  stage('submission').completed_ids=[1]
  assert.equal(prerequisite(flow,stage('guardian_payment'),[a]).key,'acceptance')
  stage('acceptance').completed_ids=[1]
