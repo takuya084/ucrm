@@ -106,7 +106,7 @@ const STATUS_COLOR = {
         <h2 id="record-claim-title" class="font-semibold">過誤申立の提出を記録</h2>
         <p>{{ selected.child?.name }} ／ {{ selected.original_year_month }} ／ {{ TYPE_LABEL[selected.claim_type] }}</p>
         <p class="text-sm">{{ selected.reason }}</p>
-        <p v-if="selected.status === 'submitted'" class="text-sm">以前の「提出済」の記録には控えの情報がありません。提出日を控えで確認してください。</p>
+        <p v-if="selected.status === 'submitted'" class="text-sm">提出済みですが控えが未登録です。控えで提出日を確認します。</p>
         <label class="block">実際に提出した日
           <input v-model="form.submission_date" type="date" required class="mt-1 block w-full rounded border-gray-300" />
         </label>

@@ -2,10 +2,10 @@
 import {useBillingDraft} from '@/billing/useBillingDraft'
 import {billingText} from '@/billing/text'
 import BillingCheckGuide from '@/Components/BillingCheckGuide.vue'
-import {coach} from '@/billing/coach.mjs'
+import {coach,prerequisite} from '@/billing/coach.mjs'
 import Coach from '@/Components/BillingCoach.vue'
 import StageCells from '@/Components/BillingStageCells.vue'
-import {conflicts,columns,stageTasks,actionStage,dayColumn,taskLabel} from '@/billing/stageSheet.mjs'
+import {conflicts,columns,stageTasks,actionStage,dayColumn} from '@/billing/stageSheet.mjs'
 import DaySheet from '@/Components/BillingDaySheet.vue'
 import {locate,useBoardVisit} from '@/billing/boardVisit'
 import Layout from '@/Layouts/Authenticated.vue'
@@ -117,7 +117,7 @@ function finishRow(row){
   locate(dest.id,false)
   const offset=prior?.offset
   if(offset>50&&offset<window.innerHeight-55)window.scrollBy(0,dest.getBoundingClientRect().top-offset)
-  else dest.scrollIntoView({block:'center'})
+  else dest.scrollIntoView({block:'nearest'})
  }))
 }
 function returnToRow(row){
@@ -222,7 +222,7 @@ const filters=computed(()=>({
  ...(filter.value==='repair'||scoped.value.some(r=>matches(r,'repair'))?{repair:t('stage_fixed')}:{}),
  ...(filter.value==='attention'||['submission','cap'].includes(keyNow.value)||scoped.value.some(r=>matches(r,'attention'))?{attention:t(keyNow.value==='actual'?'stage_fixed':'ui_568bbd01e3')}:{}),
  ...(filter.value==='waiting'||keyNow.value==='cap'||scoped.value.some(r=>matches(r,'waiting'))?{waiting:t(keyNow.value==='actual'?'stage_review':'ui_8db6a77ac3')}:{}),
- ...(scoped.value.some(finished)?{done:t('stage_finished')}:{}),
+ ...(scoped.value.some(finished)?{done:t('result_'+keyNow.value)}:{}),
  ...(keyNow.value==='actual'&&props.board.filter_counts.held?{held:t('ui_670ec25af8')}:{}),
  all:t('ui_b55eb06d25')
 }))
@@ -231,13 +231,12 @@ const rows=computed(()=>scoped.value.filter(r=>(matches(r,filter.value)||returne
 const tasks=computed(()=>[props.board.agenda.current,...props.board.agenda.pending].filter(t=>t?.stage===keyNow.value))
 const visibleTask=t=>t.ids?t.ids.every(id=>rows.value.some(r=>r.child_id===id)):!t.child||rows.value.some(r=>r.child_id===t.child)
 const current=computed(()=>tasks.value.find(visibleTask))
-const groupTask=computed(()=>tasks.value.find(t=>['action','exports','notices'].includes(t.mode)||t.key==='office'))
+const groupTask=computed(()=>tasks.value.find(t=>t.key!=='office'&&['action','exports','notices'].includes(t.mode)))
 const across=computed(()=>[...new Map([...props.board.agenda.alerts,...tasks.value,...props.board.agenda.waiting]
  .filter(t=>t.stage===keyNow.value&&(t.month!==props.board.month||/^(return|claim)-/.test(t.key)))
  .map(t=>[t.key,t])).values()])
 const grid=computed(()=>({'--count':columns[keyNow.value].length}))
-const backStage=computed(()=>!complete.value&&!tasks.value.length&&!props.board.worklist?.stages?.[keyNow.value]?.next
- ?props.board.flow.slice(0,props.board.flow.indexOf(stage.value)).find(s=>s.total>s.done):null)
+const backStage=computed(()=>prerequisite(props.board.flow,stage.value,rows.value))
 const dockVisible=computed(()=>selectedRows.value.length||(!batch.value&&(groupTask.value&&(!focusedRow.value||visibleTask(groupTask.value))||keyNow.value==='actual'&&!props.board.close_available&&scoped.value.some(r=>r.action==='close'))))
 function focusAction(){
  const dock=document.getElementById('stage-actions')
@@ -263,7 +262,7 @@ const selectedRows=computed(()=>props.board.rows.filter(r=>selected.value.includ
 const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&!r.guardian_dispute_date&&!r.reduction_unready&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
 const conflictsInTargets=computed(()=>targets.value.flatMap(r=>r.actual.snapshot[0].filter(d=>conflicts(d).length).map(d=>r.display_name+'　'+d.date+'　'+conflicts(d).join(' ／ '))))
 const showExcluded=ref(false)
-const excluded=computed(()=>operation.value==='close'?scoped.value.filter(r=>!targets.value.some(t=>t.child_id===r.child_id)):[])
+const excluded=computed(()=>['close','calculate','prepare','send','invoice','deliver','proxy'].includes(operation.value)?scoped.value.filter(r=>!targets.value.some(t=>t.child_id===r.child_id)):[])
 const missingEvidence=computed(()=>targets.value.reduce((sum,row)=>sum+Number(row.guardian_unconfirmed||0),0))
 const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
 const guardianDisputes=computed(()=>props.board.rows.filter(row=>row.guardian_dispute_date).length)
@@ -437,22 +436,6 @@ function begin(task){
  if(task.mode==='issue')return nextTick(()=>locate('issue-'+row.child_id+'-'+task.index))
  openWork(row,task.item||{target:task.target})
 }
-// The server's current child task (BillingAgenda order) is the single next action; the board cell keeps the start-current mark.
-const lead=computed(()=>{
- const task=current.value
- if(!task||task.code==='nhif_household_pending'||task===groupTask.value||!task.child||task.stage!==keyNow.value||batch.value)return null
- const label=taskLabel(task)
- return {key:task.key,child:task.child,title:label,subject:task.name,button:task.direct?(task.code==='nhif_decision_code_missing'?t('worklist_input'):t('worklist_check')):(task.button&&task.button!==label?task.button:t('worklist_open'))}
-})
-function runLead(){
- const cell=document.querySelector('[data-testid=start-current]')
- if(cell&&cell!==document.activeElement&&cell.closest('article'))return cell.click()
- begin(current.value)
-}
-const fixFirst=computed(()=>{
- const work=props.board.worklist?.stages?.[keyNow.value]
- return work?.next?.kind==='fix'?work.blocking[0]:null
-})
 function visitWork(href){
  if(!allowLeave())return
  stageFilter.value=keyNow.value
@@ -576,27 +559,35 @@ const tip=computed(()=>coach(coachContext.value))
    <div v-if="board.office_issues.length" role="alert" aria-labelledby="billing-blockers" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><IssuePanel v-for="issue in board.office_issues" :key="issue.code+issue.date" :issue="issue.issue" :guide="board.guide" @fix="fixIssue($event)" /></div>
    <details v-if="board.office_notices?.length" id="billing-notices" class="rounded-lg border border-amber-300 bg-amber-50 p-4"><summary class="cursor-pointer font-semibold text-amber-900">{{t('notice_title')}}（{{board.office_notices.length}}）</summary><div class="mt-4 space-y-4"><NoticePanel v-for="notice in board.office_notices" :key="notice.key+notice.event_revision" :notice="notice" :month="board.month" :guide="board.guide" /></div></details>
    </template>
-   <FlashMessage />
-   <DonePanel v-if="!stageFilter||board.last_action?.stage===keyNow" :result="board.last_action" :guide="board.guide" />
+   <FlashMessage v-if="!board.last_action||page.props.flash?.status!=='success'" />
    <p v-if="restoring" role="status" class="p-4">{{t(restoreFailed?'outcome_unknown':'coach_refresh')}}</p>
    <FlowMap v-if="!restoring" :held="board.filter_counts.held" :flow="board.flow" :guide="board.guide" :selected="keyNow" @select="selectStage" />
    <section v-if="!restoring" id="plan" tabindex="-1" data-testid="billing-agenda" class="billing-sheet" :aria-label="t('ui_7dc1044afe')" :data-sheet="keyNow" :style="grid">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-4 pb-2">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 pb-1">
      <span class="sr-only">{{t('ui_7dc1044afe')}}</span>
      <button v-if="dockVisible&&!outcomeUnknown"  type="button" data-testid="skip-to-action" class="sr-only focus:not-sr-only focus:p-2" @click="focusAction">{{t('dock_label')}}</button>
      <button v-if="!complete" type="button" class="sr-only focus:not-sr-only focus:p-2" @click="locate('stage-findings')">{{t('dock_review')}}</button>
+     </div>
+   <DonePanel v-if="!stageFilter||board.last_action?.stage===keyNow" :result="board.last_action" :guide="board.guide" />
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">
      <h2 class="font-bold text-blue-950"  :data-testid="stageFilter?'billing-stage-filter':undefined">{{board.flow.indexOf(stage)+1}}. {{stage.title}}</h2>
+     <p class="text-sm text-slate-700">{{tip.purpose}}</p>
      <template v-if="keyNow==='submission'">
       <Link class="ml-auto text-blue-800 text-sm py-2" :href="route('billing.board.preflight',{month:board.month})">{{t('focus_review')}}</Link>
       <a v-if="board.period_id" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-blue-900" :href="route('billing.official-forms',{billingPeriod:board.period_id,inspection:1})">{{t('forms_check')}}</a>
      </template>
     </div>
-    <Link v-if="lastVisit&&!resumeStage&&!focusedRow&&(lastVisit.month!==board.month||lastVisit.key!==keyNow)" class="inline-block py-2 text-sm text-blue-900 underline" :href="route('billing.workflow.index',{month:lastVisit.month,resume_stage:lastVisit.key})">{{t('coach_resume',{month:lastVisit.month,stage:board.flow.find(s=>s.key===lastVisit.key)?.title})}}</Link>
-    <Coach :tip="tip" :stage="stage" :detail="guideDetail" :disabled="busy||outcomeUnknown||!board.available" @follow="follow"/>
+    <Link v-if="lastVisit&&!board.last_action&&!resumeStage&&!focusedRow&&(lastVisit.month!==board.month||lastVisit.key!==keyNow)" class="inline-block py-2 text-sm text-blue-900 underline" :href="route('billing.workflow.index',{month:lastVisit.month,resume_stage:lastVisit.key})">{{t('coach_resume',{month:lastVisit.month,stage:board.flow.find(s=>s.key===lastVisit.key)?.title})}}</Link>
     <div v-if="!focusedRow" class="flex flex-wrap items-center justify-between gap-2 py-2"><nav :aria-label="t('ui_343fd6093d')" class="flex flex-wrap gap-1"><button v-for="(label,key) in filters" :key="key" type="button" :aria-pressed="filter===key" class="min-h-[2.75rem] rounded-md px-3 py-2 text-sm" :class="filter===key?'border-b-2 border-blue-700 font-semibold text-blue-800':'text-slate-600 hover:bg-slate-50'" :disabled="isEditing" @click="returnedId=null;clearDraft();expanded=null;review=null;filter=key">{{label}} <span class="ml-1 text-xs">{{counts[key]}}</span></button></nav><label class="ml-auto text-sm"><span class="sr-only">{{t('ui_639969ccf4')}}</span><input :disabled="isEditing" v-model="search" :placeholder="t('ui_639969ccf4')" type="search" class="w-44 rounded-md border-slate-300 text-sm" /></label>
      <button v-if="selectable.length && !focusedRow" data-testid="batch-toggle" type="button" :aria-pressed="batch" :disabled="isEditing" class="billing-secondary" @click="toggleBatch">{{t(batch?'plan_exit':'plan_batch')}}</button>
     </div>
-    <p v-if="batch&&keyNow!=='actual'&&!selectedRows.length" class="bg-blue-50 px-4 py-3 text-sm font-medium text-blue-950">{{t('plan_selection')}}</p>
+    <Worklist :work="board.worklist?.stages?.[keyNow]" :guide="board.guide" :disabled="busy||isEditing||!board.available"
+     :group-task="groupTask" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)" :tip="tip"
+     @begin="begin" @visit="visitWork" @household="openHousehold">
+     <Coach :tip="tip" :disabled="busy||outcomeUnknown||!board.available||isEditing" @follow="follow"/>
+     <p v-if="board.flow.every(s=>s.done===s.total)" class="text-emerald-900">{{t('plan_finished')}}</p>
+    </Worklist>
+   <HouseholdReview ref="household" v-if="keyNow==='cap'" :board="board" :stage="keyNow" :disabled="isEditing||busy" @cap="selectStage('cap');nextTick(()=>locate('households'))" />
     <div v-if="focusedRow" class="flex flex-wrap items-center gap-3 border-b bg-blue-50 px-4 py-2 text-sm text-blue-900">
      <span>{{t('child_focus',{child:focusedRow.display_name})}}</span>
      <Link :href="route('billing.workflow.index',{month:board.month})" class="underline">{{t('child_focus_clear')}}</Link>
@@ -711,17 +702,6 @@ const tip=computed(()=>coach(coachContext.value))
     <div v-for="task in across" :key="task.key" class="border-t bg-amber-50 p-3 text-sm">
      <button type="button" class="text-left text-amber-950 underline" @click="begin(task)">{{task.month!==board.month?t('sheet_other'):''}}　{{task.month}}　{{task.name}}　{{task.title}}</button>
     </div>
-    <Worklist :previous="backStage?.title" :work="board.worklist?.stages?.[keyNow]" :guide="board.guide" :disabled="busy||isEditing||!board.available"
-     :group-task="groupTask" :names="groupTask?.ids?.map(id=>board.rows.find(r=>r.child_id===id)?.display_name).filter(Boolean)" :show-group="!!(groupTask && visibleTask(groupTask) && !batch)"
-     @begin="begin" @visit="visitWork" @household="openHousehold" :lead="lead" :done-text="t(board.flow.every(s=>s.done===s.total)?'plan_finished':'sheet_closed')">
-     <template #action>
-      <button v-if="lead" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" :aria-label="lead.subject+'　'+lead.title" @click="runLead">{{lead.button}}</button>
-      <button v-else-if="fixFirst&&!(groupTask&&visibleTask(groupTask))" type="button" :disabled="busy||isEditing||!board.available" class="min-h-[44px] rounded-lg bg-blue-800 px-4 py-2 font-bold text-white disabled:opacity-50" @click="runFix(fixFirst)">{{fixFirst.action.label}}</button>
-      <button v-else-if="backStage" type="button" class="min-h-[44px] text-blue-900 underline" @click="selectStage(backStage.key);nextTick(()=>locate('plan'))">{{backStage.title}}</button>
-      <button v-else-if="complete && nextStage"  type="button" class="rounded-lg bg-blue-800 px-4 py-3 font-bold text-white" @click="selectStage(nextStage.key);nextTick(()=>locate('plan'))">{{t('sheet_next',{title:nextStage.title})}}</button>
-     </template>
-    </Worklist>
-   <HouseholdReview ref="household" v-if="keyNow==='cap'" :board="board" :stage="keyNow" :disabled="isEditing||busy" @cap="selectStage('cap');nextTick(()=>locate('households'))" />
    <div v-if="keyNow==='actual'&&!board.close_available&&board.rows.some(row=>row.action==='close')" id="close-availability" data-testid="close-availability" role="status" class="py-1 text-sm text-slate-700"><p>{{board.close_notice}}</p><p v-if="board.practice_close_hint" class="mt-2">{{board.practice_close_hint}}</p></div>
    <div v-if="keyNow==='submission'&&pendingExports.length" id="exports" tabindex="-1" class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm"><p class="font-semibold">{{t('ui_8feb05313a')}}</p><ul class="mt-2 space-y-2"><li v-for="file in pendingExports" :key="file.id" class="flex flex-wrap items-center gap-3"><a :href="route('billing.board.download',file.id)" class="text-blue-800 underline">{{file.child_ids?.length||t('ui_b8e1cf9f89')}}{{t('ui_14ebd81073')}}</a><button type="button" class="text-blue-800 underline" @click="start('send',file.child_ids||[],{export_id:file.id})">{{t('ui_98c1687b6e')}}</button></li></ul><p class="mt-2 text-xs text-slate-600">{{t('ui_ce7176014b')}}</p></div>
    <details v-if="manual && visibleTask(primary)" data-testid="other-actions" class="rounded-lg border bg-white px-4 py-3 text-sm">
@@ -734,7 +714,7 @@ const tip=computed(()=>coach(coachContext.value))
      <template v-else>
       <button v-if="board.worklist?.stages?.[keyNow]?.blocking?.length" type="button" class="text-red-800 underline" @click="locate('stage-findings')">{{w('blocking')}} {{board.worklist.stages[keyNow].blocking.length}}</button>
       <span v-if="groupTask?.ids?.length&&visibleTask(groupTask)">{{t(groupTask.ids.length===scoped.length?'coach_all':'focus_target',{count:groupTask.ids.length})}}</span>
-      <button v-if="groupTask && visibleTask(groupTask) && !batch" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg px-4 py-2 font-bold disabled:opacity-50" :class="lead||tip.action?.kind!=='dock'?'border border-slate-400 bg-white text-blue-900':'bg-blue-800 text-white'" @click="begin(groupTask)">{{groupTask.button}}</button>
+      <button v-if="groupTask && visibleTask(groupTask) && !batch" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg px-4 py-2 font-bold disabled:opacity-50" :class="tip.action?.kind!=='dock'?'border border-slate-400 bg-white text-blue-900':'bg-blue-800 text-white'" @click="begin(groupTask)">{{groupTask.button}}</button>
       <button v-else-if="!batch&&keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
       <template v-else-if="groupTask&&!focusedRow">
        <span>{{t('dock_filtered')}}</span>
@@ -747,6 +727,7 @@ const tip=computed(()=>coach(coachContext.value))
     <summary class="cursor-pointer py-3 font-medium">{{t('sheet_help')}}</summary>
     <button v-if="stageFilter" type="button" class="text-blue-900 underline" @click="selectStage(null)">{{t('flow_clear')}}</button>
     <div class="flex flex-wrap items-center gap-3"><div role="group" :aria-label="t('detail_mode')" class="flex items-center gap-1 text-sm" data-testid="billing-detail-mode"><span class="text-slate-600">{{t('detail_mode')}}</span><button v-for="[value,key] in [[true,'detail_full'],[false,'detail_brief']]" :key="key" type="button" :aria-pressed="guideDetail===value" :title="t('detail_hint')" class="min-h-[2.75rem] rounded-md border px-2 py-1" :class="guideDetail===value?'border-blue-600 bg-blue-50 font-semibold text-blue-800':'border-slate-300 text-slate-600'" @click="setDetail(value)">{{t(key)}}</button></div></div>
+    <p class="py-2"><strong>{{t('stage_goal')}}</strong>　{{tip.goal}}</p>
     <BillingCheckGuide :stage="keyNow" />
     <FlowMap help-only :flow="board.flow" :guide="board.guide" :selected="keyNow" :detail="guideDetail" />
    <details data-testid="reference-checks" class="rounded-lg border bg-white p-4 text-sm">
@@ -796,7 +777,7 @@ const tip=computed(()=>coach(coachContext.value))
    <BillingCalendar v-if="board.calendar" :calendar="board.calendar" :guide="board.guide" :detail="guideDetail" />
    </details>
   </div>
-   <dialog ref="dialog" aria-labelledby="billing-action-title" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl p-0 shadow-xl backdrop:bg-slate-900/40" @cancel.prevent="cancelAction"><form class="space-y-3 px-5 pt-4" @submit.prevent="submit"><h2 id="billing-action-title" class="text-lg font-bold">{{labels[operation]}}</h2><p class="text-sm font-medium text-slate-600">{{board.month}}　{{stage.title}}</p>
+   <dialog ref="dialog" aria-labelledby="billing-action-title" class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-lg p-0 shadow-xl backdrop:bg-slate-900/40" @cancel.prevent="cancelAction"><form class="space-y-2 px-4 pt-3" @submit.prevent="submit"><h2 id="billing-action-title" class="text-lg font-bold">{{labels[operation]}}</h2><p class="text-sm font-medium text-slate-600">{{board.month}}　{{stage.title}}</p>
    <p class="text-sm text-slate-600">{{t('focus_target',{count:targets.length})}}</p>
    <div v-if="targets.length>10" class="text-sm">
     <label>{{t('focus_filter')}}<input type="search" class="block rounded border-slate-300 w-full" v-model="targetQuery"></label>
@@ -808,8 +789,8 @@ const tip=computed(()=>coach(coachContext.value))
    <div v-if="operation!=='close'&&!['deliver','proxy'].includes(operation)" class="text-sm max-h-32 overflow-auto" tabindex="0"><div v-for="r in targetList" :key="r.child_id">{{r.display_name}}</div></div>
    <p v-if="operation==='release'" class="text-sm">{{targets.map(r=>r.reason).join(' ／ ')}}</p>
    <p v-if="operation==='hold'||omitted.length"  class="border-l-4 border-amber-700 bg-amber-50 p-2 text-sm">{{t('work_hold_impact')}}</p>
-   <details v-if="excluded.length" :open="showExcluded" @toggle="showExcluded=$event.currentTarget.open" class="text-sm"><summary class="cursor-pointer py-2">{{t('coach_except',{count:excluded.length})}}</summary>
-    <ul v-if="showExcluded" class="max-h-32 overflow-auto" tabindex="0"><li v-for="r in excluded" :key="r.child_id">{{r.display_name}}　{{r.action==='close'?t('coach_unselected'):r.label||r.reason}}</li></ul>
+   <details v-if="excluded.length" :open="showExcluded" @toggle="showExcluded=$event.currentTarget.open" class="text-sm"><summary class="cursor-pointer py-2">{{t(operation==='close'?'coach_except':'other_targets',{count:excluded.length})}}</summary>
+    <ul v-if="showExcluded" class="max-h-32 overflow-auto" tabindex="0"><li v-for="r in excluded" :key="r.child_id">{{r.display_name}}　{{r.action===operation?t('coach_unselected'):r.label||r.reason}}</li></ul>
    </details>
    <div v-if="conflictsInTargets.length&&['close','calculate','prepare'].includes(operation)" role="alert" class="border-l-4 border-red-700 pl-2 text-red-900">
     <p>{{t('coach_conflict')}}</p><ul class="max-h-32 overflow-auto" tabindex="0"><li v-for="item in conflictsInTargets" :key="item">{{item}}</li></ul>
@@ -831,7 +812,7 @@ const tip=computed(()=>coach(coachContext.value))
     <p>{{board.guide.actions[operation].changes}}</p>
     <p class="text-amber-900">{{board.guide.actions[operation].undo}}</p>
    </div>
-   <ActionGuide :action="operation" :guide="board.guide" :open="guideDetail" />
+   <ActionGuide :compact="!guideDetail" :action="operation" :guide="board.guide" :open="guideDetail" />
    <div v-if="['deliver','proxy'].includes(operation)"  class="max-h-60 overflow-auto space-y-2 text-sm" data-testid="delivery-papers">
     <p>{{t('plan_papers')}}</p>
     <div v-for="child in targetList" :key="child.child_id">

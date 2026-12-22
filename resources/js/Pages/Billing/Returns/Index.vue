@@ -157,41 +157,41 @@ const recordTransition = () => {
       <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-4">
         <FlashMessage />
 
-        <dl class="grid grid-cols-2 gap-4 text-sm tabular-nums text-slate-600 sm:grid-cols-5">
+        <dl class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm tabular-nums text-slate-700 [&>div]:flex [&>div]:gap-2">
           <div><dt>未対応（返戻）</dt>
-            <dd class="text-xl font-semibold" :class="stats.returned ? 'text-red-800' : ''">{{ stats.returned }}</dd>
+            <dd class="text-base font-semibold" :class="stats.returned ? 'text-red-800' : ''">{{ stats.returned }}</dd>
           </div>
           <div><dt>再請求準備中</dt>
-            <dd class="text-xl" :class="stats.resubmitting ? 'text-amber-900' : ''">{{ stats.resubmitting }}</dd>
+            <dd class="text-base" :class="stats.resubmitting ? 'text-amber-900' : ''">{{ stats.resubmitting }}</dd>
           </div>
-          <div><dt>再請求済</dt><dd class="text-xl">{{ stats.resubmitted }}</dd></div>
-          <div><dt>解決済</dt><dd class="text-xl">{{ stats.resolved }}</dd></div>
-          <div><dt>累計返戻額</dt><dd class="text-xl">{{ fmt(stats.total_amount) }}<span class="text-sm">円</span></dd></div>
+          <div><dt>再請求済</dt><dd class="text-base">{{ stats.resubmitted }}</dd></div>
+          <div><dt>解決済</dt><dd class="text-base">{{ stats.resolved }}</dd></div>
+          <div><dt>累計返戻額</dt><dd class="text-base">{{ fmt(stats.total_amount) }}<span class="text-sm">円</span></dd></div>
         </dl>
 
         <!-- フィルタ -->
         <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-wrap gap-3 items-end">
           <div>
-            <label class="block text-xs text-gray-500 mb-1">年月</label>
-            <input v-model="filters.month" type="month" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
+            <label for="return-filters-month" class="block text-xs text-gray-500 mb-1">年月</label>
+            <input id="return-filters-month" v-model="filters.month" type="month" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
           </div>
           <div>
-            <label class="block text-xs text-gray-500 mb-1">ステータス</label>
-            <select v-model="filters.status" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm">
+            <label for="return-filters-status" class="block text-xs text-gray-500 mb-1">ステータス</label>
+            <select id="return-filters-status" v-model="filters.status" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm">
               <option value="">すべて</option>
               <option v-for="(l, k) in statusLabels" :key="k" :value="k">{{ l }}</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-gray-500 mb-1">児童</label>
-            <select v-model="filters.child_id" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm">
+            <label for="return-filters-child_id" class="block text-xs text-gray-500 mb-1">児童</label>
+            <select id="return-filters-child_id" v-model="filters.child_id" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm">
               <option value="">すべて</option>
               <option v-for="c in children" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-gray-500 mb-1">返戻コード</label>
-            <select v-model="filters.return_code" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm">
+            <label for="return-filters-return_code" class="block text-xs text-gray-500 mb-1">返戻コード</label>
+            <select id="return-filters-return_code" v-model="filters.return_code" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm">
               <option value="">すべて</option>
               <option v-for="(l, k) in codePresets" :key="k" :value="k">{{ k }} - {{ l }}</option>
             </select>
@@ -227,12 +227,12 @@ const recordTransition = () => {
           <h3 class="text-sm font-semibold text-gray-700 mb-3">返戻登録</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs text-gray-500 mb-1">対象年月</label>
-              <input v-model="form.year_month" type="month" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
+              <label for="return-form-year_month" class="block text-xs text-gray-500 mb-1">対象年月</label>
+              <input id="return-form-year_month" v-model="form.year_month" type="month" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
             </div>
             <div>
-              <label class="block text-xs text-gray-500 mb-1">児童</label>
-              <select v-model="form.child_id" class="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm">
+              <label for="return-form-child_id" class="block text-xs text-gray-500 mb-1">児童</label>
+              <select id="return-form-child_id" v-model="form.child_id" class="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm">
                 <option value="">選択してください</option>
                 <option v-for="c in children" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
@@ -250,16 +250,16 @@ const recordTransition = () => {
               <input v-model.number="form.original_amount" type="number" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
             </div>
             <div>
-              <label class="block text-xs text-gray-500 mb-1">受領日</label>
-              <input v-model="form.received_at" type="date" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
+              <label for="return-form-received_at" class="block text-xs text-gray-500 mb-1">受領日</label>
+              <input id="return-form-received_at" v-model="form.received_at" type="date" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
             </div>
             <div class="sm:col-span-2">
-              <label class="block text-xs text-gray-500 mb-1">返戻理由</label>
-              <textarea v-model="form.return_reason" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm"></textarea>
+              <label for="return-form-return_reason" class="block text-xs text-gray-500 mb-1">返戻理由</label>
+              <textarea id="return-form-return_reason" v-model="form.return_reason" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm"></textarea>
             </div>
             <div class="sm:col-span-2">
-              <label class="block text-xs text-gray-500 mb-1">備考</label>
-              <textarea v-model="form.remarks" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm"></textarea>
+              <label for="return-form-remarks" class="block text-xs text-gray-500 mb-1">備考</label>
+              <textarea id="return-form-remarks" v-model="form.remarks" rows="2" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm"></textarea>
             </div>
           </div>
           <div class="mt-4 flex justify-end">

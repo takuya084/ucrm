@@ -27,7 +27,7 @@ function open(id){
  form.reset();form.month=props.board.month;form.clearErrors()
  active.value=id
  panel.value.open=true
- nextTick(()=>panel.value.querySelector('input')?.focus())
+ nextTick(()=>panel.value.querySelector('legend')?.focus())
 }
 const rows=computed(()=>props.board.households??[])
 const form=useForm({month:props.board.month,children:[],tokens:{},status:'',main:null,external:false,certificate_checked:'',guardian_checked:'',municipality_checked:'',reason:''})
@@ -52,14 +52,18 @@ function save(){
  <details v-if="board.reviewHousehold&&stage==='cap'" ref="panel">
   <summary class="cursor-pointer text-blue-800 py-1" @click.prevent="panel.open?close():open(null)">{{active?t('focus_close'):t('focus_other')}}</summary>
   <form class="grid gap-3 max-w-2xl py-3" @submit.prevent="save">
-   <fieldset><legend>{{t('hh_8')}}</legend>
+   <fieldset><legend tabindex="-1" class="font-semibold">{{t('hh_8')}}</legend>
+    <p class="mt-1">{{t('hh_why')}}</p><p>{{t('hh_check')}}</p>
     <label v-for="r in candidates" :key="r.child_id" class="inline-flex items-center gap-2 py-2 mr-4"><input type="checkbox" v-model="form.children" :value="r.child_id">{{r.name}} {{r.status==='excluded'?t('hh_excluded'):''}}</label>
    </fieldset>
    <label>{{t('hh_9')}}<select v-model="form.status" required><option value="">{{t('hh_10')}}</option><option value="managed">{{t('hh_11')}}</option><option value="excluded">{{t('hh_12')}}</option></select></label>
    <template v-if="form.status==='managed'">
+    <p>{{t('hh_main')}}</p>
     <label>{{t('hh_13')}}<select v-model="form.main" required><option :value="null">{{t('hh_14')}}</option><option v-for="r in selected" :key="r.child_id" :value="r.child_id">{{r.name}}{{previous.includes(r.child_id)?t('hh_previous'):''}}</option></select></label>
+    <p>{{t('hh_external')}}</p>
     <label><input type="checkbox" v-model="form.external"> {{t('hh_15')}}</label>
    </template>
+   <p>{{t('hh_dates')}}</p>
    <label>{{t('hh_16')}}<input type="date" required v-model="form.certificate_checked"></label>
    <label>{{t('hh_17')}}<input type="date" required v-model="form.guardian_checked"></label>
    <label>{{t('hh_18')}}<input type="date" required v-model="form.municipality_checked"></label>

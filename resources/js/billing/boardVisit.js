@@ -20,7 +20,7 @@ export function locate(id, scroll = true) {
   const element = document.getElementById(id)
   if (!element) return false
   for(let parent=element.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true
-  if (scroll) element.scrollIntoView({block:'center'})
+  if (scroll) element.scrollIntoView({block:'nearest'})
   element.focus({preventScroll:true})
   return true
 }
@@ -180,7 +180,7 @@ export function useBoardVisit(props, {batch,expanded,filter,stageFilter,search,f
           if (target.id===saved.anchor && Number.isFinite(saved.offset)) {
             window.scrollBy(0,top-saved.offset)
           } else if (top<document.querySelector('header')?.offsetHeight || top>window.innerHeight) {
-            target.scrollIntoView({block:'center'})
+            target.scrollIntoView({block:'nearest'})
           }
         }
       }))

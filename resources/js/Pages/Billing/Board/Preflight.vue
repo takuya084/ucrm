@@ -64,18 +64,18 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
       </div>
       <section v-if="officeBlocked" role="alert" class="border-l-4 border-red-700 bg-red-50 p-3">
         事業所の問題で提出保留
-        <Link class="ml-2 text-blue-900 underline" :href="route('billing.workflow.index',{month,resume_stage:'submission'})+'#billing-blockers'">対応する</Link>
+        <Link class="ml-2 text-blue-900 underline" :href="route('billing.workflow.index',{month,resume_stage:'submission'})+'#billing-blockers'">事業所の不備を確認する</Link>
       </section>
       <section v-if="affected.length" role="alert" class="flex flex-wrap items-center justify-between gap-2 border-l-4 border-amber-600 bg-amber-50 p-3">
         <strong>上限管理を確認するまで個別請求を保留 · {{affected.length}}名</strong>
         <Link class="text-blue-900 underline" :href="capHref">世帯を確認</Link>
       </section>
       <section v-if="common?.length" aria-label="事業所と利用月の共通項目" class="divide-y rounded-lg border bg-white text-sm">
-        <div v-for="g in common" :key="g.key" class="flex items-center justify-between gap-4 px-4 py-3">
+        <div v-for="g in common" :key="g.key" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
           <div>
             <span class="mr-2 text-slate-600">{{g.system?'連携':g.service==='houday'?'放デイ':'児発'}}</span>
             <strong>{{g.system?(!configured?'P-YOYAKU 未連携':'予約の照合が未完了'):'減算の根拠 '+Object.keys(g.items).length+'件'}}</strong>
-            <p class="mt-1 text-slate-700">{{g.blocks?'提出保留':g.system?'予約との比較のみ未確認。実績は変更されません。':'事業所・月の資料を確認。個別の算定結果は別途照合します。'}}</p>
+            <p class="mt-1 text-slate-700">{{g.blocks?'提出保留':g.system?'予約と実績は未照合です。実績は変わりません。':'この月の事業所資料と、児童別の計算結果を確認します。'}}</p>
           </div>
           <Link class="shrink-0 py-2 text-blue-800 underline" :href="g.href">{{g.system?'接続状況':'不足一覧'}}</Link>
         </div>

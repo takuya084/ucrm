@@ -1741,7 +1741,7 @@ test('phase 4 flow map, calendar, glossary and before/after explanations guide a
  fixture('billing-board');await login(page,'admin');await visit(page,'/billing/workflow?month=2026-11','請求ボード');
  const map=page.getByTestId('billing-flow-map');await expect(map).toBeVisible();
  await expect(map.locator('[data-stage]')).toHaveCount(9);
- await expect(map.locator('[data-stage="actual"]')).toContainText('いまここ');
+ await expect(map.locator('[data-stage="actual"]')).toContainText('閲覧中');
  await expect(map.locator('[data-stage="cap"]')).toBeVisible();
  await expect(page.getByTestId('billing-calendar')).toContainText('国保連への提出期限');
  await expect(page.getByTestId('billing-calendar')).toContainText('自治体・国保連の案内を確認してください');
@@ -1828,7 +1828,7 @@ test('billing board keeps controls reachable at tablet and zoom widths with keyb
   await expect(actual).toHaveAttribute('aria-pressed', 'true');
   await expect(actual.getByText(/利用実績の確認・締め/)).toHaveCSS('text-decoration-line', 'underline');
   await expect(actual).toContainText('作業中');
-  await expect(actual).toContainText('いまここ');
+  await expect(actual).toContainText('閲覧中');
   await expect(page.getByTestId('billing-stage-filter')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('billing-stage-filter')).toBeVisible()
@@ -2250,14 +2250,17 @@ test('guided exception review preserves sibling cases through resubmission and c
   await visit(page,'/billing/workflow?month=2026-11','請求ボード')
   const row=page.getByRole('article',{name:'架空配布児童 01の請求'})
   const map=page.getByTestId('billing-flow-map')
-  await expect(map.locator('[data-stage="actual"]')).toContainText('0/3名 完了')
-  await expect(map.locator('[data-stage="actual"]')).toContainText('いまここ')
-  await expect(map.locator('[data-stage="acceptance"]')).not.toContainText('いまここ')
+  await expect(map.locator('[data-stage="actual"]')).toContainText('0/3名 締め済')
+  await expect(map.locator('[data-stage="calculation"]')).toContainText('計算済')
+  await expect(map.locator('[data-stage="calculation"]')).not.toContainText('完了')
+  await expect(page.locator('#plan')).not.toContainText('操作へ移動')
+  await expect(map.locator('[data-stage="actual"]')).toContainText('閲覧中')
+  await expect(map.locator('[data-stage="acceptance"]')).not.toContainText('閲覧中')
   await expect(map.locator('[data-stage="acceptance"]')).toContainText('要確認')
   await expect(row).not.toContainText('架空の返戻Ａ')
   await map.locator('[data-stage="acceptance"]').click()
   await expect(map.locator('[aria-pressed="true"]')).toHaveCount(1)
-  await expect(map.locator('[data-stage="acceptance"]')).toContainText('いまここ')
+  await expect(map.locator('[data-stage="acceptance"]')).toContainText('閲覧中')
 
   const first=row.locator('[data-work]').filter({hasText:'架空の返戻Ａ'})
   const second=row.locator('[data-work]').filter({hasText:'架空の返戻Ｂ'})
@@ -3212,7 +3215,8 @@ test('coach leads from one child and day to an explicit choice, cancelling keeps
  await login(page)
  await visit(page,'/billing/workflow?month=2026-11','請求ボード')
  const guide=page.getByTestId('coach')
- await expect(guide).toContainText('原簿')
+ await expect(page.locator('#plan')).toContainText('原簿')
+ await expect(guide).toContainText('保護者')
  await expect(guide.getByRole('button')).toHaveCount(1)
  await guide.getByRole('button').click()
  const focus=page.getByTestId('guardian-focus')
@@ -3226,10 +3230,13 @@ test('coach leads from one child and day to an explicit choice, cancelling keeps
  await enableBatch(page)
  const boxes=page.getByRole('article').getByRole('checkbox')
  await boxes.first().check()
- await expect(guide).toContainText('1名を選択中')
+ await expect(page.getByTestId('stage-actions')).toContainText('1名を選択中')
  await boxes.nth(1).check()
- await expect(guide).toContainText('2名を選択中')
- await guide.getByRole('button').click()
+ await expect(page.getByTestId('stage-actions')).toContainText('2名を選択中')
+ await expect(guide.getByRole('button')).toHaveCount(0)
+ await page.getByTestId('skip-to-action').focus()
+ await page.keyboard.press('Enter')
+ await expect(page.getByTestId('stage-actions').getByRole('button',{name:'実績を締める',exact:true})).toBeFocused()
  await expect(page.getByRole('dialog')).toHaveCount(0)
  await page.getByTestId('stage-actions').getByRole('button',{name:'実績を締める',exact:true}).click()
  await expect(page.getByRole('dialog')).toContainText('対象 2名')

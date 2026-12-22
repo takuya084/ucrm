@@ -89,8 +89,8 @@ export function cells(row,stage,board){
     submission:()=>[row.finalized?note('確定済'):overall(row),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
     acceptance:()=>[row.submitted?ok():note('提出記録なし'),receipt,note(),note()],
     guardian_invoice:()=>[receipt,issued?ok(yen(row.guardian_total)):note('作成前'),done(stage)?ok():note(issued?'配布前':'作成待ち')],
-    guardian_payment:()=>[note(yen(row.guardian_total)),done(stage)&&row.guardian_paid!=null?ok(yen(row.guardian_paid)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
-    grant:()=>[note(yen(row.insurance)),note(yen(row.grant_amount)),grant],
+    guardian_payment:()=>[issued?note(yen(row.guardian_total)):note('請求書作成前'),done(stage)&&row.guardian_paid!=null?ok(yen(row.guardian_paid)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
+    grant:()=>[row.calculated||row.finalized||row.submitted?note((row.submitted?'送信済の明細':row.finalized?'確定額':'計算額')+' '+yen(row.insurance)):note('計算前'),note(yen(row.grant_amount)),grant],
     proxy:()=>[grant,row.proxy_ready||done(stage)?note('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
   }[stage]()
   if(row.household_pending){
