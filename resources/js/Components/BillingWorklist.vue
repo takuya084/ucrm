@@ -13,6 +13,15 @@ const sameAsGroup=item=>groupShown.value&&item.action?.task?.key===props.groupTa
 // The server's current task is shown as the next action; its own line is not repeated below.
 const sameAsLead=item=>props.lead&&item.children?.length===1&&item.children[0].id===props.lead.child&&item.children[0].task?.key===props.lead.key
 const sections=computed(()=>[['blocking',(props.work?.blocking??[]).slice(fixNext.value&&!groupShown.value&&!props.lead?1:0).filter(item=>!sameAsGroup(item)&&!sameAsLead(item))],['advisory',props.work?.advisory?.filter(i=>i.status!=='system')??[]],['system',props.work?.advisory?.filter(i=>i.status==='system')??[]],['waiting',props.work?.waiting??[]]].filter(([,list])=>list.length))
+// Keep the grouped finding (all affected children) when it already
+// offers the same action as the single-child recommendation.
+const repeatedLead=computed(()=>props.lead&&sections.value.some(([,items])=>
+ items.some(i=>i.action&&i.children?.some(c=>c.id===props.lead.child&&c.task?.key===props.lead.key))))
+const showNext=computed(()=>{
+ if(repeatedLead.value)return false
+ if(groupShown.value)return !props.groupTask.ids?.length||props.groupTask.due||props.groupTask.unverified
+ return props.lead||next.value?.kind!=='waiting'
+})
 const openKey=ref(null)
 const LIMIT=6
 const shown=ref({})
@@ -30,12 +39,12 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
 </script>
 <template>
  <section v-if="work" id="stage-findings" tabindex="-1" class="worklist" data-testid="billing-worklist" :aria-label="w('next')">
-  <div v-if="!groupShown||!groupTask.ids?.length||groupTask.due||groupTask.unverified" class="next" :data-kind="lead?'fix':groupShown?'action':next?.kind||'none'">
+  <div v-if="showNext" class="next" :data-kind="lead?'fix':groupShown?'action':next?.kind||'none'">
    <div class="min-w-0 flex-1">
     <p class="eyebrow">{{w('next')}}</p>
     <template v-if="lead">
      <p class="headline">{{lead.title}}</p>
-     <p class="meta"><span>{{lead.subject}}</span><span v-if="groupTask&&showGroup">{{w('then',{title:groupTask.title})}}</span></p>
+     <p class="meta"><span>{{lead.subject}}</span></p>
     </template>
     <template v-else-if="groupShown">
      <p class="headline">{{groupTask.title}}</p>
@@ -44,9 +53,6 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
     <template v-else-if="fixNext">
      <p class="headline"><span class="chip" data-status="fix">{{w('status.'+fixNext.status)}}</span>{{fixNext.title}}</p>
      <p class="meta"><span>{{subject(fixNext)}}</span><span v-if="work.blocking.length>1">{{w('more',{count:work.blocking.length-1})}}</span></p>
-    </template>
-    <template v-else-if="next?.kind==='waiting'">
-     <p class="headline">{{next.title}}</p><p class="meta">{{w('waiting_only')}}</p>
     </template>
     <p v-else-if="next?.kind==='done'" class="headline text-emerald-800">{{doneText||w('done')}}</p>
     <p v-else-if="previous" class="headline text-slate-700">{{w('previous')}}</p>
@@ -58,6 +64,7 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
   </div>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
    <h3>{{key==='blocking'&&(lead||fixNext&&!groupShown)?w('blocking_more'):w(key)}} <span class="count">{{list.length}}</span></h3>
+   <p v-if="key==='waiting'&&next?.kind==='waiting'" class="meta">{{w('waiting_only')}}</p>
    <ul>
     <li v-for="item in list.slice(0,shown[key]?undefined:LIMIT)" :key="item.key" :data-scope="item.scope">
      <span class="chip" :data-status="item.status">{{w('status.'+item.status)}}</span>
@@ -65,7 +72,7 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
      <span class="subject">
       <button v-if="item.children?.length>3" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
       <template v-else>{{item.subject}}</template>
-      <span class="scope">{{w('scope.'+item.scope)}}</span>
+      <span v-if="item.subject!==w('scope.'+item.scope)" class="scope">{{w('scope.'+item.scope)}}</span>
      </span>
      <button v-if="item.action" type="button" class="act" :disabled="disabled" @click="run(item)">{{item.action.label}}</button>
      <ul v-if="openKey===item.key" class="children">

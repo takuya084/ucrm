@@ -2203,6 +2203,7 @@ test('guided ordinary month completes all nine stages with independent payments 
   await modal.getByRole('button',{name:'請求書の配布を記録する',exact:true}).click()
   await expect(modal).toBeHidden()
   await map.locator('[data-stage="guardian_payment"]').click()
+  await expect(page.getByTestId('billing-worklist').getByText('保護者からの入金待ち',{exact:true})).toHaveCount(1)
   await expect(page.getByTestId('billing-agenda').getByRole('button',{name:'保護者の入金を照合'})).toHaveCount(2)
   for(const i of [1,2]){
     await page.getByRole('button',{name:/^待ち/}).click()

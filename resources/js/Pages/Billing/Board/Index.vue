@@ -200,9 +200,10 @@ const matches=(row,group)=>{
  return group===(attention?'attention':waiting?'waiting':'pending')
 }
 const filters=computed(()=>({
- ...(keyNow.value==='actual'||scoped.value.some(r=>matches(r,'pending'))?{pending:props.board.guide.ui.stage_pending[keyNow.value]}:{}),
- ...(scoped.value.some(r=>matches(r,'repair'))?{repair:t('stage_fixed')}:{}),
- attention:t(keyNow.value==='actual'?'stage_fixed':'ui_568bbd01e3'),waiting:t(keyNow.value==='actual'?'stage_review':'ui_8db6a77ac3'),
+ ...(filter.value==='pending'||keyNow.value==='actual'||scoped.value.some(r=>matches(r,'pending'))?{pending:props.board.guide.ui.stage_pending[keyNow.value]}:{}),
+ ...(filter.value==='repair'||scoped.value.some(r=>matches(r,'repair'))?{repair:t('stage_fixed')}:{}),
+ ...(filter.value==='attention'||['submission','cap'].includes(keyNow.value)||scoped.value.some(r=>matches(r,'attention'))?{attention:t(keyNow.value==='actual'?'stage_fixed':'ui_568bbd01e3')}:{}),
+ ...(filter.value==='waiting'||keyNow.value==='cap'||scoped.value.some(r=>matches(r,'waiting'))?{waiting:t(keyNow.value==='actual'?'stage_review':'ui_8db6a77ac3')}:{}),
  ...(scoped.value.some(finished)?{done:t('stage_finished')}:{}),
  ...(keyNow.value==='actual'&&props.board.filter_counts.held?{held:t('ui_670ec25af8')}:{}),
  all:t('ui_b55eb06d25')
