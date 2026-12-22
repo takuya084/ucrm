@@ -1,6 +1,6 @@
 <script setup>
 import {computed} from 'vue'
-import {dailyRows} from '@/billing/stageSheet.mjs'
+import {dailyRows,conflicts} from '@/billing/stageSheet.mjs'
 const props=defineProps({row:Object,board:Object})
 defineEmits(['open','edit','check'])
 const days=computed(()=>dailyRows(props.row))
@@ -11,7 +11,7 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
 </script>
 <template>
  <div class="flex flex-wrap items-baseline justify-between gap-1 py-2 text-sm">
-  <p><b>登録{{row.actual.snapshot[0].length}}日分</b>　{{row.actual.issues.length?'原簿で確認し、×の項目を選択してください。':'時刻の自動検査で不備なし。原簿と一致すれば修正不要です。'}}</p>
+  <p><b>登録{{new Set(row.actual.snapshot[0].map(d=>d.date)).size}}日分</b>　{{row.actual.issues.length||days.some(d=>conflicts(d.record).length)?'原簿で確認し、×の項目を選択してください。':'時刻の自動検査で不備なし。原簿と一致すれば修正不要です。'}}</p>
   <p class="text-slate-700">{{row.actual.done&&!row.actual.issues.length?'実績締め済み':board.close_available?'職員の照合・締めは未完了':board.close_from+' から締め可能'}}</p>
  </div>
  <div v-if="row.actual.changed" role="alert" class="mb-2 border-l-4 border-amber-600 bg-amber-50 p-2">
@@ -51,6 +51,7 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
      <span v-else-if="!day.checks.length" class="text-slate-600">—</span>
     </td>
     <td data-label="登録内容">
+     <p v-if="conflicts(day.record).length" class="text-red-900">× {{labels[day.record.status]}}に{{conflicts(day.record).join('・')}}あり。出欠と送迎簿を照合</p>
      <button v-if="day.record&&!row.finalized" type="button" :title="day.date+'の登録内容を修正'" class="min-h-[44px] text-xs text-slate-700 underline" @click="$emit('edit',day.record)">修正</button>
      <span v-else class="text-xs text-slate-600">{{row.finalized?'確定済み':'—'}}</span>
     </td>
@@ -59,6 +60,8 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
  </table>
 </template>
 <style scoped>
+.days time,.days td[data-label="来所"] span,.days td[data-label="退所"] span {white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (min-width:768px){.days td[data-label="来所"],.days td[data-label="退所"]{padding-inline:.15rem}}
 .days th,.days td {padding:.35rem .5rem;overflow-wrap:anywhere}
 .fix {background:#fff0ef;color:var(--bill-error);padding:.25rem .45rem;min-height:44px;font-weight:600}
 @media (max-width:767px) {

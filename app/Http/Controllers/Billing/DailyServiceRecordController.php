@@ -30,6 +30,7 @@ class DailyServiceRecordController extends Controller
         $validated = $request->validate([
             'child_id' => ['nullable', 'integer', Rule::exists('children', 'id')->where('facility_id', $facilityId)],
             'guardian' => ['nullable', 'in:pending'],
+            'guardian_date' => ['nullable', 'date_format:Y-m-d'],
             'transport' => ['nullable', 'in:alerts'],
         ]);
         $childId = isset($validated['child_id']) ? (int) $validated['child_id'] : null;
@@ -43,6 +44,11 @@ class DailyServiceRecordController extends Controller
             $query->where('child_id', $childId);
         }
 
+        $date = $validated['guardian_date'] ?? null;
+        if ($date) {
+            abort_unless($childId && str_starts_with($date, $yearMonth.'-'), 404);
+            $query->whereDate('date', $date);
+        }
         $records = $query->get();
 
         // 児童別にグルーピング
@@ -76,24 +82,27 @@ class DailyServiceRecordController extends Controller
             ];
         })->values();
 
-        // 過去月の退所児童も選択できるよう、所属施設の全児童を表示する。
-        $children = Child::where('facility_id', $facilityId)
-            ->orderBy('name_kana')
-            ->get(['id', 'name', 'name_kana']);
+        if (!$date) {
+            // 過去月の退所児童も選択できるよう、所属施設の全児童を表示する。
+            $children = Child::where('facility_id', $facilityId)
+                ->orderBy('name_kana')
+                ->get(['id', 'name', 'name_kana']);
 
-        // 月別画面は閲覧専用。確定済み月は日別画面でも既存の変更防止を適用する。
-        $locked = \App\Models\BillingPeriod::where('facility_id', $facilityId)
-            ->where('year_month', $yearMonth)
-            ->whereIn('status', ['confirmed', 'submitted', 'completed'])
-            ->exists();
+            // 月別画面は閲覧専用。確定済み月は日別画面でも既存の変更防止を適用する。
+            $locked = \App\Models\BillingPeriod::where('facility_id', $facilityId)
+                ->where('year_month', $yearMonth)
+                ->whereIn('status', ['confirmed', 'submitted', 'completed'])
+                ->exists();
 
-        if($childId)$locked=\App\Services\Billing\BillingClaimScope::locked($facilityId,$yearMonth,$childId);
-        $issues = app(BillingWorkflow::class)->overview($facilityId, $yearMonth, false)['actual_issues'];
-        if ($childId) {
-            $issues = array_values(array_filter($issues, fn ($issue) => $issue['child_id'] === $childId));
+            if($childId)$locked=\App\Services\Billing\BillingClaimScope::locked($facilityId,$yearMonth,$childId);
+            $issues = app(BillingWorkflow::class)->overview($facilityId, $yearMonth, false)['actual_issues'];
+            if ($childId) {
+                $issues = array_values(array_filter($issues, fn ($issue) => $issue['child_id'] === $childId));
+            }
+
         }
 
-        $confirmations = $confirmation->forMonth($facilityId, $yearMonth, $childId, history: true);
+        $confirmations = $confirmation->forMonth($facilityId, $yearMonth, $childId, history: !$date);
         $paidChildren = GuardianInvoice::where('facility_id', $facilityId)->where('year_month', $yearMonth)
             ->get()->filter(fn (GuardianInvoice $invoice) => BillingBoardPresentation::hasPayment($invoice))->pluck('child_id');
         $period = BillingPeriod::where('facility_id', $facilityId)->where('year_month', $yearMonth)->first();
@@ -101,11 +110,29 @@ class DailyServiceRecordController extends Controller
         $editingLocked = $confirmations->pluck('child_id')->unique()->mapWithKeys(fn (int $id) => [
             $id => $paidChildren->contains($id) || ($periodLocked && BillingClaimScope::locked($facilityId, $yearMonth, $id)),
         ]);
+        $check = $date ? $confirmations->firstWhere('date', $date) : null;
         $confirmations = $confirmations
             ->when(($validated['guardian'] ?? null) === 'pending', fn ($rows) => $rows->where('status', '!=', 'confirmed'))
             ->map(fn ($row) => collect($row)->except(['source_hash', 'reported_at'])->all() + [
                 'editable' => !$editingLocked[$row['child_id']],
             ])->values();
+        if ($date) {
+            // Return only the requested day, including the fresh status after POST.
+            abort_unless($check, 404);
+            return Inertia::render('Billing/DailyRecords/GuardianDay', [
+                'yearMonth' => $yearMonth,
+                'child' => Child::where('facility_id', $facilityId)->findOrFail($childId, ['id', 'name']),
+                'records' => $records->map(fn ($record) => [
+                    'status' => UsageRecord::STATUS_LABELS[$record->status] ?? $record->status,
+                    'arrival' => substr((string) $record->check_in_time, 0, 5),
+                    'departure' => substr((string) $record->check_out_time, 0, 5),
+                    'pickup' => $record->pickup_done, 'dropoff' => $record->dropoff_done,
+                ])->values(),
+                'check' => collect($check)->except(['source_hash','reported_at'])->all() + [
+                    'editable' => !$editingLocked[$childId], 'history' => [],
+                ],
+            ]);
+        }
         $transportRows = $transport->forMonth(Facility::findOrFail($facilityId), $yearMonth, $period, $childId)
             ->when(($validated['transport'] ?? null) === 'alerts', fn ($rows) => $rows->filter(fn ($row) => $row['alerts']))->values();
 

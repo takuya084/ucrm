@@ -1,6 +1,6 @@
 // Display only. Task eligibility, completion and order come from the server.
 export const columns = {
-  actual: ['出欠','来所','退所','予約・送迎','保護者確認','実績締め'],
+  actual: ['実績登録日数','来所','退所','予約・送迎','保護者確認','実績締め'],
   calculation: ['実績締め','加算・減算','計算条件','計算結果'],
   cap: ['管理事業所','他事業所との照合','書類・管理結果'],
   submission: ['総合チェック','確定','提出・送信'],
@@ -52,11 +52,27 @@ function overall(row){
 export function stageTasks(row,stage){
   return [row.lead,...row.steps,...(row.reference_tasks||[])].filter(t=>t?.stage===stage)
 }
+export function guardianState(row){
+ const values=Object.values(row.guardian_days??{})
+ const missing=values.filter(s=>s==='unconfirmed').length
+ const changed=values.filter(s=>s==='recheck_pending').length
+ const disputes=values.filter(s=>s==='disputed').length
+ if(!values.length)return note('—')
+ if(values.every(s=>s==='confirmed'))return ok('保護者確認済み')
+ const pending=[disputes&&('相違'+disputes+'日'),changed&&('再確認'+changed+'日'),
+   missing&&((missing===values.length?'未確認':'残り')+missing+'日')].filter(Boolean)
+ return wait(pending.join('・')||'判定不能')
+}
+export function conflicts(day){
+ if(!day||!['absent','absent_notice','cancel'].includes(day.status))return []
+ return [['check_in_time','来所'],['check_out_time','退所'],['pickup_done','迎え'],['dropoff_done','送り']]
+   .filter(([k])=>day[k]&&day[k]!=='0').map(([,name])=>name)
+}
 export function cells(row,stage,board){
   const done=key=>board.flow.find(s=>s.key===key).completed_ids.includes(row.child_id)
   const days=row.actual.snapshot[0]
   const missing=row.work?.filter(w=>w.missing).length||0
-  const time=missing?wait('出欠登録後'):days.some(d=>d.status==='attended')?ok('入力済'):note('出席なし')
+  const time=missing?wait('出欠登録後'):days.some(d=>d.status==='attended')?ok('入力済'):note('—')
   const closed=done('actual')?ok('締め済'):wait('未締め')
   const receipt=done('acceptance')?ok('受付済'):wait(row.submitted?'要照合':'未提出')
   const grant=done('grant')?ok('記録済'):wait('記録前')
@@ -65,9 +81,9 @@ export function cells(row,stage,board){
     actual:()=>[
       days.length?note(new Set(days.map(day=>day.date)).size+'日'):note('記録なし'),{...time},{...time},
       row.finalized?note('確定済'):row.reservation_unchecked||board.reservation_review?.configured!==true||board.reservation_review?.offline||board.reservation_review?.failed?note('未照合'):note('指摘なし'),
-      row.guardian_unconfirmed?wait('未確認'):row.confirmed_days.length?ok(row.confirmed_days.length+'日確認'):note('確認記録なし'),
+      guardianState(row),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
-        row.returned?wait('原請求の照合待ち'):row.actual.issues.length?wait('要修正'):!board.close_available?wait('開始日待ち'):wait('未締め')],
+        row.actual.changed?wait('再確認が必要'):row.returned?wait('原請求の照合待ち'):row.actual.issues.length?wait('要修正'):!board.close_available?wait('開始日待ち'):wait('未締め')],
     calculation:()=>[closed,adjustments(row),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
     cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),partners(row,done(stage)),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
     submission:()=>[row.finalized?note('確定済'):overall(row),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
@@ -80,6 +96,15 @@ export function cells(row,stage,board){
   if(row.household_pending){
     if(stage==='cap')entries.splice(0,3,wait('世帯の確認待ち'),note('―'),note('―'))
     if(stage==='submission')entries.splice(0,3,wait('上限管理待ち'),wait('保留'),note('―'))
+  }
+  if(stage==='actual'){
+    for(const day of days){
+      for(const field of conflicts(day)){
+        const i=field==='来所'?1:field==='退所'?2:3
+        entries[i]=wait('× '+field+'の照合')
+        entries[i].conflict=day
+      }
+    }
   }
   for(const task of stageTasks(row,stage)){
     if(task.mode==='action'||task.key==='opening'||task.code==='nhif_household_pending')continue

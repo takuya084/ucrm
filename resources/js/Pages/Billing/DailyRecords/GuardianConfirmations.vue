@@ -4,6 +4,7 @@ import { Link, useForm } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 
 const props = defineProps({
+  focused: Boolean,
   rows: Array,
   children: Array,
   yearMonth: String,
@@ -11,6 +12,7 @@ const props = defineProps({
   pendingOnly: Boolean,
 })
 
+const emit=defineEmits(['done'])
 const labels = {
   confirmed: '確認済み',
   disputed: '内容相違あり',
@@ -32,7 +34,11 @@ const edit = row => {
 }
 const save = () => form.post(route('billing.daily-records.guardian-confirmation'), {
   preserveScroll: true,
-  onSuccess: () => { active.value = null },
+  onSuccess: page => {
+    if(page.props.billingIssue)return
+    active.value = null
+    if(props.focused && page.props.check?.date===form.date && page.props.check.status===form.status)emit('done')
+  },
 })
 const formatWhen = timestamp => new Date(timestamp).toLocaleString('ja-JP', {
   timeZone: 'Asia/Tokyo', dateStyle: 'short', timeStyle: 'short',
@@ -48,11 +54,11 @@ const filterHref = computed(() => route('billing.daily-records.index', {
   <section id="guardian-confirmations" class="scroll-mt-24 rounded-lg border bg-white p-4 sm:p-5" aria-labelledby="guardian-confirmations-title">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h3 id="guardian-confirmations-title" class="font-semibold">実績記録票の保護者確認</h3>
-      <Link :href="filterHref" class="text-sm text-primary-700 underline">
+      <Link v-if="!focused" :href="filterHref" class="text-sm text-primary-700 underline">
         {{ pendingOnly ? '確認済みも表示' : '未確認・再確認が必要な日だけ表示' }}
       </Link>
     </div>
-    <p class="mt-2 text-sm text-gray-700">提供した日の実績記録票を保護者に提示して確認します。方法は、指定権者が認めている取扱いを確認したうえで、実際に使った方法を記録してください。</p>
+    <p v-if="!focused" class="mt-2 text-sm text-gray-700">提供した日の実績記録票を保護者に提示して確認します。方法は、指定権者が認めている取扱いを確認したうえで、実際に使った方法を記録してください。</p>
     <p v-if="!rows.length" class="mt-4 text-sm text-gray-700">
       {{ pendingOnly ? 'この条件で確認が残っている利用日はありません。' : 'この条件で確認する利用日はありません。' }}
     </p>
@@ -104,7 +110,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
             <li v-for="(message, field) in form.errors" :key="field">{{ message }}</li>
           </ul>
           <div class="flex justify-end gap-2">
-            <button type="button" :disabled="form.processing" class="rounded border px-3 py-2" @click="mayLeave() && (active = null)">取り消す</button>
+            <button type="button" :disabled="form.processing" class="rounded border px-3 py-2" @click="mayLeave() && (active = null, focused && $emit('done'))">取り消す</button>
             <button type="submit" :disabled="form.processing || !form.status" class="rounded bg-primary-700 px-3 py-2 font-medium text-white disabled:opacity-50">記録を保存</button>
           </div>
         </form>

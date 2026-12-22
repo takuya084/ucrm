@@ -218,6 +218,22 @@ class BillingBoardTest extends TestCase {
   $this->assertSame($this->ids(),BillingExport::sole()->child_ids);
  }
 
+ public function test_day_review_projects_only_one_child_and_date_and_never_acknowledges_a_view(): void
+ {
+  [$first,$second]=$this->ids();
+  $path='/billing/daily-records?month=2026-07&child_id='.$first.'&guardian_date=';
+  $this->get($path.'2026-06-30')->assertNotFound();
+  $this->get($path.'2026-07-01')->assertInertia(fn($page)=>$page
+    ->component('Billing/DailyRecords/GuardianDay')
+    ->where('child.id',$first)->where('check.date','2026-07-01')->where('check.status','unconfirmed')
+    ->has('records',1)->has('check.history',0)->missing('children')->missing('check.source_hash')->missing('grouped'));
+  $this->assertSame('unconfirmed',$this->guardianRow($first)['status']);
+  $this->recordGuardian($first,'confirmed')->assertRedirect()->assertSessionHasNoErrors();
+  $this->get($path.'2026-07-01')->assertInertia(fn($page)=>$page
+    ->where('check.status','confirmed')->has('check.history',0)->missing('check.guardian'));
+  $this->assertSame('unconfirmed',$this->guardianRow($second)['status']);
+ }
+
  private function guardianRow(int $child): array
  {
   return app(PerformanceGuardianConfirmation::class)->forMonth($this->facility->id,'2026-07',$child,true)->first();

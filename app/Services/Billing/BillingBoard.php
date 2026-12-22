@@ -155,6 +155,7 @@ final class BillingBoard
     'reduction_unready'=>(bool)($reductionDecision['blocking']??false),
     ...($reductionIssue ? ['issue'=>$reductionIssue] : []),
     'resolved_returns'=>$resolved->get($id,collect())->pluck('id')->all(),
+    'guardian_days'=>$checks->filter(fn($check)=>$check['billing_target']||$check['blocks'])->pluck('status','date')->all(),
     'confirmed_days'=>$checks->where('status','confirmed')->pluck('date')->all(),
     'guardian_dispute_date'=>$guardianDispute['date']??null,'guardian_unconfirmed'=>$guardianUnconfirmed,
     'transport_alerts'=>$finalized?0:$transportAlerts->get($id,0),
