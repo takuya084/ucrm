@@ -30,7 +30,7 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
 </script>
 <template>
  <section v-if="work" id="stage-findings" tabindex="-1" class="worklist" data-testid="billing-worklist" :aria-label="w('next')">
-  <div v-if="!groupShown||groupTask.due||groupTask.unverified" class="next" :data-kind="lead?'fix':groupShown?'action':next?.kind||'none'">
+  <div v-if="!groupShown||!groupTask.ids?.length||groupTask.due||groupTask.unverified" class="next" :data-kind="lead?'fix':groupShown?'action':next?.kind||'none'">
    <div class="min-w-0 flex-1">
     <p class="eyebrow">{{w('next')}}</p>
     <template v-if="lead">
@@ -49,7 +49,7 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
      <p class="headline">{{next.title}}</p><p class="meta">{{w('waiting_only')}}</p>
     </template>
     <p v-else-if="next?.kind==='done'" class="headline text-emerald-800">{{doneText||w('done')}}</p>
-    <p v-else-if="previous" class="headline text-slate-700">先に未完了の工程を確認してください</p>
+    <p v-else-if="previous" class="headline text-slate-700">{{w('previous')}}</p>
     <p v-else class="headline text-slate-700">{{w('none')}}</p>
    </div>
    <slot name="action">

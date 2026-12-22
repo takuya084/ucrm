@@ -1439,6 +1439,9 @@ await enableBatch(page)
  await expect(selectChild).toBeChecked();
  await selectAll.uncheck();
  await expect(selectChild).not.toBeChecked();
+ await expect(page.getByTestId('stage-actions')).toHaveCount(0)
+ await page.getByTestId('batch-toggle').click()
+ await expect(page.getByTestId('batch-toggle')).toHaveAttribute('aria-pressed','false')
  await page.setViewportSize(originalViewport);
  await expect(page.getByText('次に行うこと',{exact:true})).toHaveCount(1);
  await boardCloseAndCalculate(page);await expect(page.locator('article[data-progression="ready"]')).toHaveCount(2);await expect(page.locator('article[data-assessment="unknown"]').getByText('照合事項あり',{exact:true})).toHaveCount(1);await expect(page.locator('article[data-progression="ready"]:not([data-assessment])').getByText('照合結果なし',{exact:true})).toHaveCount(1);await expect(page.getByText('提出可',{exact:true})).toHaveCount(0);
@@ -1792,7 +1795,17 @@ test('billing board keeps controls reachable at tablet and zoom widths with keyb
   }
 
   await page.setViewportSize({width: 820, height: 1180});
-  await close.focus();
+  // Selection mode never runs the whole group with no selection.
+  await expect(close).toHaveCount(0)
+  await page.getByTestId('batch-toggle').click()
+  const shortcut=page.getByTestId('skip-to-action')
+  await shortcut.focus()
+  await page.keyboard.press('Enter')
+  await expect(close).toBeFocused()
+  const dock=page.getByTestId('stage-actions')
+  expect(await dock.evaluate(el=>getComputedStyle(el).position)).toBe('sticky')
+  expect(await dock.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1)).toBe(true)
+  expect(await dock.evaluate(el=>!!(document.querySelector('#stage-findings').compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', {name: '実績を締める', exact: true});
   await expect(dialog).toBeVisible();
@@ -1801,7 +1814,9 @@ test('billing board keeps controls reachable at tablet and zoom widths with keyb
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(close).toBeFocused();
-  // The nine stages precede the single recommended action in DOM and focus order.
+  // The nine stages precede the skip button. Its destination follows the findings.
+  await shortcut.focus()
+  await expect(shortcut).toBeFocused()
   for(let i=8;i>=0;i--){
     await page.keyboard.press('Shift+Tab')
     await expect(map.locator('[data-stage]').nth(i)).toBeFocused()
@@ -1819,6 +1834,8 @@ test('billing board keeps controls reachable at tablet and zoom widths with keyb
   await expect(page.getByTestId('billing-stage-filter')).toBeVisible()
   await expect(actual).toHaveAttribute('aria-pressed','true')
   for(let i=1;i<=9;i++)await page.keyboard.press('Tab')
+  await expect(shortcut).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(close).toBeFocused();
   await expect(selectAll).toHaveCount(0)
   await enableBatch(page)
@@ -1989,10 +2006,12 @@ test('future-month closing explains its opening date and disables main, row and 
  await enableBatch(page)
  await child.getByRole('checkbox',{name:'架空配布児童 01を選択',exact:true}).check();
  await expect(child.getByTestId('actual-review')).toHaveCount(0)
- const buttons=page.getByRole('button',{name:'実績を締める',exact:true});await expect(buttons).toHaveCount(2);
+ const buttons=page.getByRole('button',{name:'実績を締める',exact:true});await expect(buttons).toHaveCount(1);
+ await expect(page.getByTestId('stage-actions').getByRole('button',{name:'実績を締める',exact:true})).toBeDisabled()
  for(const button of await buttons.all())await expect(button).toBeDisabled();
  await child.getByRole('button',{name:'実績を確認',exact:true}).click()
- await expect(buttons).toHaveCount(3)
+ await expect(buttons).toHaveCount(2)
+ await expect(child.getByRole('button',{name:'実績を締める',exact:true})).toBeDisabled()
  for(const button of await buttons.all())await expect(button).toBeDisabled()
  await expect(page.getByRole('dialog')).not.toBeVisible();
 });
@@ -2193,7 +2212,7 @@ test('guided ordinary month completes all nine stages with independent payments 
     await child.getByLabel('入金額（累計・円）').fill('100')
     await child.getByLabel('入金日',{exact:true}).fill('2026-08-02')
     await child.locator('form').getByRole('button',{name:'入金を記録',exact:true}).click()
-    await expect(child.locator('[data-column="1"]')).toContainText('○ 100円')
+    await expect(child.locator('[data-column="1"] .value[data-tone="ok"]')).toHaveText('100円')
   }
   await map.locator('[data-stage="grant"]').click()
   for(const i of [1,2]){
@@ -3155,4 +3174,30 @@ test('practice desk keeps blank amounts distinct, resumes and rejects duplicate 
   await cell.press('Enter')
   await cell.press('Enter')
   await expect(cell).toBeFocused()
+})
+
+test('billing dock does not repeat an action after a lost response',async({page})=>{
+ fixture('billing-board')
+ await login(page)
+ await visit(page,'/billing/workflow?month=2026-11','請求ボード')
+ let posts=0
+ await page.route('**/billing/workflow/action',async request=>{
+  posts++
+  await request.abort('timedout')
+ })
+ const dock=page.getByTestId('stage-actions')
+ await dock.getByRole('button',{name:'実績を締める',exact:true}).click()
+ const modal=page.getByRole('dialog')
+ const submit=modal.locator('button[type=submit]')
+ await submit.evaluate(button=>{button.click();button.click()})
+ await expect(modal.getByRole('alert')).toContainText('処理結果を取得できません')
+ await expect(submit).toBeDisabled()
+ await page.keyboard.press('Enter')
+ await expect(modal).toBeVisible()
+ expect(posts).toBe(1)
+ await page.keyboard.press('Escape')
+ await expect(dock).toHaveCount(0)
+ await page.reload()
+ await expect(dock.getByRole('button',{name:'実績を締める',exact:true})).toBeEnabled()
+ expect(posts).toBe(1)
 })
