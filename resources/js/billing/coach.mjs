@@ -36,7 +36,8 @@ export function prerequisite(flow,stage,rows){
  }
  // Prefer a child closest to this step. The individual exceptions stay in the list.
  const first=candidates.sort((a,b)=>path.indexOf(b.key)-path.indexOf(a.key))[0]
- return first?{...map.get(first.key),child:first.row.display_name,finalized:first.row.finalized}:null
+ return first?{...map.get(first.key),child:first.row.display_name,finalized:first.row.finalized,
+  same:candidates.filter(c=>c.key===first.key&&(c.key!=='submission'||!!c.row.finalized===!!first.row.finalized)).length}:null
 }
 const actionFor=t=>t.code==='nhif_decision_code_missing'?'支給決定の区分を修正する':
  ({receipt:'受付結果を記録する',payment:'保護者の入金を確認する',grant:'国保連の入金を確認する',preflight:'請求内容を確認する'})[t.key]||
@@ -104,7 +105,32 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
    acceptance:'受付結果の確認が残っています。',guardian_invoice:'請求書の配布記録がありません。',
    grant:'国保連からの入金を確認します。'
   }[previous.key]
-  return hint([previous.child,reason].filter(Boolean).join('　'),previous.title+'へ戻る',forward(previous))
+  return hint([previous.same>1?previous.child+' ほか'+(previous.same-1)+'名':previous.child,reason].filter(Boolean).join('　'),previous.title+'へ戻る',forward(previous))
  }
  return hint(rows.length?'':'条件に合う児童がいません。')
+}
+
+// Counts describe the full stage, even when the table is searched.
+// A sibling group is one decision. System outages are never counted per day.
+const occurrences=item=>['office','month','household','external'].includes(item.scope)?1:item.count
+export function findingCount(item){
+ const people=item.children?.length||0
+ const count=occurrences(item)
+ return (people?people+'名・':'')+count+'件'
+}
+export function matchingGroup(work,action){
+ if(!work||!action)return
+ if(action.kind==='fix')return action.item
+ const task=action.task
+ if(!task)return
+ return [...work.blocking,...work.advisory,...work.waiting].find(i=>
+  i.children?.some(c=>c.id===task.child&&c.task?.key===task.key))
+}
+export function stageTotal(work){
+ if(!work)return ''
+ const items=[...work.blocking,...work.advisory,...work.waiting]
+ if(!items.length)return ''
+ const people=new Set(items.flatMap(i=>i.children.map(c=>c.id)))
+ const count=items.reduce((n,i)=>n+occurrences(i),0)
+ return '工程全体　'+items.length+'種類・'+count+'件'+(people.size?'（対象 '+people.size+'名）':'')
 }

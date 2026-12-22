@@ -63,3 +63,13 @@ test('payment waits never create a second action and calculation is not human ve
  assert.doesNotMatch(calc.message,/確認済|全員完了/)
  assert.equal(coach(base).button,null)
 })
+
+import {findingCount,matchingGroup,stageTotal} from '../resources/js/billing/coach.mjs'
+test('stage counts distinguish occurrences, sibling decisions, outages and unique children',()=>{
+ const day={scope:'day',count:4,children:[{id:1,task:{key:'guardian:2026-11-01'}},{id:2}]}
+ const work={blocking:[{scope:'household',children:[{id:1},{id:3}],count:1}],advisory:[day,{scope:'external',count:200,children:[]}],waiting:[]}
+ assert.equal(findingCount(day),'2名・4件')
+ assert.equal(stageTotal(work),'工程全体　3種類・6件（対象 3名）')
+ assert.equal(matchingGroup(work,{task:{child:1,key:'guardian:2026-11-01'}}),day)
+ assert.equal(matchingGroup(work,{task:{child:2,key:'guardian:2026-11-01'}}),undefined)
+})

@@ -7,6 +7,8 @@ final class BillingPreflightPresentation
     public static function child(array $row, string $month, array $history): array
     {
         $final = collect($history)->firstWhere('kind', 'finalize');
+        // Match the board: only the latest review of the same basis counts.
+        $review = collect($history)->firstWhere('kind', 'review');
         $result = $row['past'] ? ($final['result'] ?? null) : ['checks' => $row['checks'], 'days' => $row['days']];
         $checks = $result['checks'] ?? [];
         $status = fn (array $findings) => BillingPreflight::level($findings);
@@ -14,6 +16,7 @@ final class BillingPreflightPresentation
 
         return [
             'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'has_result' => $result !== null, 'basis' => $row['basis'],
+            'review_current' => !$row['past'] && $review && hash_equals($row['basis'], $review['basis']),
             'can_record' => !$row['past'] && ($row['days'] || $checks),
             'areas' => collect(BillingGuide::all()['ui']['preflight']['areas'])->map(fn ($label, $area) => [
                 'key' => $area, 'label' => $label, 'level' => $status(array_filter($checks, fn ($check) => $check['area'] === $area)),

@@ -27,7 +27,7 @@ final class BillingWorklist
             if (isset($items[$key])) {
                 $existing = &$items[$key];
                 foreach ($item['children'] as $child) {
-                    $existing['children'][$child['id']] ??= $child;
+                    $existing['children'][$child['id']] ??= ['count' => 0] + $child;
                     $existing['children'][$child['id']]['count'] = ($existing['children'][$child['id']]['count'] ?? 0) + ($child['count'] ?? 1);
                 }
                 $existing['count'] += $item['count'];

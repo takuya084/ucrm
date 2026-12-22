@@ -37,7 +37,8 @@ const save = () => form.post(route('billing.daily-records.guardian-confirmation'
   onSuccess: page => {
     if(page.props.billingIssue)return
     active.value = null
-    if(props.focused && page.props.check?.date===form.date && page.props.check.status===form.status)emit('done')
+    const current=page.props.check ?? page.props.guardianConfirmations?.find(r=>r.child_id===form.child_id&&r.date===form.date)
+    if(props.focused && current?.child_id===form.child_id && current.date===form.date && current.status===form.status)emit('done')
   },
 })
 const formatWhen = timestamp => new Date(timestamp).toLocaleString('ja-JP', {

@@ -495,7 +495,17 @@ function editRecord(row,record,field=null){
  editing[row.child_id]={...record,field,issue,missingTime:field && !record[field] && issues.length===1,originalSchool:record.school_day,token:row.token,check_in_time:record.check_in_time?.slice(0,5)||'',check_out_time:record.check_out_time?.slice(0,5)||'',school_day:record.school_day==null?'':record.school_day?'1':'0',shortening_reason:record.billing_context?.shortening_reason||'none'}
  initialEdit=JSON.stringify(editing[row.child_id])
  if(!field)capture(row,null,0)
- nextTick(()=>locate((field||'check_in_time')+'-'+row.child_id))
+ nextTick(()=>{
+  const id=(field||'check_in_time')+'-'+row.child_id
+  locate(id,false)
+  requestAnimationFrame(()=>{
+   const input=document.getElementById(id)
+   if(!input||input!==document.activeElement)return
+   const box=input.getBoundingClientRect()
+   if(box.top<0||box.bottom>innerHeight||document.elementFromPoint(box.left+8,box.top+10)!==input)
+    input.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})
+  })
+ })
 }
 function lockedTime(record,key){
  return !!record.field && record.field!==key && record.missingTime && !!record[key]
@@ -647,12 +657,13 @@ const tip=computed(()=>coach(coachContext.value))
        </form>
        <form v-else-if="editing[row.child_id]" class="space-y-3" @submit.prevent="saveRecord(row)"><p class="text-sm font-semibold">{{row.display_name}}　{{String(editing[row.child_id].date).slice(0,10)}}{{t('ui_64a8d95aa3')}}</p>
         <p v-if="editing[row.child_id].issue" class="font-medium text-amber-950">{{editing[row.child_id].issue.title}}　{{editing[row.child_id].issue.detail}}</p>
-        <p>{{t('plan_form')}}</p>
+
         <div class="grid gap-3 sm:grid-cols-3"><label v-if="!editing[row.child_id].field" class="text-xs">{{t('ui_26e2b1e769')}}<select v-model="editing[row.child_id].status" class="mt-1 block w-full rounded border-slate-300 text-sm"><option value="attended">{{t('ui_2d2c07e090')}}</option><option value="absent">{{t('ui_80497d75f0')}}</option><option value="absent_notice">{{t('ui_1e0f726278')}}</option><option value="cancel">{{t('ui_2cd0f3be87')}}</option></select></label><label class="text-xs">{{t('ui_8229eb8028')}}<TimeInput :disabled="lockedTime(editing[row.child_id],'check_in_time')" :id="'check_in_time-'+row.child_id" :aria-label="t('ui_8229eb8028')" v-model="editing[row.child_id].check_in_time" /></label><label class="text-xs">{{t('ui_b9e967f9e1')}}<TimeInput :disabled="lockedTime(editing[row.child_id],'check_out_time')" :id="'check_out_time-'+row.child_id" :aria-label="t('ui_b9e967f9e1')" v-model="editing[row.child_id].check_out_time" /></label></div><template v-if="!editing[row.child_id].field"><label v-if="row.service_type!=='jidou'"  class="block text-xs">{{t('ui_20cd6d0fc6')}}<select v-model="editing[row.child_id].school_day" :aria-label="t('ui_ce4d0f2d34')" class="ml-2 rounded border-slate-300 text-sm"><option value="">{{t('ui_6213305916')}}</option><option value="1">{{t('ui_f8bc856ca9')}}</option><option value="0">{{t('ui_1bc1676e5f')}}</option></select></label><label class="block text-xs">{{t('ui_0dbddb63db')}}<select v-model="editing[row.child_id].shortening_reason" class="ml-2 rounded border-slate-300 text-sm"><option value="none">{{t('ui_74adf338ef')}}</option><option value="user">{{t('ui_00e6b5de4c')}}</option><option value="school">{{t('ui_9e2c82ca8d')}}</option><option value="traffic">{{t('ui_9fe163d394')}}</option><option value="facility">{{t('ui_902ad15dd1')}}</option></select></label><div class="flex flex-wrap gap-4 text-sm"><label><input v-model="editing[row.child_id].billing_target" type="checkbox" /> {{t('ui_3b63eac383')}}</label><label><input v-model="editing[row.child_id].pickup_done" type="checkbox" /> {{t('ui_99b30edead')}}</label><label><input v-model="editing[row.child_id].dropoff_done" type="checkbox" /> {{t('ui_05f2be09d8')}}</label></div></template>
         <p class="text-sm">{{t('work_origin')}}</p>
         <button type="submit" :disabled="busy" class="rounded bg-blue-800 px-4 py-3 text-sm font-semibold text-white">{{t('ui_899855573a')}}</button>
         <button type="button" :disabled="busy" class="min-h-[44px] px-2 underline" @click="returnToRow(row)">{{t('work_cancel')}}</button>
        </form>
+       <DaySheet v-if="editing[row.child_id]" :reading="editing[row.child_id].date" :row="row" :board="board" />
        <button :id="'execute-'+row.child_id"  v-if="!batch&&!editing[row.child_id] && row.action==='close'"  type="button" :disabled="busy||(row.action==='close'&&!board.close_available)" :aria-describedby="row.action==='close'&&!board.close_available?'close-availability':undefined" class="rounded border bg-white px-3 py-2 text-sm text-blue-800 disabled:cursor-not-allowed disabled:opacity-50" @click="start(row.action,[row.child_id])">{{labels[row.action]}}</button>
       </section>
        <button :id="'execute-'+row.child_id"  v-if="!editing[row.child_id] && keyNow==='calculation'&&row.action==='calculate'"  type="button" :disabled="busy||(row.action==='close'&&!board.close_available)" :aria-describedby="row.action==='close'&&!board.close_available?'close-availability':undefined" class="rounded border bg-white px-3 py-2 text-sm text-blue-800 disabled:cursor-not-allowed disabled:opacity-50" @click="start(row.action,[row.child_id])">{{labels[row.action]}}</button>
@@ -687,6 +698,7 @@ const tip=computed(()=>coach(coachContext.value))
     </article>
     <section v-if="review && review.row.child_id===row.child_id && !expanded" id="review-result" tabindex="-1" role="status" class="border-l-4 border-teal-700 bg-teal-50 px-3 py-2 text-sm">
      <h3 class="font-semibold">{{review.row.display_name}}　{{t(review.saved?'work_saved':'work_rechecked')}}</h3>
+     <p v-if="review.source">{{t('review_location',{source:t('source_'+review.source)})}}</p>
      <p v-if="review.cleared.length">{{t('work_cleared')}}　{{review.cleared.join(' / ')}}</p>
      <p v-if="review.pending.length">{{t('work_pending')}}　{{review.pending.join(' / ')}}</p>
      <div v-if="workFor(review.row).length">
@@ -803,6 +815,7 @@ const tip=computed(()=>coach(coachContext.value))
    </div>
    <section v-if="operation==='prepare'&&(prepareChecks.length||targetUnverified)" data-testid="prepare-check" class="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
     <h3 class="font-semibold">{{w('check')}}</h3>
+    <p v-if="targets.some(r=>r.reviewed)">{{w('purpose_ack')}}</p>
     <ul v-if="prepareChecks.length" class="mt-1 list-disc space-y-0.5 pl-5"><li v-for="item in prepareChecks" :key="item.key">{{item.text}}</li></ul>
     <Link :href="route('billing.board.preflight',{month:board.month,child_id:targets.length===1?targets[0].child_id:undefined})" class="mt-1 inline-block text-blue-900 underline">{{w('check_open')}}</Link>
     <label v-if="targetUnverified" class="mt-2 flex min-h-[44px] items-center gap-2 font-medium"><input v-model="acknowledged" type="checkbox" required /> {{w('ack',{count:targetUnverified})}}</label>

@@ -142,7 +142,8 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
             </ul>
             <button type="button" class="py-2 text-blue-800" :aria-expanded="showAll" @click="showAll=!showAll">{{showAll?'指摘のある分野のみ':'全分野を見る'}}</button>
           </section>
-          <form v-if="selected.can_record" class="space-y-2 rounded-lg border bg-white p-4" @submit.prevent="record">
+          <p v-if="selected.review_current" role="status" class="py-3 text-sm text-emerald-900">同じ内容の照合は記録済みです。残っている指摘を確認してください。</p>
+          <form v-else-if="selected.can_record" class="space-y-2 rounded-lg border bg-white p-4" @submit.prevent="record">
             <p class="text-sm text-slate-700">照合した履歴を残します。未解決の指摘は残ります。</p>
             <p v-if="form.errors.preflight" role="alert" class="text-sm text-red-900">{{ form.errors.preflight }}</p>
             <button type="submit" :disabled="form.processing" class="rounded bg-blue-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{{ copy.record }}</button>

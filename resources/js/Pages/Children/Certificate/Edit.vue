@@ -111,7 +111,10 @@ const statusColor = {
 
           <form @submit.prevent="update" @invalid.capture="full=true" class="space-y-5">
             <div v-if="!full" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p class="w-full font-medium">保存先　{{child.name}}の受給者証 ／ {{form.municipality||'市町村未登録'}}</p>
               <span>有効期間　{{form.valid_from||'—'}} 〜 {{form.valid_to||'—'}}</span>
+              <span>支給量 {{certificate.monthly_limit??'未登録'}}日　上限月額 {{certificate.copayment_cap_monthly==null?'未登録':certificate.copayment_cap_monthly+'円'}}</span>
+              <ul class="w-full"><li v-for="c in contracts" :key="c.id">契約　{{c.contract_start_date}} 〜 {{c.contract_end_date||'終了日なし'}}　{{c.contracted_amount??'—'}}日</li></ul>
               <button type="button" class="min-h-[44px] text-blue-900 underline" @click="full=true">受給者証の全項目と契約を表示</button>
             </div>
             <div v-show="full" class="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -166,6 +166,11 @@ export function useBoardVisit(props, {batch,expanded,filter,stageFilter,search,f
       focusId.value=saved.focus
       selected.value=[]
       report(saved.work,false)
+      if(result.value){
+        const type=saved.taskKey?.split(':')[0]
+        result.value.source=saved.target==='certificate-decision_service_code'?'certificate':
+          ['record','missing','guardian','return','claim','cap'].includes(type)?type:null
+      }
       nextTick(()=>requestAnimationFrame(()=>{
         // Never silently expand a previously selected set or reuse a changed row.
         if(saved.selection?.length&&saved.selection.every(item=>props.board.rows.some(r=>r.child_id===item.id&&r.token===item.token&&document.getElementById('row-'+item.id)))){

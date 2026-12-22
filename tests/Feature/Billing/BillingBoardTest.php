@@ -840,6 +840,7 @@ class BillingBoardTest extends TestCase {
   if(!$guardian)$guardian=array_values(array_filter($this->worklist()['actual']['advisory'],fn($i)=>$i['title']==='保護者の実績確認が未記録'));
   $this->assertCount(1,$guardian);
   $this->assertCount(3,$guardian[0]['children']);
+  $this->assertSame([1,1,1],array_column($guardian[0]['children'],'count'));
   $this->assertFalse($guardian[0]['blocks']);
   $this->assertStringContainsString('guardian=pending',$guardian[0]['action']['href']);
   // 未確認は児童ごとに 保護者確認1・送迎の請求未連結2・児童に紐づく減算1 = 4件 × 3名。

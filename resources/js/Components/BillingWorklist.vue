@@ -1,24 +1,16 @@
 <script setup>
 // Per-stage work list. Grouping, status and order come from PHP BillingWorklist; this component only renders and navigates.
+import {findingCount,matchingGroup,stageTotal} from '@/billing/coach.mjs'
 import {computed,ref} from 'vue'
 const props=defineProps({tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
-// Preserve all causes except the exact operation already shown above.
-const covered=item=>{
- const action=props.tip?.action
- if(action?.kind==='fix'&&item===action.item&&item.children?.length<=3)return true
- if(action?.kind==='task'&&item.children?.length===1&&item.children[0].count===1){
-  const child=item.children[0]
-  return child.id===action.task.child&&child.task?.key===action.task.key
- }
- return false
-}
-const representsDay=item=>props.tip?.action?.task?.key.startsWith('guardian:')&&item.action?.task?.key.startsWith('guardian:')&&!item.blocks&&item.status==='confirm'
+const primary=computed(()=>matchingGroup(props.work,props.tip?.action))
+const covered=item=>item===primary.value && item.children.length<=1 && item.count===1
 const sections=computed(()=>[
  ['blocking',props.work.blocking.filter(i=>!covered(i))],
- ['advisory',props.work.advisory.filter(i=>i.status!=='system'&&!representsDay(i))],
+ ['advisory',props.work.advisory.filter(i=>i.status!=='system'&&!covered(i))],
  ['system',props.work.advisory.filter(i=>i.status==='system')],
  ['waiting',props.work.waiting]
 ].filter(([,list])=>list.length))
@@ -34,11 +26,12 @@ function run(item,child=null){
  if(action.href)return emit('visit',action.href,item)
  if(action.task)return emit('begin',action.task)
 }
-// Up to three children are named; more are counted and listed on demand.
-const subject=item=>item.children?.length>3?w('children',{count:item.children.length}):item.subject
+// Keep each child’s own destination when a group spans multiple children.
+const subject=item=>findingCount(item)
 </script>
 <template>
  <section v-if="work" id="stage-findings" tabindex="-1" class="worklist" data-testid="billing-worklist" :aria-label="w('advisory')">
+  <p v-if="stageTotal(work)" data-testid="finding-total" class="text-sm font-medium text-slate-700" role="status">{{stageTotal(work)}}</p>
   <slot/>
   <p v-if="showGroup&&groupTask?.due" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
@@ -49,13 +42,13 @@ const subject=item=>item.children?.length>3?w('children',{count:item.children.le
      <span class="chip" :data-status="item.status">{{w('status.'+item.status)}}</span>
      <span class="title">{{item.title}}</span>
      <span class="subject">
-      <button v-if="item.children?.length>3" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
-      <template v-else>{{item.subject}}</template>
+      <button v-if="item.children.length>3 || (item.children.length>1 && item.children.some(c=>c.task))" :aria-label="item.title+'　'+subject(item)" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
+      <template v-else>{{item.subject}}<span v-if="item.children.length&&item.count>1">{{findingCount(item)}}</span></template>
       <span v-if="item.subject!==w('scope.'+item.scope)" class="scope">{{w('scope.'+item.scope)}}</span>
      </span>
-     <button v-if="item.action&&item!==tip?.action?.item&&(!item.action.household||canReviewHousehold)" type="button" class="act" :disabled="disabled" @click="run(item)">{{item.action.label}}</button>
+     <button v-if="item.action&&item!==primary&&(!item.action.household||canReviewHousehold)" type="button" class="act" :disabled="disabled" @click="run(item)">{{item.action.label}}</button>
      <ul v-if="openKey===item.key" class="children">
-      <li v-for="child in item.children" :key="child.id"><button type="button" class="link" :disabled="disabled||!child.task&&!item.action||item.action?.household&&!canReviewHousehold" @click="run(item,child)">{{child.name}}<span v-if="child.count>1" class="text-slate-500"> · {{w('days',{count:child.count})}}</span></button></li>
+      <li v-for="child in item.children" :key="child.id"><button type="button" class="link" :disabled="disabled||!item.action||item.action?.household&&!canReviewHousehold" @click="run(item,child)">{{child.name}}<span v-if="child.count>1" class="text-slate-500"> · {{findingCount({count:child.count})}}</span></button></li>
      </ul>
     </li>
    </ul>
