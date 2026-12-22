@@ -2147,6 +2147,8 @@ test('guided guardian check returns from the selected day with search and stage 
   await expect(row.locator('[data-task="guardian:2026-11-30"]')).toHaveCount(0)
   await expect(page.locator('#review-result')).toContainText('解消した課題')
   await expect(page.locator('#review-result')).toContainText('2026-11-30 保護者')
+  await expect(page.locator('#review-result')).toContainText('月別の利用実績・保護者確認')
+  await expect(page.getByTestId('review-next')).not.toBeEmpty()
   await expect(search).toHaveValue('児童 02')
   await expect(page.getByTestId('billing-stage-filter')).toBeVisible()
   await expect(row.getByTestId('actual-review')).toHaveCount(0)

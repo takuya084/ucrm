@@ -552,6 +552,18 @@ const coachContext=computed(()=>({stage:stage.value,board:props.board,work:props
  next:nextStage.value,previous:backStage.value,editing:isEditing.value,labels,
  batch:batch.value,selected:selectedRows.value,options:batchOptions.value}))
 const tip=computed(()=>coach(coachContext.value))
+// The first executable command can differ from the next review. Never
+// advertise it as the next step when the guide points to another child.
+const afterReview=computed(()=>{
+ const {action,button,message}=tip.value
+ if(action?.kind==='task'){
+  const child=props.board.rows.find(r=>r.child_id===action.task.child)
+  return [child?.display_name,action.task.title||button].filter(Boolean).join('　')
+ }
+ if(button||message)return button||message
+ if(action?.kind==='dock')return groupTask.value?.title||stage.value.title
+ return complete.value?nextStage.value?.title||t('plan_finished'):stage.value.title
+})
 </script>
 <template>
  <Head :title="t('ui_a0efb84a65')" />
@@ -707,7 +719,7 @@ const tip=computed(()=>coach(coachContext.value))
      <p v-else>{{t('work_none')}}</p>
      <p v-if="keyNow==='actual'&&!board.close_available">{{board.close_from}}　{{t('work_date')}}</p>
      <p v-if="keyNow==='submission'&&review.row.reviewed" >{{t('plan_history')}}</p>
-     <p class="font-semibold">{{t('work_next')}}　{{current?.name}} {{current?.title||stageTasks(review.row,keyNow)[0]?.title||(complete?nextStage?.title:stage.title)||t('sheet_back')}}</p>
+     <p class="font-semibold">{{t('work_next')}}　<span data-testid="review-next">{{afterReview}}</span></p>
     </section>
 </template>
     <p v-if="!rows.length" class="px-4 py-6 text-center text-sm">{{t(!scoped.length?'sheet_no':filter==='attention'?'ui_7998b81c43':'ui_0efb883884')}}</p>
