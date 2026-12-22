@@ -7,7 +7,14 @@ const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
 const primary=computed(()=>matchingGroup(props.work,props.tip?.action))
-const covered=item=>item===primary.value && item.children.length<=1 && item.count===1
+function covered(item){
+ if(item!==primary.value)return false
+ // The agenda identifies the household or gives the count of pending days.
+ // The individual day links stay in the child table.
+ return item.scope==='household'||(item.children.length<=1&&item.count===1)
+  ||(item.scope==='day'&&props.tip.action?.task?.key?.startsWith('guardian:'))
+}
+const summary=computed(()=>stageTotal(props.work))
 const sections=computed(()=>[
  ['blocking',props.work.blocking.filter(i=>!covered(i))],
  ['advisory',props.work.advisory.filter(i=>i.status!=='system'&&!covered(i))],
@@ -31,7 +38,7 @@ const subject=item=>findingCount(item)
 </script>
 <template>
  <section v-if="work" id="stage-findings" tabindex="-1" class="worklist" data-testid="billing-worklist" :aria-label="w('advisory')">
-  <p v-if="stageTotal(work)" data-testid="finding-total" class="text-sm font-medium text-slate-700" role="status">{{stageTotal(work)}}</p>
+  <p v-if="summary" data-testid="finding-total" class="text-sm font-medium text-slate-700" role="status">{{summary}}</p>
   <slot/>
   <p v-if="showGroup&&groupTask?.due" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">

@@ -72,7 +72,9 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
   if(first){
    const {row,task}=first
    const reason=task.item?.blocking||task.critical?'請求確定前に保護者と内容を確認します。':'締めても保護者の確認は残ります。'
-   return hint(named(row,task.title)+'。'+reason,'保護者の確認を記録する',{kind:'task',task})
+   const group=matchingGroup(work,{task})
+   const count=group?.count>1?'（'+findingCount(group)+'）':''
+   return hint(named(row,task.title)+count+'。'+reason,'保護者の確認を記録する',{kind:'task',task})
   }
   if(!board.close_available&&rows.some(r=>r.action==='close'))return hint(board.close_notice)
  }
@@ -123,12 +125,12 @@ export function matchingGroup(work,action){
  if(action.kind==='fix')return action.item
  const task=action.task
  if(!task)return
- return [...work.blocking,...work.advisory,...work.waiting].find(i=>
+ return [...(work.blocking||[]),...(work.advisory||[]),...(work.waiting||[])].find(i=>
   i.children?.some(c=>c.id===task.child&&c.task?.key===task.key))
 }
 export function stageTotal(work){
  if(!work)return ''
- const items=[...work.blocking,...work.advisory,...work.waiting]
+ const items=[...(work.blocking||[]),...(work.advisory||[]),...(work.waiting||[])]
  if(!items.length)return ''
  const people=new Set(items.flatMap(i=>i.children.map(c=>c.id)))
  const count=items.reduce((n,i)=>n+occurrences(i),0)
