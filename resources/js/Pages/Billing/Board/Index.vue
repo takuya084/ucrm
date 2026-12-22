@@ -2,6 +2,7 @@
 import {useBillingDraft} from '@/billing/useBillingDraft'
 import {billingText} from '@/billing/text'
 import BillingCheckGuide from '@/Components/BillingCheckGuide.vue'
+import {coach} from '@/billing/coach.mjs'
 import Coach from '@/Components/BillingCoach.vue'
 import StageCells from '@/Components/BillingStageCells.vue'
 import {conflicts,columns,stageTasks,actionStage,dayColumn,taskLabel} from '@/billing/stageSheet.mjs'
@@ -555,6 +556,7 @@ const coachContext=computed(()=>({stage:stage.value,board:props.board,work:props
  rows:rows.value,group:groupTask.value&&visibleTask(groupTask.value)?groupTask.value:null,
  next:nextStage.value,previous:backStage.value,editing:isEditing.value,labels,
  batch:batch.value,selected:selectedRows.value,options:batchOptions.value}))
+const tip=computed(()=>coach(coachContext.value))
 </script>
 <template>
  <Head :title="t('ui_a0efb84a65')" />
@@ -588,7 +590,7 @@ const coachContext=computed(()=>({stage:stage.value,board:props.board,work:props
      </template>
     </div>
     <Link v-if="lastVisit&&!resumeStage&&!focusedRow&&(lastVisit.month!==board.month||lastVisit.key!==keyNow)" class="inline-block py-2 text-sm text-blue-900 underline" :href="route('billing.workflow.index',{month:lastVisit.month,resume_stage:lastVisit.key})">{{t('coach_resume',{month:lastVisit.month,stage:board.flow.find(s=>s.key===lastVisit.key)?.title})}}</Link>
-    <Coach :context="coachContext" :detail="guideDetail" :disabled="busy||outcomeUnknown||!board.available" @follow="follow"/>
+    <Coach :tip="tip" :stage="stage" :detail="guideDetail" :disabled="busy||outcomeUnknown||!board.available" @follow="follow"/>
     <div v-if="!focusedRow" class="flex flex-wrap items-center justify-between gap-2 py-2"><nav :aria-label="t('ui_343fd6093d')" class="flex flex-wrap gap-1"><button v-for="(label,key) in filters" :key="key" type="button" :aria-pressed="filter===key" class="min-h-[2.75rem] rounded-md px-3 py-2 text-sm" :class="filter===key?'border-b-2 border-blue-700 font-semibold text-blue-800':'text-slate-600 hover:bg-slate-50'" :disabled="isEditing" @click="returnedId=null;clearDraft();expanded=null;review=null;filter=key">{{label}} <span class="ml-1 text-xs">{{counts[key]}}</span></button></nav><label class="ml-auto text-sm"><span class="sr-only">{{t('ui_639969ccf4')}}</span><input :disabled="isEditing" v-model="search" :placeholder="t('ui_639969ccf4')" type="search" class="w-44 rounded-md border-slate-300 text-sm" /></label>
      <button v-if="selectable.length && !focusedRow" data-testid="batch-toggle" type="button" :aria-pressed="batch" :disabled="isEditing" class="billing-secondary" @click="toggleBatch">{{t(batch?'plan_exit':'plan_batch')}}</button>
     </div>
@@ -730,7 +732,7 @@ const coachContext=computed(()=>({stage:stage.value,board:props.board,work:props
      <template v-else>
       <button v-if="board.worklist?.stages?.[keyNow]?.blocking?.length" type="button" class="text-red-800 underline" @click="locate('stage-findings')">{{w('blocking')}} {{board.worklist.stages[keyNow].blocking.length}}</button>
       <span v-if="groupTask?.ids?.length&&visibleTask(groupTask)">{{t(groupTask.ids.length===scoped.length?'coach_all':'focus_target',{count:groupTask.ids.length})}}</span>
-      <button v-if="groupTask && visibleTask(groupTask) && !batch" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg px-4 py-2 font-bold disabled:opacity-50" :class="lead?'border border-slate-300 bg-white text-blue-900':'bg-blue-800 text-white'" @click="begin(groupTask)">{{groupTask.button}}</button>
+      <button v-if="groupTask && visibleTask(groupTask) && !batch" :data-testid="groupTask===current?'start-current':undefined" :disabled="busy||isEditing||!board.available" type="button" class="min-h-[44px] rounded-lg px-4 py-2 font-bold disabled:opacity-50" :class="lead||tip.action?.kind!=='dock'?'border border-slate-400 bg-white text-blue-900':'bg-blue-800 text-white'" @click="begin(groupTask)">{{groupTask.button}}</button>
       <button v-else-if="!batch&&keyNow==='actual'&&!board.close_available&&scoped.some(r=>r.action==='close')" type="button" disabled aria-describedby="close-availability" class="min-h-[44px] rounded-lg border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-bold text-slate-600">{{labels.close}}</button>
       <template v-else-if="groupTask&&!focusedRow">
        <span>{{t('dock_filtered')}}</span>

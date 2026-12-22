@@ -47,7 +47,7 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
  const blockers=work?.blocking??[]
  const remaining=rows.flatMap(row=>stageTasks(row,key).map(task=>({row,task})))
  const urgent=remaining.find(({task})=>!task.wait&&task.code!=='nhif_household_pending'&&(task.critical||task.item?.kind==='fix'||task.mode==='issue'))
- if(urgent)return hint(named(urgent.row,urgent.task.title),'該当箇所へ',{kind:'task',task:urgent.task})
+ if(urgent)return hint(named(urgent.row,urgent.task.short||urgent.task.title),'該当箇所へ',{kind:'task',task:urgent.task})
  if(blockers.length){
   const first=blockers[0]
   return hint([first.children?.length>3?first.children.length+'名':first.subject,first.title].filter(Boolean).join('　'),first.action?'対応を始める':'確認箇所へ',first.action?{kind:'fix',item:first}:{kind:'findings'})
