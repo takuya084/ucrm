@@ -262,6 +262,7 @@ function setDetail(detail){if(isEditing.value||busy.value)return;router.patch(ro
 const selectedRows=computed(()=>props.board.rows.filter(r=>selected.value.includes(r.child_id)))
 const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&!r.guardian_dispute_date&&!r.reduction_unready&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
 const conflictsInTargets=computed(()=>targets.value.flatMap(r=>r.actual.snapshot[0].filter(d=>conflicts(d).length).map(d=>r.display_name+'　'+d.date+'　'+conflicts(d).join(' ／ '))))
+const showExcluded=ref(false)
 const excluded=computed(()=>operation.value==='close'?scoped.value.filter(r=>!targets.value.some(t=>t.child_id===r.child_id)):[])
 const missingEvidence=computed(()=>targets.value.reduce((sum,row)=>sum+Number(row.guardian_unconfirmed||0),0))
 const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
@@ -317,6 +318,7 @@ function start(action,ids,extra={}){
  acknowledged.value=false
  targetQuery.value='';localError.value='';operation.value=action;targets.value=props.board.rows.filter(r=>ids.includes(r.child_id));data.reason='';data.reference='';data.export_id=extra.export_id||'';data.amount=targets.value[0]?.insurance||0
  dialogOriginal=JSON.stringify(data)
+ showExcluded.value=false
  nextTick(()=>dialog.value.showModal())
 }
 function submit(){
@@ -806,8 +808,8 @@ const tip=computed(()=>coach(coachContext.value))
    <div v-if="operation!=='close'&&!['deliver','proxy'].includes(operation)" class="text-sm max-h-32 overflow-auto" tabindex="0"><div v-for="r in targetList" :key="r.child_id">{{r.display_name}}</div></div>
    <p v-if="operation==='release'" class="text-sm">{{targets.map(r=>r.reason).join(' ／ ')}}</p>
    <p v-if="operation==='hold'||omitted.length"  class="border-l-4 border-amber-700 bg-amber-50 p-2 text-sm">{{t('work_hold_impact')}}</p>
-   <details v-if="excluded.length" class="text-sm"><summary class="cursor-pointer py-2">{{t('coach_except',{count:excluded.length})}}</summary>
-    <ul class="max-h-32 overflow-auto" tabindex="0"><li v-for="r in excluded" :key="r.child_id">{{r.display_name}}　{{r.action==='close'?t('coach_unselected'):r.label||r.reason}}</li></ul>
+   <details v-if="excluded.length" :open="showExcluded" @toggle="showExcluded=$event.currentTarget.open" class="text-sm"><summary class="cursor-pointer py-2">{{t('coach_except',{count:excluded.length})}}</summary>
+    <ul v-if="showExcluded" class="max-h-32 overflow-auto" tabindex="0"><li v-for="r in excluded" :key="r.child_id">{{r.display_name}}　{{r.action==='close'?t('coach_unselected'):r.label||r.reason}}</li></ul>
    </details>
    <div v-if="conflictsInTargets.length&&['close','calculate','prepare'].includes(operation)" role="alert" class="border-l-4 border-red-700 pl-2 text-red-900">
     <p>{{t('coach_conflict')}}</p><ul class="max-h-32 overflow-auto" tabindex="0"><li v-for="item in conflictsInTargets" :key="item">{{item}}</li></ul>
