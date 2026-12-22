@@ -17,6 +17,9 @@ const props = defineProps({
   linkedExternalIds:  { type: Array, default: () => [] },
 })
 
+// Only a direct billing inspection starts with the decision field.
+const focusDecision=inspection&&!!props.billingReturnMonth&&window.location.hash==='#certificate-decision_service_code'
+const full=ref(!focusDecision)
 const t=key=>billingText(props.billingGuide,key)
 
 const form = reactive({
@@ -42,7 +45,8 @@ const form = reactive({
 const update = () => {
   router.patch(
     route('children.certificates.update', { child: props.child.id, certificate: props.certificate.id,...(props.billingReturnMonth?{billing_month:props.billingReturnMonth,inspection:inspection?1:undefined}:{}) }),
-    form
+    form,
+    { onError:()=>{full.value=true} }
   )
 }
 
@@ -105,8 +109,12 @@ const statusColor = {
         <div class="bg-white border border-gray-200 sm:rounded-lg p-6">
           <BreezeValidationErrors class="mb-4" />
 
-          <form @submit.prevent="update" class="space-y-5">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <form @submit.prevent="update" @invalid.capture="full=true" class="space-y-5">
+            <div v-if="!full" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>有効期間　{{form.valid_from||'—'}} 〜 {{form.valid_to||'—'}}</span>
+              <button type="button" class="min-h-[44px] text-blue-900 underline" @click="full=true">受給者証の全項目と契約を表示</button>
+            </div>
+            <div v-show="full" class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label :class="labelClass">受給者証番号</label>
                 <input id="certificate-certificate_number" v-model="form.certificate_number" type="text" :class="inputClass" />
@@ -149,8 +157,8 @@ const statusColor = {
             <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mt-2">請求設定</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label :class="labelClass">サービス種別</label>
-                <select v-model="form.service_type" :class="inputClass" @change="form.decision_service_code=''">
+                <label for="certificate-service-type" :class="labelClass">サービス種別</label>
+                <select id="certificate-service-type" v-model="form.service_type" :class="inputClass" @change="form.decision_service_code=''">
                   <option value="">未設定</option>
                   <option value="houday">放課後等デイサービス</option>
                   <option value="jidou">児童発達支援</option>
@@ -164,6 +172,9 @@ const statusColor = {
                 </select>
                 <p class="text-xs text-gray-500 mt-1">{{ t('decision_code_help') }}</p>
               </div>
+            </div>
+            <div v-show="full" class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label :class="labelClass">市区町村コード（6桁）</label>
                 <input id="certificate-municipality_code" v-model="form.municipality_code" type="text" maxlength="6" :class="inputClass" placeholder="例：131130" />
@@ -225,13 +236,14 @@ const statusColor = {
               </div>
             </div>
 
-            <div class="flex justify-between pt-4 border-t">
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-4 border-t">
               <button
                 type="button"
-                @click="destroy"
+                v-if="full" @click="destroy"
                 class="px-4 py-2 text-sm border border-red-300 text-red-500 rounded-md hover:bg-red-50"
               >削除</button>
-              <div class="flex gap-3">
+              <div class="ml-auto flex flex-wrap gap-3">
                 <Link :href="returnUrl" class="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50">
                   キャンセル
                 </Link>
@@ -243,7 +255,7 @@ const statusColor = {
           </form>
         </div>
 
-        <section id="certificate-contracts" class="bg-white border border-gray-200 sm:rounded-lg p-6 mt-6" aria-labelledby="certificate-contracts-title">
+        <section v-show="full" id="certificate-contracts" class="bg-white border border-gray-200 sm:rounded-lg p-6 mt-6" aria-labelledby="certificate-contracts-title">
           <div class="flex items-center justify-between border-b pb-2">
             <h3 id="certificate-contracts-title" class="text-base font-semibold text-gray-800">{{ t('contract_title') }}</h3>
             <button v-if="!editingContract" type="button" @click="openContract()" class="px-3 py-1.5 text-sm border border-primary-300 text-primary-700 rounded-md hover:bg-primary-50">{{ t('contract_add') }}</button>
