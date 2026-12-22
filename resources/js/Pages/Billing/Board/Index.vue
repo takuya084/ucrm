@@ -260,7 +260,7 @@ function selectStage(key){
 function setDetail(detail){if(isEditing.value||busy.value)return;router.patch(route('billing.board.guide-mode'),{detail},{preserveScroll:true,preserveState:true})}
 const selectedRows=computed(()=>props.board.rows.filter(r=>selected.value.includes(r.child_id)))
 const omitted=computed(()=>operation.value==='prepare'?props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&!r.cap_allocation_review&&!r.guardian_dispute_date&&!r.reduction_unready&&r.state!=='no_claim'&&r.action!=='prepare'&&!targets.value.some(t=>t.child_id===r.child_id)):[])
-const conflictsInTargets=computed(()=>targets.value.flatMap(r=>r.actual.snapshot[0].filter(d=>conflicts(d).length).map(d=>r.display_name+'　'+d.date+'　'+conflicts(d).join('・'))))
+const conflictsInTargets=computed(()=>targets.value.flatMap(r=>r.actual.snapshot[0].filter(d=>conflicts(d).length).map(d=>r.display_name+'　'+d.date+'　'+conflicts(d).join(' ／ '))))
 const excluded=computed(()=>operation.value==='close'?scoped.value.filter(r=>!targets.value.some(t=>t.child_id===r.child_id)):[])
 const missingEvidence=computed(()=>targets.value.reduce((sum,row)=>sum+Number(row.guardian_unconfirmed||0),0))
 const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
