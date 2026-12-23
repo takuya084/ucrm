@@ -1,5 +1,6 @@
 <script setup>
-import HugBird from '@/Components/HugBird.vue'
+import HugWordmark from '@/Components/HugWordmark.vue'
+import SchoolDino from '@/Components/SchoolDino.vue'
 
 import '../../css/billing.css'
 import {useReturnBar} from '@/billing/boardVisit'
@@ -24,7 +25,7 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
   <div :class="{'billing-ui': $page.component.startsWith('Billing/') || boardReturn}" :data-page="$page.component" class="workspace-shell min-h-screen bg-gray-50 text-gray-900">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:p-3">本文へ移動</a>
     <aside class="workspace-sidebar hidden lg:flex fixed inset-y-0 left-0 w-60 bg-white border-r border-gray-200 flex-col">
-      <Link :href="route('dashboard')" class="workspace-brand block border-b px-6 py-5 text-xl font-extrabold text-primary-700"><HugBird class="hug-logo"/>ハグくむ</Link>
+      <Link :href="route('dashboard')" class="workspace-brand block border-b px-6 py-5 text-xl font-extrabold text-primary-700"><SchoolDino portrait class="hug-logo"/><HugWordmark /></Link>
       <div class="overflow-y-auto flex-1"><WorkspaceNavigation /></div>
     </aside>
     <div class="lg:pl-60">

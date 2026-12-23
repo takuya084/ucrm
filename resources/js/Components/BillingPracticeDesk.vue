@@ -134,7 +134,7 @@ onMounted(()=>title.value?.focus())
 .desk{overflow-wrap:anywhere}
 .desk h3{font-weight:600}
 .desk button,.desk summary{min-height:44px;overflow-wrap:anywhere;white-space:normal;text-align:left}
-button:not(.primary),summary{color:#174e99}
+button:not(.primary),summary{color:var(--bill-action)}
 .desk .primary{background:var(--bill-action);color:white;border-radius:6px;padding:.65rem 1rem;font-weight:600}
 .desk button:disabled{opacity:.65}
 .desk button:focus-visible,.desk h3:focus{outline:2px solid var(--bill-action);outline-offset:3px}

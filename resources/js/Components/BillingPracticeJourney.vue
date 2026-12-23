@@ -28,5 +28,5 @@ dt span{font-weight:700}
 .line{justify-content:space-between;font-size:.94rem;margin-bottom:.4rem}
 li{max-width:100%;color:#526478;overflow-wrap:anywhere}
 li span{font-size:.88rem;margin-right:.25rem}
-li[aria-current]{color:#174aac;font-weight:600}
+li[aria-current]{color:var(--bill-action);font-weight:600}
 </style>

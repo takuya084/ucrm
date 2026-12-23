@@ -151,7 +151,7 @@ onMounted(()=>{if(props.office.finished)notice.value=officeMessage(props.office,
 </template>
 <style scoped>
 .office button,.office summary{min-height:44px}
-summary{cursor:pointer;color:#164c9c;padding-block:.65rem}
+summary{cursor:pointer;color:var(--bill-action);padding-block:.65rem}
 .office .case-row{display:grid;width:100%;grid-template-columns:1fr 1fr 2fr 1.2fr;align-items:center;gap:.65rem;padding:1rem .6rem;text-align:left}
 .case-row[aria-expanded=true]{background:#f2f6fc;box-shadow:inset 3px 0 var(--bill-action)}
 .case-detail{display:grid;grid-template-columns:1.4fr 1fr;gap:2rem;padding:1.1rem}

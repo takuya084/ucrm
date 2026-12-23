@@ -63,7 +63,7 @@ thead th,.part{background:#f4f6f9;font-size:.875rem;color:#47556a}
 .notice{border-top:2px solid #60798d}
 .notice td{font-weight:500}
 .basis td{color:#344256}
-[data-match]{background:#edf4ff;box-shadow:inset 3px 0 #215fc1;color:#143e79}
+[data-match]{background:var(--bill-soft);box-shadow:inset 3px 0 var(--bill-action);color:var(--bill-ink)}
 [data-match] th{font-weight:600;border-left:3px solid currentColor}
 @media(max-width:900px){td,th{padding:.55rem .25rem}.statement,.agency,.certificate,.notice{padding:.5rem}}
 </style>

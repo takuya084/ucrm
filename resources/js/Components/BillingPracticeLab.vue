@@ -1,5 +1,5 @@
 <script setup>
-import HugBird from '@/Components/HugBird.vue'
+import SchoolDino from '@/Components/SchoolDino.vue'
 
 import PracticeDesk from './BillingPracticeDesk.vue'
 import Journey from './BillingPracticeJourney.vue'
@@ -358,7 +358,7 @@ onBeforeUnmount(()=>{
  <div class="workspace-shell billing-ui lab min-h-screen">
   <header class="lab-bar border-b bg-white">
    <div class="wrap flex flex-wrap items-center gap-3 py-3">
-    <HugBird happy small class="w-12"/>
+    <SchoolDino portrait class="w-12"/>
     <span class="rounded bg-emerald-800 px-3 py-1 text-sm font-semibold text-white" data-testid="practice-mode">{{t('practice_mode')}}</span>
     <h1 class="text-lg font-semibold">{{t('page_title')}}</h1>
     <Link :href="returnUrl" data-testid="practice-back" class="billing-secondary ml-auto">{{t('practice_back')}}</Link>
@@ -614,7 +614,7 @@ dialog::backdrop{background:#14283a66}
 .instruction{flex:0 1 auto;max-width:100%}
 .guide{padding-block:.25rem;font-size:.94rem;color:#47556a}
 .guide button{padding:.4rem .65rem;color:var(--bill-action)}
-.guide button[aria-pressed=true]{background:#edf4ff;box-shadow:inset 0 -2px currentColor}
+.guide button[aria-pressed=true]{background:var(--bill-soft);box-shadow:inset 0 -2px currentColor}
 .guide p{line-height:1.65;margin-top:.55rem}
 .rule{max-width:68ch;line-height:1.7;margin:.55rem 0 .85rem}
 .help{display:flex;align-items:center;gap:.8rem 1.25rem;flex-wrap:wrap;margin-top:.8rem}

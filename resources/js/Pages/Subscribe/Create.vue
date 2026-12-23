@@ -1,5 +1,6 @@
 <script setup>
-import HugBird from '@/Components/HugBird.vue'
+import HugWordmark from '@/Components/HugWordmark.vue'
+import SchoolDino from '@/Components/SchoolDino.vue'
 
 import { Head, useForm } from '@inertiajs/vue3'
 
@@ -30,7 +31,7 @@ const submit = () => {
     <div class="max-w-lg mx-auto px-6 py-16">
 
       <div class="text-center mb-10">
-        <span class="text-xl font-extrabold tracking-tight"><HugBird happy class="w-24 mx-auto mb-1"/><span class="text-primary-600">ハグ</span><span class="text-gray-900">くむ</span></span>
+        <span class="text-xl font-extrabold tracking-tight"><SchoolDino portrait class="w-24 mx-auto mb-1"/><HugWordmark /></span>
         <h1 class="text-2xl font-extrabold text-gray-900 mt-4">事業所情報の登録</h1>
         <p class="text-sm text-gray-400 mt-2">決済が完了しました。事業所の基本情報を入力してください。</p>
       </div>
