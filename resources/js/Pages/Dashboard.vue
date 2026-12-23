@@ -1,4 +1,7 @@
 <script setup>
+import HugMeadow from '@/Components/HugMeadow.vue'
+import TaskArt from '@/Components/TaskArt.vue'
+
 import SetupChecklist from '@/Components/SetupChecklist.vue'
 import MenuDestination from '@/Components/MenuDestination.vue'
 
@@ -38,6 +41,10 @@ const officePriority = computed(() => props.officeTasks.filter(task => task.key 
 const orderedOfficeTasks = computed(() => [...props.officeTasks].sort((left, right) => Number(left.key === 'invoices') - Number(right.key === 'invoices')))
 const officeRoutes = { invoices: 'billing.invoices.index', returns: 'billing.returns.index', claims: 'billing.error-claims.index' }
 
+const workDate = computed(() => new Intl.DateTimeFormat('ja-JP', {
+  month: 'long', day: 'numeric', weekday: 'long',
+}).format(new Date(props.date + 'T12:00:00')))
+
 const daysUntil = (dateStr) => {
   const diff = Math.ceil((new Date(dateStr) - new Date()) / 86400000)
   return diff
@@ -51,8 +58,12 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
   <Head title="今日の業務" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="font-semibold text-xl text-gray-800">今日の業務</h2>
+      <div class="hug-hero">
+        <HugMeadow />
+        <div>
+          <time :datetime="date">{{ workDate }}</time>
+          <h2 class="font-semibold text-xl text-gray-800">今日の業務</h2>
+        </div>
         <nav v-if="canManage" aria-label="担当別の業務" class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
           <a href="#staff-work" class="workspace-jump workspace-jump-staff">職員の確認事項</a>
           <a href="#management-work" class="workspace-jump workspace-jump-management">管理者・児発管の確認事項</a>
@@ -65,9 +76,9 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
       <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
         <nav aria-label="今日の操作" class="workspace-steps">
-          <a :href="route('usage-records.index', { date })"><strong>出欠を記録</strong></a>
-          <a :href="route('transport.index', { date })"><strong>送迎を確認</strong></a>
-          <a :href="route('contact-notes.index', { date })"><strong>記録・連絡帳を開く</strong></a>
+          <a :href="route('usage-records.index', { date })"><TaskArt kind="visit"/><strong>出欠を記録</strong></a>
+          <a :href="route('transport.index', { date })"><TaskArt kind="ride"/><strong>送迎を確認</strong></a>
+          <a :href="route('contact-notes.index', { date })"><TaskArt kind="notes"/><strong>記録・連絡帳を開く</strong></a>
         </nav>
         <SetupChecklist v-if="canManage" :storage-key="'setup:'+($page.props.auth.facility?.id ?? '')+':'+$page.props.auth.user.id" :items="[
           ...($page.props.auth.staff_role === 'admin' ? [{key:'facility',label:'事業所・予約連携を設定',href:route('facility.edit')}] : []),

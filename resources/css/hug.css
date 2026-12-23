@@ -1,0 +1,197 @@
+/* ハグくむ — keep printed forms and the standalone grids independent. */
+@media screen {
+.workspace-shell {
+  --sky:#0066cc; --ink:#16385d; --edge:#d5e6f5;
+  font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic Medium","Meiryo",sans-serif;
+  color:var(--ink); background:#f4faff;
+}
+.workspace-shell.billing-ui[data-page],.workspace-shell.billing-ui.lab {
+  --bill-action:#005eba; --bill-ink:var(--ink); --bill-radius:12px;
+  --bill-line:var(--edge); --bill-soft:#f1f8ff;
+}
+.workspace-shell .workspace-sidebar { border-right:2px solid var(--edge); box-shadow:none }
+.workspace-shell .workspace-brand { color:var(--sky); font-size:1.62rem; display:flex; justify-content:center; padding:12px 8px 14px; font-weight:900; border:0; letter-spacing:.04em; gap:8px }
+.hug-logo { width:54px; transform:rotate(-9deg) }
+.workspace-shell .hug-nav { padding-top:0 }
+.workspace-shell .hug-nav details { margin-top:5px }
+.workspace-shell summary.workspace-nav-heading {
+  font-size:.91rem; padding:8px; margin:0; color:#24486e; letter-spacing:0;
+}
+.workspace-shell .workspace-nav-heading svg { color:var(--sky); width:28px; height:28px; background:#e6f4ff; padding:4px; border-radius:10px; stroke-width:2.2 }
+.workspace-shell details:nth-child(3n+2) .workspace-nav-heading svg { background:#dffaf0; color:#007b67 }
+.workspace-shell details:nth-child(3n+3) .workspace-nav-heading svg { background:#fff3d5; color:#a56209 }
+.workspace-nav-heading::after,.workspace-steps a::after,.hug-profile::after {
+  content:""; width:8px; height:8px; flex:none; border:solid currentColor; border-width:0 2.5px 2.5px 0; transform:rotate(-45deg); margin:0 6px 0 auto;
+}
+details[open]>.workspace-nav-heading::after { transform:rotate(45deg) }
+.workspace-shell .hug-nav a { padding:9px 8px 9px 21px; margin:2px 0; color:#405c78; border:2px solid transparent; border-radius:14px; line-height:1.45 }
+.workspace-shell .hug-nav a:hover { background:#eff8ff }
+.workspace-shell .hug-nav a[aria-current] { color:#0058af; background:#def2ff; border-color:#82ccff; box-shadow:0 2px #bde4ff }
+.workspace-accountbar button[aria-controls=workspace-menu] { flex:none; white-space:nowrap }
+.workspace-shell .workspace-accountbar { border-color:var(--edge); color:#385576; min-height:58px }
+.workspace-accountbar>div:first-child { display:flex; align-items:center; gap:10px }
+.workspace-accountbar .hug-role { color:#0759a2; background:#e5f4ff; padding:2px 10px; border-radius:20px; flex:none; font-weight:700 }
+.workspace-shell .workspace-accountbar .hug-profile { border:2px solid var(--edge); border-radius:24px; font-weight:600; padding-inline:18px }
+.hug-profile::after { display:inline-block; transform:rotate(45deg); margin:0 0 3px 14px }
+.workspace-shell .workspace-page-header { border-color:var(--edge); box-shadow:none; background:#fff; color:var(--ink) }
+.workspace-shell .workspace-page-header :is(h1,h2) { font-weight:800; color:var(--ink); letter-spacing:.025em }
+.workspace-shell:not(.billing-ui) .workspace-page-header h2::before { content:""; display:inline-block; height:.85em; width:.33em; background:#1386eb; border-radius:9px; margin-right:.46em; transform:rotate(10deg) }
+.workspace-shell:not(.billing-ui) main :is(.workspace-card,.bg-white.border.rounded-xl,.bg-white.shadow-sm,.bg-white.shadow):not([role=alert],[class*="border-red"],[class*="border-amber"],[class*="border-l-"]) {
+  border:2px solid var(--edge); border-radius:20px; box-shadow:0 3px 0 #e1effa;
+}
+.workspace-shell :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select):is(.border-gray-300,.border-slate-300,.border-gray-200) { border:2px solid #adc6dd; border-radius:12px; color:var(--ink) }
+.workspace-shell :is(input,textarea,select):focus-visible { outline:3px solid #1375cf; outline-offset:2px }
+.workspace-shell :is(button,a):is(.bg-primary-600,.bg-blue-600,.bg-green-600,.bg-primary-700,.bg-blue-700,.billing-primary) {
+  border-radius:13px; font-weight:700; background-color:var(--sky); color:white; box-shadow:0 3px 0 #004992;
+}
+.workspace-shell :is(button,a):is(.bg-green-600) { background:#008267; box-shadow:0 3px 0 #005844 }
+.workspace-shell :is(button,a):is(.border-gray-300,.border-gray-200,.billing-secondary) { border-radius:12px; font-weight:600 }
+.workspace-shell main table:not(.tg) thead :is(th.bg-gray-50, tr.bg-gray-50 th,thead.bg-gray-50 th) { background:#eaf6ff; color:#315371; font-weight:700 }
+.workspace-shell main tbody tr.bg-white:hover { background:#f0f9ff }
+.workspace-shell .workspace-section-title { font-weight:800 }
+.workspace-shell .workspace-section-title::before { border-radius:50%; width:11px; height:11px; flex-basis:11px; box-shadow:0 0 0 4px #fff }
+.workspace-shell .workspace-role-area { border-width:2px; border-radius:22px }
+.workspace-shell .workspace-role-header { padding-inline:24px }
+.workspace-shell[data-page=Dashboard] .workspace-page-header { position:relative; padding:0; background:#0066cc; border:0 }
+.hug-hero { min-height:172px; position:relative; isolation:isolate; overflow:hidden; padding:26px 3.2%; background:#0774d9; color:white }
+.hug-hero::before,.workspace-auth::before { content:""; position:absolute; inset:-120% -18% 68%; z-index:-1; border-radius:50%; background:#1481e4 }
+.hug-hero .hug-meadow { position:absolute; right:0; bottom:0; width:min(44%,420px); z-index:-1 }
+.hug-hero time { font-weight:700; letter-spacing:.055em }
+.workspace-shell .workspace-page-header .hug-hero h2 { color:white; font-size:clamp(1.65rem,2.4vw,2.1rem); margin:3px 0 15px }
+.hug-hero nav { gap:8px; max-width:65% }
+.hug-hero a.workspace-jump { border-radius:20px; background:white; color:#0056a8; box-shadow:0 3px #0052a8; padding:7px 13px; font-weight:700 }
+.workspace-shell .workspace-steps a { border:2px solid #b6ddff; border-radius:21px; box-shadow:0 4px #c2e5ff; background:#e7f6ff; padding:14px; color:#0874cb }
+.workspace-shell .workspace-steps a:nth-child(2) { background:#fff6d9; border-color:#f9dd93; box-shadow:0 4px #f6df9c; color:#ac6211 }
+.workspace-shell .workspace-steps a:last-child { background:#e1fbf1; border-color:#a1e9d0; box-shadow:0 4px #b4eddc; color:#00806c }
+.workspace-steps svg { width:clamp(44px,4.7vw,72px); height:auto; flex:none }
+.workspace-shell .workspace-steps strong { text-wrap:balance; font-size:1.03rem; color:var(--ink) }
+.workspace-shell .workspace-steps a:hover { border-color:currentColor }
+.workspace-shell .workspace-steps a:active,.workspace-shell :is(button,a):is(.bg-primary-600,.billing-primary,.bg-blue-600):active { transform:translateY(2px); box-shadow:none }
+.workspace-shell.workspace-auth { background:#e4f5ff; isolation:isolate; position:relative; overflow-x:clip; padding:36px 15px }
+.workspace-auth::before { inset:-50% -65% 46%; background:#0a77d9 }
+.hug-welcome { display:flex; align-items:center; flex-direction:column-reverse; width:min(100%,448px) }
+.hug-welcome a span { font-size:2.3rem; color:white; letter-spacing:.08em }
+.hug-welcome .hug-meadow { width:95%; margin:14px 0 -2px }
+.workspace-auth .hug-panel { width:min(100%,448px); margin:0; padding:30px; border:2px solid #b6ddfa; border-radius:26px; box-shadow:0 6px #badfff }
+.workspace-auth form>div:last-child { flex-wrap:wrap; gap:16px }
+.workspace-auth form>div:last-child button[type=submit] { margin:0; width:100%; justify-content:center; min-height:48px; font-size:1.05rem }
+.hug-guide { float:left; width:60px; margin-right:12px; transform:rotate(-8deg) }
+.billing-ui .billing-flow .stage-list { border:0; gap:5px; overflow:visible; background:transparent }
+.billing-ui .billing-flow .stage-list li { border:0; min-width:0 }
+.billing-ui .billing-flow .stage-list button.stage { border-radius:13px; padding:8px 6px; background:#fff; border:2px solid #dce9f5; box-shadow:0 2px #e6eff7; overflow-wrap:anywhere }
+.billing-ui .billing-flow .stage-list .stage[aria-pressed=true] { border-color:#0d7ee8; background:#e7f5ff; box-shadow:0 3px #0d7ee8 }
+.billing-ui .billing-flow .stage-list .stage:hover { border-color:#3595e9 }
+.billing-ui .stage .hug-number { display:inline-grid; place-items:center; background:#ebf3fa; color:#425d78; border-radius:50%; width:1.55em; height:1.55em; font-weight:800; margin-bottom:3px }
+.billing-ui .stage[aria-pressed=true] .hug-number { background:#0066cc; color:white }
+.billing-ui .stage .font-medium { text-decoration:none; font-weight:700 }
+@media(max-width:860px) {
+  .hug-hero { padding:20px; min-height:134px }
+  .hug-hero .hug-meadow { width:min(46%,290px); bottom:auto; top:0 }
+  .hug-hero nav { max-width:none; margin-top:24px; font-size:.82rem }
+  .hug-hero a.workspace-jump { padding:6px 10px }
+  .workspace-shell .workspace-steps a { padding:9px 14px }
+}
+@media(max-width:600px) {
+  .workspace-accountbar>div:first-child { display:block }
+  .workspace-accountbar .hug-role { width:fit-content }
+  .hug-guide { display:none }
+  .hug-hero .hug-meadow { top:12px }
+  .workspace-shell .workspace-steps { gap:12px }
+  .workspace-shell .workspace-steps strong { font-size:1rem }
+  .workspace-auth .hug-panel { padding:22px }
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) {
+  .workspace-steps svg,.hug-logo { transition:transform .2s ease-out }
+  .workspace-steps a:hover svg,.workspace-brand:hover .hug-logo { transform:rotate(-7deg) translateY(-3px) }
+}
+}
+@media print { .hug-meadow,.hug-bird { display:none } }
+@media screen {
+.workspace-shell .hug-meadow .hug-bird { filter:drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) }
+.workspace-shell .hug-meadow { overflow:visible }
+.workspace-shell main .bg-white.border.border-gray-200.sm\:rounded-lg { border-radius:20px; border-color:var(--edge); box-shadow:0 3px 0 var(--edge) }
+.workspace-shell:not(.billing-ui) main :is(button,a).text-white:is(.bg-primary-500,.bg-green-500,.bg-blue-500) { border-radius:12px; box-shadow:0 3px #004f9d; font-weight:700; background:#0066cc }
+.workspace-shell:not(.billing-ui) main :is(button,a).text-white.bg-green-500 { background:#007e62; box-shadow:0 3px #005948 }
+.workspace-shell main :is(button,a).text-white:enabled:hover { filter:brightness(.92) }
+.workspace-shell.billing-ui #main-content :is(button,a):is(.bg-blue-700,.bg-blue-800,.bg-primary-700,.bg-primary-600,.bg-primary-500).text-white:not(:disabled) { box-shadow:0 3px #004688; font-weight:700 }
+.workspace-shell.billing-ui #main-content :is(button,a).text-white:active:not(:disabled) { box-shadow:none }
+.workspace-shell.billing-ui .billing-flow .stage-list button.stage { border-radius:14px }
+.workspace-shell.billing-ui .billing-flow .stage-list button.stage:focus-visible { z-index:1; position:relative }
+.hug-front.workspace-shell { background:white }
+.hug-front>header { border:0 }
+.hug-front>header a { font-weight:700; color:#305478 }
+.hug-front>header a[href$="/login"] { border-radius:18px; background:#0066cc; color:white; box-shadow:0 3px #004d9f }
+.hug-sky { background:#076cce; position:relative; isolation:isolate; overflow:hidden; color:#fff }
+.hug-sky::before { content:""; position:absolute; inset:-60% -50% 30%; border-radius:50%; background:#0876d7; z-index:-1 }
+.hug-cover { display:grid; grid-template-columns:46% 54%; max-width:1200px; margin:auto; padding:clamp(35px,5.6vw,85px) 40px 96px; align-items:center }
+.hug-grass { display:none }
+.hug-field { position:relative; align-self:end; margin-bottom:-25px }
+@media (min-width:901px) {
+  .hug-field .hug-grass { display:block }
+}
+.hug-flight { width:95%; position:absolute; bottom:99% }
+.hug-cover .hug-meadow { width:100% }
+.hug-copy { z-index:1 }
+.hug-copy h1 { margin:14px 0 22px; font-size:clamp(2.1rem,4.45vw,3.78rem); font-weight:900; letter-spacing:.015em; line-height:1.35 }
+.hug-copy em { color:#fff095; font-style:normal }
+.hug-copy p { font-weight:600; line-height:1.95 }
+.hug-copy a { display:inline-flex; align-items:center; justify-content:center; padding:13px 20px; background:#fff; color:#0055ae; border-radius:17px; font-weight:800; box-shadow:0 5px #004d9c }
+.hug-copy a:first-child { background:#ffdd60; color:#153c69; box-shadow:0 5px #e69329 }
+.hug-copy a:active { transform:translateY(3px); box-shadow:none }
+.hug-hill { position:absolute; left:0; bottom:-1px; width:100%; height:12%; pointer-events:none }
+.hug-front .rounded-lg,.hug-front details,.hug-signup .bg-white { border-radius:24px }
+.hug-front .bg-gray-50 { background:#edf8ff }
+.hug-front section:not(.hug-sky) :is(.text-gray-900,.text-gray-800) { color:#14365e }
+.hug-front section :is(.text-gray-500,.text-gray-400) { color:#495f7a }
+.hug-front section .grid>div { border:2px solid #d3e7fa; box-shadow:0 4px #deedfa }
+.hug-front section.py-20 { padding-block:clamp(42px,5vw,78px) }
+.hug-front section .text-sm.leading-relaxed { font-size:1rem; line-height:1.9 }
+.hug-front section .grid h3 { font-size:1.05rem }
+.hug-front #features h2,.hug-front #pricing h2,.hug-front #faq h2 { color:#005bb6 }
+.hug-front .hug-copy a:focus-visible { outline:3px solid white; outline-offset:6px }
+@media (max-width:900px) {
+  .hug-cover { display:flex; flex-direction:column; text-align:center; padding:36px 15px 0 }
+  .hug-cover h1 { font-size:clamp(2rem,8.6vw,3rem) }
+  .hug-field { align-self:center; width:min(95%,470px); margin:24px 0 0 }
+  .hug-flight { display:none }
+  .hug-hill { height:5% }
+  .hug-copy div { justify-content:center }
+  .hug-copy a { padding:12px; font-size:.9rem }
+  .hug-copy p { font-size:.9rem }
+}
+@media(max-width:640px) {
+  .hug-front>header>div { padding-inline:12px }
+  .hug-front>header .hug-bird { width:35px }
+  .hug-hero .hug-meadow { top:auto; bottom:0; width:54%; right:-3% }
+  .hug-hero nav { display:grid; justify-items:start; gap:8px; margin-top:12px; font-size:.78rem }
+  .hug-hero a.workspace-jump { padding:6px 10px }
+  .hug-hero { padding:16px }
+}
+@media(max-width:360px) {
+  .hug-hero .hug-meadow { width:39% }
+  .hug-front>header a[href$="/login"] { padding-inline:12px }
+}
+}
+
+@media screen {
+  .workspace-shell .workspace-page-header h2.hug-illustrated::before,.workspace-shell .workspace-page-header .hug-hero h2::before { display:none }
+  .hug-heading-art { display:inline-block; width:42px; height:38px; vertical-align:middle; margin-right:10px }
+  .hug-totals > div { border-radius:18px; border:2px solid rgb(30 93 154 / .09); box-shadow:0 3px rgb(30 93 154 / .08) }
+  .hug-totals .text-gray-500 { color:#425c73; font-weight:600 }
+  .workspace-shell.lab [data-testid=course-list] .group>div:first-child { margin-bottom:10px }
+  .workspace-shell.lab [data-testid=course-list] .group>div:first-child>span:first-child { display:grid; place-items:center; width:32px; height:32px; color:white; background:#0066cc; border-radius:50%; font-weight:700 }
+  .workspace-shell.lab [data-testid=course-list] .group h3 { margin:0; font-weight:700; font-size:1.05rem; color:#133e6f }
+  .workspace-shell.lab [data-testid=course-list] .course { padding-inline:1rem; border:2px solid var(--edge); border-radius:16px; margin-bottom:10px; box-shadow:0 2px var(--edge) }
+  .workspace-shell.lab [data-testid=course-list] .recommended { background:#e7f5ff; border-color:#57b4fb; box-shadow:0 3px #8ccbff }
+  .workspace-shell.lab [data-testid=course-list] button.primary { background:#0066cc; box-shadow:0 3px #00498f }
+  @media(min-width:861px) and (max-width:1150px) {
+    .hug-hero nav { max-width:55% }
+  }
+  @media(max-width:600px) {
+    .hug-totals>div { padding:.6rem .25rem }
+    .hug-totals { gap:6px }
+    .hug-heading-art { width:32px; height:32px; margin-right:6px }
+    .workspace-shell .workspace-page-header h2.hug-illustrated { font-size:1.12rem }
+  }
+}
+@media print { .hug-heading-art,.hug-flight { display:none } }

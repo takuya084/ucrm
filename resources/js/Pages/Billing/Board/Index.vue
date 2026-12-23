@@ -1,4 +1,6 @@
 <script setup>
+import HugBird from '@/Components/HugBird.vue'
+
 import {useBillingDraft} from '@/billing/useBillingDraft'
 import {billingText} from '@/billing/text'
 import BillingCheckGuide from '@/Components/BillingCheckGuide.vue'
@@ -568,7 +570,7 @@ const afterReview=computed(()=>{
 <template>
  <Head :title="t('ui_a0efb84a65')" />
  <Layout>
-  <template #header><div class="board-title"><div><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600">{{board.month_label}}</p></div><label class="text-sm">{{t('ui_bca70ac01c')}}<input :value="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month:$event.target.value},{preserveState:false})" /></label>
+  <template #header><div class="board-title"><div><HugBird class="hug-guide"/><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600">{{board.month_label}}</p></div><label class="text-sm">{{t('ui_bca70ac01c')}}<input :value="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month:$event.target.value},{preserveState:false})" /></label>
     <Link :href="route('billing.experience',{month,resume_stage:keyNow})" data-testid="billing-experience-link" class="billing-secondary">{{t('practice_link')}}</Link>
    </div></template>
   <div class="mx-auto max-w-7xl space-y-3 px-4 py-3 sm:px-6">

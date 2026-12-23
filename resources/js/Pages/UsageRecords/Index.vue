@@ -1,4 +1,5 @@
 <script setup>
+import TaskArt from '@/Components/TaskArt.vue'
 import BillingUsageConditions from '@/Components/BillingUsageConditions.vue'
 import AttendanceTimeInput from '@/Components/AttendanceTimeInput.vue'
 import {useAttendanceTimeClipboard} from '@/lib/useAttendanceTimeClipboard.mjs'
@@ -216,7 +217,7 @@ const changeStatus = (row, newStatus) => {
   <BreezeAuthenticatedLayout>
     <template #header><Link v-if="billingReturnMonth" :href="route('billing.workflow.index',{month:billingReturnMonth})" class="mb-2 inline-block text-sm text-primary-700 underline">請求ボードへ戻る</Link>
       <div class="flex items-center gap-3 flex-wrap">
-        <h2 class="font-semibold text-xl text-gray-800">日別の出欠・利用実績</h2>
+        <h2 class="hug-illustrated font-semibold text-xl text-gray-800"><TaskArt kind="visit" class="hug-heading-art"/>日別の出欠・利用実績</h2>
         <Link v-if="canReviewMonthly" :href="route('billing.daily-records.index',{month:date.slice(0,7)})" class="text-sm text-primary-700 underline">月別の利用実績・請求確認</Link>
         <MenuDestination label="欠席連絡・相談記録" :href="route('absences.index', {date})" />
 
@@ -268,7 +269,7 @@ const changeStatus = (row, newStatus) => {
         <FlashMessage />
 
         <!-- 集計バー -->
-        <div class="grid grid-cols-4 gap-3">
+        <div class="hug-totals grid grid-cols-4 gap-3">
           <div class="bg-white rounded-lg border border-gray-200 p-4 text-center">
             <div class="text-2xl font-bold text-gray-800">{{ summary.total }}</div>
             <div class="text-xs text-gray-500 mt-1">本日予定</div>
@@ -306,7 +307,7 @@ const changeStatus = (row, newStatus) => {
             </button>
           </div>
 
-          <div v-if="records.length === 0" class="py-12 text-center text-gray-400">
+          <div v-if="records.length === 0" class="py-12 text-center text-slate-600">
             <p>この日の利用予定児童が登録されていません</p>
             <p class="text-xs mt-1">「＋ 児童を追加」から手動で追加できます</p>
           </div>

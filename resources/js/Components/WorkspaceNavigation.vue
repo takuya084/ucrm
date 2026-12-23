@@ -56,7 +56,7 @@ const navigation = computed(() => workspaceNavigationState(
 </script>
 
 <template>
-  <nav aria-label="業務メニュー" class="space-y-5 px-3 py-5">
+  <nav aria-label="業務メニュー" class="hug-nav space-y-5 px-3 py-5">
     <details v-for="group in groups" :key="group.label" :open="navigation.open[group.label]" :aria-label="group.label"
       @toggle="navigation.setOpen(group.label, $event.target.open)">
       <summary class="workspace-nav-heading cursor-pointer"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path :d="icons[group.label]" stroke-linecap="round" stroke-linejoin="round" /></svg>{{ group.label }}</summary>

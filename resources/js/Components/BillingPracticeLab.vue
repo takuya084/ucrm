@@ -1,4 +1,6 @@
 <script setup>
+import HugBird from '@/Components/HugBird.vue'
+
 import PracticeDesk from './BillingPracticeDesk.vue'
 import Journey from './BillingPracticeJourney.vue'
 import PracticeNote from './BillingPracticeNote.vue'
@@ -356,6 +358,7 @@ onBeforeUnmount(()=>{
  <div class="workspace-shell billing-ui lab min-h-screen">
   <header class="lab-bar border-b bg-white">
    <div class="wrap flex flex-wrap items-center gap-3 py-3">
+    <HugBird happy small class="w-12"/>
     <span class="rounded bg-emerald-800 px-3 py-1 text-sm font-semibold text-white" data-testid="practice-mode">{{t('practice_mode')}}</span>
     <h1 class="text-lg font-semibold">{{t('page_title')}}</h1>
     <Link :href="returnUrl" data-testid="practice-back" class="billing-secondary ml-auto">{{t('practice_back')}}</Link>

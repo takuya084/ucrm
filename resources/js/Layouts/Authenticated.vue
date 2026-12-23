@@ -1,4 +1,6 @@
 <script setup>
+import HugBird from '@/Components/HugBird.vue'
+
 import '../../css/billing.css'
 import {useReturnBar} from '@/billing/boardVisit'
 const boardReturn = useReturnBar()
@@ -19,21 +21,21 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
 </script>
 
 <template>
-  <div :class="{'billing-ui': $page.component.startsWith('Billing/') || boardReturn}" class="workspace-shell min-h-screen bg-gray-50 text-gray-900">
+  <div :class="{'billing-ui': $page.component.startsWith('Billing/') || boardReturn}" :data-page="$page.component" class="workspace-shell min-h-screen bg-gray-50 text-gray-900">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:p-3">本文へ移動</a>
     <aside class="workspace-sidebar hidden lg:flex fixed inset-y-0 left-0 w-60 bg-white border-r border-gray-200 flex-col">
-      <Link :href="route('dashboard')" class="workspace-brand block border-b px-6 py-5 text-xl font-extrabold text-primary-700">ハグくむ</Link>
+      <Link :href="route('dashboard')" class="workspace-brand block border-b px-6 py-5 text-xl font-extrabold text-primary-700"><HugBird class="hug-logo"/>ハグくむ</Link>
       <div class="overflow-y-auto flex-1"><WorkspaceNavigation /></div>
     </aside>
     <div class="lg:pl-60">
       <div class="workspace-accountbar bg-white border-b px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <div class="min-w-0">
           <p class="text-sm font-semibold truncate">{{ $page.props.auth.facility?.name ?? '事業所業務' }}</p>
-          <p class="text-xs text-gray-500">{{ $page.props.auth.staff_role === 'admin' ? '管理者' : $page.props.auth.staff_role === 'leader' ? '児発管' : '職員' }}</p>
+          <p class="hug-role text-xs text-gray-500">{{ $page.props.auth.staff_role === 'admin' ? '管理者' : $page.props.auth.staff_role === 'leader' ? '児発管' : '職員' }}</p>
         </div>
         <div class="flex items-center gap-2">
           <BreezeDropdown align="right" width="48">
-            <template #trigger><button type="button" class="hidden lg:block px-3 py-2 text-sm rounded-md border border-gray-200">{{ $page.props.auth.user.name }}</button></template>
+            <template #trigger><button type="button" class="hug-profile hidden lg:block px-3 py-2 text-sm rounded-md border border-gray-200">{{ $page.props.auth.user.name }}</button></template>
             <template #content>
               <BreezeDropdownLink :href="route('account.security')">アカウントのセキュリティ（2FA）</BreezeDropdownLink>
               <BreezeDropdownLink :href="route('logout')" method="post" as="button">ログアウト</BreezeDropdownLink>

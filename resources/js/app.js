@@ -2,6 +2,7 @@ import './bootstrap';
 import '../../public/input-clipboard.js';
 import './micromodal';
 import '../css/app.css';
+import '../css/hug.css';
 import '../css/micromodal.css';
 
 import { createApp, h } from 'vue';

@@ -1,4 +1,5 @@
 <script setup>
+import TaskArt from '@/Components/TaskArt.vue'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
@@ -89,7 +90,7 @@ const fmtTime = (v) => v ? v.replace('T', ' ').slice(11, 16) : ''
   <Head title="記録・連絡帳" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <h2 class="font-semibold text-xl text-gray-800">記録・連絡帳</h2>
+      <h2 class="hug-illustrated font-semibold text-xl text-gray-800"><TaskArt kind="notes" class="hug-heading-art"/>記録・連絡帳</h2>
     </template>
 
     <div class="py-8">
@@ -114,7 +115,7 @@ const fmtTime = (v) => v ? v.replace('T', ' ').slice(11, 16) : ''
         </div>
 
         <!-- サマリー -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="hug-totals grid grid-cols-2 sm:grid-cols-5 gap-3">
           <div class="bg-white rounded-lg border border-gray-200 p-3 text-center">
             <div class="text-xl font-bold text-gray-700">{{ summary.total }}</div>
             <div class="text-xs text-gray-500">対象児童</div>

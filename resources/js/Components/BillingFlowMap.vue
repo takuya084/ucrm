@@ -16,7 +16,7 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
   <ol class="stage-list grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-9 xl:gap-0">
    <li v-for="(stage,index) in flow" :key="stage.key">
     <button type="button" class="stage flex h-full min-h-[3rem] w-full flex-col text-left text-sm" :aria-pressed="selected===stage.key" :data-stage="stage.key" :data-status="stage.status" @click="emit('select',stage.key)">
-     <span class="flex w-full flex-wrap items-center gap-1"><span class="font-medium" :class="{'underline underline-offset-4':selected===stage.key}">{{index+1}}. {{stage.title}}</span>
+     <span class="flex w-full flex-wrap items-center gap-1"><span class="font-medium" :class="{'underline underline-offset-4':selected===stage.key}"><span class="hug-number">{{index+1}}<span class="sr-only">.</span></span> {{stage.title}}</span>
      </span>
      <span class="stage-meta flex flex-wrap items-baseline gap-x-1"><span v-if="selected===stage.key" class="font-semibold text-blue-800">{{t('flow_current')}}</span> <template v-if="stage.status!=='complete' && stage.status!=='upcoming' && (!stage.alerts||stage.status!=='problem')">{{stage.outside?t('flow_outside'):t('flow_status_'+stage.status)}}</template><template v-if="stage.status!=='none'"> <span class="inline-block">{{t('flow_count_'+stage.key,{done:stage.done,total:stage.total})}}</span></template> <strong v-if="stage.key==='actual'&&held" class="text-amber-900">{{t('ui_670ec25af8')}} {{held}}</strong> <strong v-if="stage.alerts"  class="text-red-900">{{t('sheet_warn',{count:stage.alerts})}}</strong> <strong v-if="stage.other_months" class="whitespace-nowrap text-amber-900">{{t('sheet_other_count',{count:stage.other_months})}}</strong></span>
 
