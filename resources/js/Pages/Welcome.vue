@@ -1,4 +1,8 @@
 <script setup>
+import HugWordmark from '@/Components/HugWordmark.vue'
+import SchoolDino from '@/Components/SchoolDino.vue'
+import DinoWalk from '@/Components/DinoWalk.vue'
+import TaskArt from '@/Components/TaskArt.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import { ref } from 'vue'
 
@@ -32,6 +36,12 @@ const startCheckout = async () => {
   }
 }
 
+const topics = [
+  { target:'plan', art:'notes', title:'支援記録を計画に生かしたい', detail:'日々の記録を見ながら、次の個別支援計画を作ります。' },
+  { target:'children', art:'bag', title:'受給者証の期限を知りたい', detail:'児童ごとに、受給者証の有効期間や支給量を確認できます。' },
+  { target:'notebook', art:'visit', title:'保護者に今日の様子を届けたい', detail:'支援記録をつけた画面で、保護者向けの連絡帳も書けます。' },
+]
+
 const features = [
   {
     image: '/images/feature-attendance.png',
@@ -39,17 +49,17 @@ const features = [
     desc: '当日の利用予定を予約システムや固定スケジュールから自動で読み込み。出席・欠席・送迎をワンタップで記録し、変更は自動保存されます。欠席理由も残せるので加算の根拠づけも安心です。',
   },
   {
-    title: 'デジタル連絡帳',
+    id: 'notebook', title: 'デジタル連絡帳',
     desc: '支援記録と同じ画面で連絡帳まで記入完了。施設内記録と保護者公開欄が構造的に分かれているため、内部の見立てが誤って保護者に届くことはありません。公開すると保護者アプリに即配信され、既読や家庭からの体温・服薬連絡も自動で届きます。年度末は1年分をPDFで一括保存できます。',
   },
   {
     image: '/images/feature-children.png',
-    title: '児童管理',
+    id: 'children', title: '児童管理',
     desc: '受給者証の期限・支給量、固定スケジュール、保護者情報、障がい・アレルギーなどの配慮事項をまとめて管理。期限アラートで更新漏れを防ぎ、要配慮情報は暗号化して保管します。',
   },
   {
     image: '/images/feature-plan.png',
-    title: '個別支援計画',
+    id: 'plan', title: '個別支援計画',
     desc: 'アセスメントから計画・モニタリングまで法令のPDCAサイクルに沿って管理。5領域との関連づけや保護者同意の記録、PDF出力・押印運用にも対応し、AIが計画の下書きを自動生成します。',
   },
   {
@@ -108,14 +118,15 @@ const faqs = [
 <template>
   <Head title="ハグくむ | 放課後等デイサービス専用クラウド管理システム" />
 
-  <div class="workspace-shell min-h-screen bg-white text-gray-800 font-sans antialiased">
+  <div class="hug-front workspace-shell min-h-screen bg-white text-gray-800 font-sans antialiased">
 
     <!-- ナビゲーション -->
     <header class="sticky top-0 z-50 bg-white border-b border-gray-200">
       <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
         <div class="flex items-center gap-2">
+          <SchoolDino portrait class="w-12"/>
           <span class="text-xl font-extrabold tracking-tight">
-            <span class="text-primary-600">ハグ</span><span class="text-gray-900">くむ</span>
+            <HugWordmark />
           </span>
           <span class="text-[10px] bg-primary-600 text-white px-2 py-0.5 rounded-md font-bold tracking-wide">BETA</span>
         </div>
@@ -143,28 +154,18 @@ const faqs = [
     </header>
 
     <!-- ヒーロー -->
-    <section class="bg-primary-50 border-b border-gray-200">
-      <div class="max-w-5xl mx-auto px-6 pt-24 pb-20 text-center">
-        <p class="inline-block text-xs font-bold text-primary-700 bg-white border border-primary-200 px-4 py-1.5 rounded-md mb-8 tracking-wide">
-          放課後等デイサービス専用
-        </p>
-        <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-gray-900 leading-[1.15] mb-6 tracking-tight">
-          支援の記録を、<br>もっとスマートに。
-        </h1>
-        <p class="text-base sm:text-lg text-gray-500 mb-12 max-w-2xl mx-auto leading-relaxed">
-          出席管理・連絡帳から個別支援計画、国保連請求まで、放デイの日常業務をひとつに集約。<br class="hidden sm:block">
-          AIが記録の下書きを自動生成し、スタッフの負担を大幅に削減します。
-        </p>
-        <div class="flex flex-col sm:flex-row gap-4 justify-center items-center">
-          <a href="#pricing"
-            class="px-8 py-3.5 bg-primary-600 text-white text-sm font-bold rounded-md hover:bg-primary-700 transition">
-            料金プランを見る
-          </a>
-          <a href="#features"
-            class="px-8 py-3.5 text-sm font-bold text-primary-700 bg-white rounded-md border border-primary-300 hover:bg-primary-50 transition">
-            機能を詳しく見る
-          </a>
+    <section class="hug-sky">
+      <div class="hug-cover">
+        <div class="hug-copy">
+          <p class="font-bold">放課後等デイサービスの業務管理</p>
+          <h1>子どもと向き合う<br><em>時間を、もっと。</em></h1>
+          <p>出欠をつける。連絡帳を書く。月末に請求する。<br>いつもの仕事が、ひとつの画面から始まります。</p>
+          <div class="flex flex-wrap gap-3 mt-7">
+            <a href="#features">機能を詳しく見る</a>
+            <a href="#pricing">料金プランを見る</a>
+          </div>
         </div>
+        <div class="hug-field"><DinoWalk /></div>
       </div>
     </section>
 
@@ -172,24 +173,16 @@ const faqs = [
     <section class="py-20 px-6">
       <div class="max-w-5xl mx-auto">
         <div class="text-center mb-14">
-          <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 mb-3">こんなお悩みはありませんか？</h2>
-          <p class="text-sm text-gray-400">多くの事業所が抱える課題を、ハグくむがまとめて解決します</p>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 mb-3">日々の困りごとから探す</h2>
+          <p class="text-sm text-gray-400">気になる項目を選ぶと、使える機能がわかります。</p>
         </div>
         <div class="grid sm:grid-cols-3 gap-5">
-          <div v-for="(item, i) in [
-            { q: '記録に時間がかかりすぎる', s: '支援記録・連絡帳・個別支援計画・モニタリング…書類業務が多くて残業が続いている' },
-            { q: '情報がバラバラで見つからない', s: 'Excelやノートに分散した児童情報、受給者証の期限管理が追いつかない' },
-            { q: '保護者への連絡が手書き・電話頼み', s: '紙の連絡帳の転記が二度手間。伝わったかどうかも確認できない' },
-          ]" :key="i"
-            class="relative bg-white rounded-lg p-6 border border-gray-200">
-            <div class="w-10 h-10 bg-amber-50 rounded-md flex items-center justify-center mb-4">
-              <svg class="w-5 h-5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h3 class="font-bold text-gray-900 mb-2 text-sm">{{ item.q }}</h3>
-            <p class="text-sm text-gray-500 leading-relaxed">{{ item.s }}</p>
-          </div>
+          <a v-for="item in topics" :key="item.target" :href="'#feature-'+item.target"
+            class="hug-topic relative bg-white p-6">
+            <TaskArt :kind="item.art" class="mb-4"/>
+            <h3 class="font-bold text-gray-900 mb-2 text-sm">{{ item.title }}</h3>
+            <p class="text-sm text-gray-500 leading-relaxed">{{ item.detail }}</p>
+          </a>
         </div>
       </div>
     </section>
@@ -203,7 +196,7 @@ const faqs = [
         </div>
 
         <div class="space-y-12">
-          <div v-for="(f, i) in features" :key="f.title"
+          <div v-for="(f, i) in features" :id="f.id ? 'feature-'+f.id : undefined" :key="f.title"
             :class="[
               'flex flex-col gap-6 items-center bg-white rounded-lg border border-gray-200 overflow-hidden',
               i % 2 === 0 ? 'sm:flex-row' : 'sm:flex-row-reverse'
@@ -213,9 +206,7 @@ const faqs = [
               <img v-if="f.image" :src="f.image" :alt="f.title" class="w-full h-full object-cover"
                 @error="(e) => e.target.style.display='none'">
               <div v-else class="w-full h-full bg-primary-50 flex items-center justify-center select-none">
-                <svg class="w-16 h-16 text-primary-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
+                <TaskArt kind="notes" class="w-1/3 h-auto"/>
               </div>
             </div>
             <!-- テキストエリア -->
@@ -246,7 +237,7 @@ const faqs = [
         <div class="relative bg-primary-700 rounded-lg p-10 sm:p-16 text-white overflow-hidden">
           <div class="relative">
             <h2 class="text-2xl sm:text-3xl font-extrabold mb-4 leading-tight">
-              記録の下書きを<br>AIが自動生成
+              毎日の記録を、<br>次の支援計画に。
             </h2>
             <p class="text-primary-100 leading-relaxed text-sm sm:text-base max-w-xl">
               個別支援計画・モニタリングは、日々の支援記録と前回の記録をもとにAIが次回分の下書きを自動作成。
@@ -342,7 +333,7 @@ const faqs = [
     <!-- フッター -->
     <footer class="py-10 px-6 border-t border-gray-200">
       <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400">
-        <span class="font-extrabold text-sm tracking-tight"><span class="text-primary-600">ハグ</span><span class="text-gray-900">くむ</span></span>
+        <span class="font-extrabold text-sm tracking-tight"><HugWordmark /></span>
         <span>&copy; 2026 ハグくむ All rights reserved.</span>
       </div>
     </footer>

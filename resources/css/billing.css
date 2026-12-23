@@ -5,7 +5,7 @@
     --bill-muted: #526076;
     --bill-line: #dfe4eb;
     --bill-soft: #f5f7fa;
-    --bill-action: #174da8;
+    --bill-action: #116749;
     --bill-error: #a12027;
     --bill-wait: #834408;
     --bill-ok: #116344;
@@ -33,11 +33,11 @@
     color: var(--bill-action);
     font-size: .875rem;
     font-weight: 500;
-    border: 1px solid #bdc9db;
+    border: 1px solid #b2caba;
     border-radius: var(--bill-radius);
     background: white;
   }
-  .billing-ui .billing-secondary:is(:hover,[aria-pressed=true]) { background: #eff5ff; border-color: var(--bill-action) }
+  .billing-ui .billing-secondary:is(:hover,[aria-pressed=true]) { background: #eaf7ee; border-color: var(--bill-action) }
   .billing-ui #main-content :is(h2,h3,.font-bold) { font-weight: 600; letter-spacing: normal }
   .billing-ui #main-content :is(section,div,details).bg-white.border {
     border-radius: var(--bill-radius);

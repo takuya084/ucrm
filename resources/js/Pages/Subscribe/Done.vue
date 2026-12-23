@@ -1,4 +1,7 @@
 <script setup>
+import HugWordmark from '@/Components/HugWordmark.vue'
+import SchoolDino from '@/Components/SchoolDino.vue'
+
 import { Head, useForm } from '@inertiajs/vue3'
 
 const props = defineProps({
@@ -20,11 +23,11 @@ const resend = () => {
 <template>
   <Head title="登録完了 | ハグくむ" />
 
-  <div class="workspace-shell min-h-screen bg-gray-50 font-sans antialiased flex items-center justify-center px-4">
+  <div class="hug-signup workspace-shell min-h-screen bg-gray-50 font-sans antialiased flex items-center justify-center px-4">
     <div class="w-full max-w-md mx-auto text-center">
 
       <div class="mb-8">
-        <span class="text-xl font-extrabold tracking-tight"><span class="text-primary-600">ハグ</span><span class="text-gray-900">くむ</span></span>
+        <span class="text-xl font-extrabold tracking-tight"><SchoolDino portrait class="w-24 mx-auto mb-1"/><HugWordmark /></span>
       </div>
 
       <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 sm:p-10">

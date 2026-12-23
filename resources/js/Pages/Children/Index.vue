@@ -1,4 +1,5 @@
 <script setup>
+import SchoolDino from '@/Components/SchoolDino.vue'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
@@ -48,7 +49,7 @@ const certExpiryClass = (dateStr) => {
   <Head title="児童情報" />
   <BreezeAuthenticatedLayout>
     <template #header>
-      <h2 class="font-semibold text-xl text-gray-800 leading-tight">児童情報</h2>
+      <h2 class="hug-illustrated font-semibold text-xl text-gray-800 leading-tight"><SchoolDino portrait class="hug-heading-art"/>児童情報</h2>
     </template>
 
     <div class="py-8">

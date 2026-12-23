@@ -1,0 +1,196 @@
+/* ハグくむ | 若葉と赤いリュック */
+@media screen {
+  .workspace-shell {
+    --leaf:#7fbe94;
+    --forest:#116749;
+    --ink:#193f34;
+    --line:#d6e5dc;
+    --mint:#e3f3e6;
+    --paper:#fffdf5;
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic Medium",Meiryo,sans-serif;
+    color:var(--ink);
+    background:#f6f9f4;
+  }
+  .workspace-shell :is(button,a,summary,input,textarea,select):focus-visible {
+    outline:3px solid #174f3a;
+    outline-offset:3px;
+    box-shadow:0 0 0 3px white;
+  }
+  .hug-wordmark {display:inline-block;width:126px;vertical-align:middle}
+  .hug-wordmark svg {width:100%}
+  .workspace-shell .workspace-brand {display:flex;align-items:center;justify-content:center;gap:10px;padding:22px 8px;border:0}
+  .hug-logo {width:54px}
+  .workspace-shell .workspace-sidebar {border-color:var(--line);box-shadow:none}
+  .workspace-shell .hug-nav {padding:0 14px 24px}
+  .workspace-shell .hug-nav details {margin-top:9px}
+  .workspace-shell .workspace-nav-heading {color:var(--ink);font-size:.94rem;letter-spacing:0;padding:7px 6px;margin:0;gap:10px}
+  .workspace-shell .workspace-nav-heading svg {width:27px;height:27px}
+  .workspace-nav-heading::after,.hug-profile::after,.workspace-steps a::after {
+    content:"";display:inline-block;width:8px;height:8px;flex:none;transform:rotate(-45deg);
+    border:solid currentColor;border-width:0 2px 2px 0;margin:0 6px 0 auto;
+  }
+  details[open]>.workspace-nav-heading::after {transform:rotate(45deg)}
+  .workspace-shell .hug-nav a {color:#415a52;line-height:1.55;border:0;padding:10px 8px 10px 21px;border-radius:14px}
+  .workspace-shell .hug-nav a:hover {background:#f2f7ef}
+  .workspace-shell nav.hug-nav a[aria-current] {background:var(--mint);color:#105737;box-shadow:inset 4px 0 #267951}
+  .workspace-shell .workspace-accountbar {color:#446357;border-color:var(--line);min-height:60px}
+  .workspace-accountbar button[aria-controls] {white-space:nowrap}
+  .workspace-accountbar>div:first-child {display:flex;gap:10px;align-items:center}
+  .workspace-accountbar .hug-role {padding:2px 8px;color:var(--forest);background:var(--mint);flex:none;border-radius:20px;font-weight:bold}
+  .workspace-shell .workspace-accountbar .hug-profile {border:1px solid #bcd6c9;border-radius:28px;padding-inline:14px;font-weight:600}
+  .hug-profile::after {transform:rotate(45deg);margin:0 0 3px 13px}
+  .workspace-shell .workspace-page-header {background:#fff;box-shadow:none;border-color:var(--line);color:var(--ink)}
+  .workspace-shell .workspace-page-header :is(h1,h2) {color:var(--ink);font-weight:800;letter-spacing:.035em}
+  .hug-heading-art,.hug-guide {display:inline-block;width:39px;height:39px;margin-right:12px;vertical-align:middle}
+  .hug-guide {float:left;margin-top:5px;width:46px;height:46px}
+  .workspace-shell .workspace-section-title {font-weight:800}
+  .workspace-shell .workspace-section-title::before {
+    background:var(--workspace-section-accent,var(--forest));border-radius:80% 15%;width:12px;height:16px;flex-basis:12px;
+    transform:rotate(18deg);margin-right:3px;
+  }
+  /* Interactive links use ink green. Status and validation badges keep their own palette. */
+  .workspace-shell :is(a,button,summary):is(.text-blue-600,.text-blue-700,.text-blue-800,.text-blue-900),
+  .workspace-shell .billing-flow .stage-meta .text-blue-800 {color:#105c42}
+  .workspace-shell :is(a,button):is(.border-blue-600,.border-blue-700,.border-blue-800) {border-color:var(--forest)}
+  .workspace-shell a:is(.text-blue-600,.text-blue-700,.text-blue-800,.text-blue-900):hover {text-decoration:underline}
+  /* Everyday actions */
+  .workspace-shell[data-page=Dashboard] .workspace-page-header {position:relative;padding:0;border:0}
+  .hug-hero {
+    position:relative;isolation:isolate;overflow:hidden;
+    background:#d5efd7;padding:26px 4%;min-height:183px;
+  }
+  .hug-hero .reading-dino {position:absolute;right:4%;bottom:0;width:min(36%,345px);z-index:-1}
+  .hug-hero time {color:#285943;font-size:.96rem;font-weight:700;letter-spacing:.05em}
+  .workspace-shell .workspace-page-header .hug-hero h2 {font-size:clamp(1.9rem,2.6vw,2.45rem);margin:2px 0 18px;letter-spacing:.06em}
+  .hug-hero nav {gap:8px;max-width:64%;font-size:.85rem}
+  .hug-hero a.workspace-jump {background:#fffef7;color:#18543d;border-radius:24px;padding:8px 13px;font-weight:bold}
+  .hug-hero a.workspace-jump:hover {background:var(--forest);color:white}
+  .workspace-shell .workspace-steps a {
+    padding:16px;gap:14px;background:white;box-shadow:0 3px #dce9dd;
+    border:1.5px solid #ccdfd1;border-radius:20px;color:#286748;
+  }
+  .workspace-shell .workspace-steps a:hover {border-color:var(--leaf);background:#fcfff7}
+  .workspace-shell .workspace-steps strong {font-size:1.03rem;text-wrap:balance;color:var(--ink)}
+  .workspace-steps svg {width:48px;height:auto;flex:none}
+  .workspace-shell .workspace-role-staff {--workspace-section-accent:#116749;--workspace-role-border:#c6e1cd;--workspace-role-heading:#def1de;--workspace-role-surface:#f9fdf8}
+  .workspace-shell .workspace-role-management {--workspace-section-accent:#943d2d;--workspace-role-border:#f3d6c8;--workspace-role-heading:#ffe8da;--workspace-role-surface:#fffaf7}
+  .workspace-shell .workspace-role-area {border-radius:22px}
+  .workspace-shell .workspace-role-header {padding-inline:22px}
+  .workspace-shell:not(.billing-ui) main :is(.workspace-card,.bg-white.border-gray-200,.bg-white.border.rounded-xl):not([role=alert],[class*="border-red"],[class*="border-amber"],[class*="border-l-"]) {border-color:var(--line);border-radius:17px;box-shadow:none}
+  .workspace-shell :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select):is(.border-gray-300,.border-slate-300,.border-gray-200) {border:1.5px solid #98b2a4;border-radius:11px;color:var(--ink)}
+  .workspace-shell :is(button,a):is(.bg-primary-500,.bg-primary-600,.bg-primary-700,.bg-blue-500,.bg-blue-600,.bg-blue-700,.bg-green-600,.bg-green-500,.billing-primary) {
+    background:var(--forest);color:white;border-radius:14px;font-weight:bold;box-shadow:0 3px #0a4735;
+  }
+  .workspace-shell :is(button,a):is(.border-gray-300,.border-gray-200,.billing-secondary) {border-radius:12px;font-weight:600}
+  .workspace-shell main table thead :is(th.bg-gray-50,tr.bg-gray-50 th,thead.bg-gray-50 th) {background:#edf5ef;color:#3a594b;font-weight:700}
+  .workspace-shell main tbody tr.bg-white:hover {background:#f6faf1}
+  .hug-totals>div {border-radius:16px;box-shadow:none}
+  .hug-totals .text-gray-500 {color:#41574d;font-weight:600}
+  .workspace-shell :is(button,a).text-white:not(:disabled):hover {filter:brightness(.91)}
+  .workspace-shell :is(button,a).text-white:not(:disabled):active,.workspace-shell .workspace-steps a:active {transform:translateY(2px);box-shadow:none}
+
+  /* Billing stays compact. Red and amber retain their business meanings. */
+  .workspace-shell.billing-ui[data-page],.workspace-shell.billing-ui.lab {
+    --bill-action:#116749;--bill-ink:var(--ink);--bill-radius:12px;
+    --bill-line:var(--line);--bill-soft:#f0f6f1;--bill-muted:#4e635a;
+  }
+  .billing-ui .billing-flow .stage-list {border:0;background:transparent;overflow:visible;gap:5px}
+  .billing-ui .billing-flow .stage-list li {border:0;min-width:0}
+  .billing-ui .billing-flow .stage-list button.stage {border:1.5px solid var(--line);padding:8px 6px;border-radius:12px;background:white;overflow-wrap:anywhere}
+  .billing-ui .billing-flow .stage-list .stage[aria-pressed=true] {color:#0c583d;background:#e1f4e3;border-color:#217652;box-shadow:inset 0 -3px #217652}
+  .billing-ui .billing-flow .stage-list .stage:hover {border-color:#46956e}
+  .billing-ui .stage .hug-number {display:inline-grid;place-items:center;width:1.55em;height:1.55em;background:#edf3ee;color:#3d594f;font-weight:800;border-radius:50%;margin-bottom:3px}
+  .billing-ui .stage[aria-pressed=true] .hug-number {background:var(--forest);color:white}
+  .billing-ui .stage .font-medium {font-weight:700}
+  .workspace-shell.lab [data-testid=course-list] .group>div:first-child {margin-bottom:10px}
+  .workspace-shell.lab [data-testid=course-list] .group>div:first-child>span:first-child {display:grid;place-items:center;width:32px;height:32px;color:white;background:#126649;border-radius:50%;font-weight:bold}
+  .workspace-shell.lab [data-testid=course-list] .group h3 {margin:0;font-weight:700;font-size:1.05rem;color:var(--ink)}
+  .workspace-shell.lab [data-testid=course-list] .course {padding-inline:1rem;border:1.5px solid var(--line);border-radius:17px;margin-bottom:10px}
+  .workspace-shell.lab [data-testid=course-list] .recommended {background:#edf8eb;border-color:var(--leaf);box-shadow:0 3px var(--leaf)}
+  .workspace-shell.lab [data-testid=course-list] button.primary {background:var(--forest)}
+}
+
+@media screen {
+  .workspace-shell.workspace-auth {
+    display:flex;align-items:center;justify-content:center;gap:clamp(28px,6vw,96px);
+    background:#e1f3df;padding:4vw;
+  }
+  .hug-welcome {width:min(45%,510px);text-align:center}
+  .hug-welcome .hug-wordmark {width:min(70%,245px)}
+  .hug-welcome .dino-walk {margin-top:16px}
+  .workspace-auth .hug-panel {width:min(100%,430px);margin:0;padding:36px;border:0;border-radius:30px;box-shadow:0 7px 0 #c4dfc6}
+  .workspace-auth form>div:last-child {flex-wrap:wrap;gap:18px}
+  .workspace-auth form>div:last-child button[type=submit] {margin:0;width:100%;min-height:48px;justify-content:center;font-size:1.05rem}
+  .workspace-auth form label {font-weight:bold;color:var(--ink)}
+  .workspace-auth form input:not([type=checkbox]) {min-height:47px}
+  .workspace-auth .hug-panel a {color:var(--forest)}
+  .workspace-shell.hug-front {background:var(--paper)}
+  .hug-front>header {border:0;background:var(--paper)}
+  .hug-front>header>div {height:78px}
+  .hug-front>header a {color:var(--ink);font-weight:700}
+  .hug-front>header a[href$="/login"] {color:white;background:var(--forest);border-radius:25px;padding:11px 26px}
+  .hug-front>header .text-\[10px\] {background:#def1da;color:#24543c}
+  .hug-sky {background:#e1f3df;position:relative}
+  .hug-cover {display:grid;grid-template-columns:47% 53%;align-items:center;max-width:1200px;margin:auto;padding:clamp(48px,5.5vw,84px) 40px}
+  .hug-copy h1 {margin:12px 0 24px;font-weight:900;letter-spacing:.02em;font-size:clamp(2.2rem,4.15vw,3.5rem);line-height:1.44}
+  .hug-copy em {font-style:normal;position:relative;isolation:isolate}
+  .hug-copy em::after {content:"";background:#ffd572;height:.31em;position:absolute;inset:auto 1em .06em -.05em;z-index:-1;transform:rotate(-1deg);border-radius:24% 39% 27% 48%}
+  .hug-copy p {color:#315e47;line-height:1.95;font-weight:600}
+  .hug-copy p:first-child {letter-spacing:.065em;font-size:.95rem}
+  .hug-copy a {padding:14px 22px;border-radius:28px;background:white;color:var(--forest);box-shadow:0 3px #b6d7b9;font-weight:800}
+  .hug-copy a:first-child {background:var(--forest);color:white;box-shadow:0 3px #0a4d37}
+  .hug-copy a:active {transform:translateY(2px);box-shadow:none}
+  .hug-front section,.hug-front [id^=feature-] {scroll-margin-top:82px}
+  .hug-front section.py-20 {padding-block:clamp(44px,5vw,76px)}
+  .hug-front :is(.rounded-lg,details,.hug-topic),.hug-signup .bg-white {border-radius:22px}
+  .hug-front .bg-gray-50 {background:#f1f7eb}
+  .hug-front :is(.text-gray-900,.text-gray-800) {color:var(--ink)}
+  .hug-front :is(.text-gray-500,.text-gray-400) {color:#52665a}
+  .hug-front section .text-sm.leading-relaxed {font-size:1rem;line-height:1.95}
+  .hug-front .hug-topic {border:1px solid #dfead7;box-shadow:0 3px #dfead7}
+  .hug-front .hug-topic:hover {border-color:var(--leaf)}
+  .hug-front .grid h3 {font-size:1.04rem}
+  .hug-front .hug-topic::after {content:"↗";position:absolute;right:24px;top:24px;color:#186548;font-size:1.4rem}
+  .hug-front h2 {letter-spacing:.035em}
+  @media(max-width:900px) {
+    .hug-cover {display:flex;flex-direction:column;text-align:center;padding:36px 16px 20px;gap:24px}
+    .hug-copy h1 {font-size:clamp(1.85rem,8.7vw,3rem)}
+    .hug-copy p,.hug-copy p:first-child {font-size:.88rem}
+    .hug-copy div {justify-content:center}
+    .hug-copy a {padding:12px;font-size:.9rem}
+    .hug-field {width:min(100%,450px)}
+    .hug-hero nav {max-width:59%}
+    .workspace-shell .workspace-steps a {padding:10px 14px}
+    .workspace-shell.workspace-auth {flex-direction:column;padding:28px 16px;gap:0}
+    .hug-welcome {width:min(86%,292px)}
+    .hug-welcome .hug-wordmark {width:172px}
+    .hug-welcome .dino-walk {margin:10px auto;width:86%}
+  }
+  @media(max-width:640px) {
+    .workspace-shell .workspace-accountbar>div:first-child {display:block}
+    .workspace-accountbar .hug-role {width:fit-content}
+    .hug-hero {padding:16px;min-height:134px}
+    .hug-hero nav {display:grid;justify-items:start;gap:7px;font-size:.77rem}
+    .hug-hero a.workspace-jump {padding:6px 10px}
+    .hug-hero .reading-dino {width:48%;right:0}
+    .workspace-shell .workspace-page-header .hug-hero h2 {font-size:1.65rem;margin-bottom:12px}
+    .workspace-shell .workspace-page-header h2.hug-illustrated {font-size:1.12rem}
+    .workspace-steps svg {width:38px}
+    .hug-heading-art {width:32px;height:32px;margin-right:6px}
+    .hug-guide {display:none}
+    .hug-totals>div {padding:.6rem .25rem}
+    .hug-totals {gap:6px}
+    .workspace-auth .hug-panel {padding:24px}
+    .hug-front>header>div {padding-inline:12px;height:64px}
+    .hug-front>header .school-dino {width:34px}
+    .hug-front>header .hug-wordmark {width:92px}
+    .hug-front>header a[href$="/login"] {padding:10px 14px}
+  }
+  @media(prefers-reduced-motion:no-preference) and (hover:hover) {
+    .workspace-steps svg,.hug-logo {transition:transform .18s ease-out}
+    .workspace-steps a:hover svg,.workspace-brand:hover .hug-logo {transform:rotate(-6deg) translateY(-3px)}
+  }
+}
+@media print {
+  .school-dino,.hug-heading-art,.dino-walk,.reading-dino,.hug-guide {display:none}
+}

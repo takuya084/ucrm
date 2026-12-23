@@ -78,9 +78,9 @@ const subject=item=>findingCount(item)
 .chip[data-status=confirm]{background:#fef3c7;color:#92400e}
 .chip[data-status=waiting]{background:#e0e7ff;color:#3730a3}
 .chip[data-status=system]{background:#e2e8f0;color:#334155}
-.act{min-height:44px;padding:.25rem .75rem;border:1px solid #cbd5e1;border-radius:.5rem;color:#1e3a8a;font-weight:600;background:#fff;overflow-wrap:anywhere}
+.act{min-height:44px;padding:.25rem .75rem;border:1px solid #cbd5e1;border-radius:.5rem;color:var(--bill-action);font-weight:600;background:#fff;overflow-wrap:anywhere}
 .act:hover{background:#f8fafc}
-.link{color:#1e3a8a;text-decoration:underline;text-underline-offset:3px;min-height:32px}
+.link{color:var(--bill-action);text-decoration:underline;text-underline-offset:3px;min-height:32px}
 .children{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.25rem 1rem;padding:.25rem 0 .25rem 2.5rem}
 .more{margin:.25rem .5rem;font-size:.875rem}
 @media (max-width:639px){
