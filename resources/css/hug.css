@@ -101,7 +101,7 @@
   .billing-ui .billing-flow .stage-list .stage:hover {border-color:#46956e}
   .billing-ui .stage .hug-number {display:inline-grid;place-items:center;width:1.55em;height:1.55em;background:#edf3ee;color:#3d594f;font-weight:800;border-radius:50%;margin-bottom:3px}
   .billing-ui .stage[aria-pressed=true] .hug-number {background:var(--forest);color:white}
-  .billing-ui .stage .font-medium {text-decoration:none;font-weight:700}
+  .billing-ui .stage .font-medium {font-weight:700}
   .workspace-shell.lab [data-testid=course-list] .group>div:first-child {margin-bottom:10px}
   .workspace-shell.lab [data-testid=course-list] .group>div:first-child>span:first-child {display:grid;place-items:center;width:32px;height:32px;color:white;background:#126649;border-radius:50%;font-weight:bold}
   .workspace-shell.lab [data-testid=course-list] .group h3 {margin:0;font-weight:700;font-size:1.05rem;color:var(--ink)}
