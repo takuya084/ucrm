@@ -10,6 +10,7 @@ const props = defineProps({
   billingReturnMonth:String,billingGuide:Object,
   child:              Object,
   externalFacilities: { type: Array, default: () => [] },
+  decisionCodes:      { type: Array, default: () => [] },
 })
 
 const t=key=>billingText(props.billingGuide,key)
@@ -29,6 +30,7 @@ const form = reactive({
   cap_managing_facility_id:     '',
   cap_managing_external_facility_id: '',
   service_type:                '',
+  decision_service_code:       '',
   municipality_code:           '',
   external_facility_ids:       [],
 })
@@ -109,11 +111,19 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label :class="labelClass">サービス種別</label>
-                <select v-model="form.service_type" :class="inputClass">
+                <select v-model="form.service_type" :class="inputClass" @change="form.decision_service_code=''">
                   <option value="">未設定</option>
                   <option value="houday">放課後等デイサービス</option>
                   <option value="jidou">児童発達支援</option>
                 </select>
+              </div>
+              <div>
+                <label for="certificate-decision_service_code" :class="labelClass">{{ t('decision_code_label') }}</label>
+                <select id="certificate-decision_service_code" v-model="form.decision_service_code" :disabled="!form.service_type" :class="inputClass">
+                  <option value="">{{ t('decision_code_unset') }}</option>
+                  <option v-for="d in decisionCodes.filter(d=>d.service_type===form.service_type)" :key="d.code" :value="d.code">{{ d.name }}（{{ d.code }}）</option>
+                </select>
+                <p class="text-xs text-gray-500 mt-1">{{ t('decision_code_help') }}</p>
               </div>
               <div>
                 <label :class="labelClass">市区町村コード（6桁）</label>

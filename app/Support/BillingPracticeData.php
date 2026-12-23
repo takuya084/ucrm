@@ -76,6 +76,10 @@ final class BillingPracticeData
                         'certificate_number' => sprintf('99%08d', $serial), 'municipality_code' => '999999', 'monthly_limit' => 15,
                         'copayment_rate' => 10, 'copayment_cap_monthly' => 4600]);
                     if ($key === 'cap_other' || $key === 'cap_self') $cert->externalFacilities()->attach($partner->id);
+                    // 練習用の受給者証・事業者記入欄（架空）。決定サービスコードは放デイ基本決定、契約支給量は証の支給量と同じ
+                    $cert->update(['decision_service_code' => '631000']);
+                    \App\Models\Contract::create(['child_id' => $child->id, 'facility_id' => $facility->id,
+                        'contracted_amount' => (int) $cert->monthly_limit, 'contract_start_date' => $previous->toDateString(), 'record_number' => '1']);
                     $child->supportPlans()->create(['plan_date' => $previous->toDateString(), 'valid_from' => $previous->toDateString(), 'planned_duration_minutes' => 120]);
                     foreach ($dates as $date) {
                         UsageRecord::create(['facility_id' => $facility->id, 'child_id' => $child->id, 'date' => $date->toDateString(), 'status' => 'attended',

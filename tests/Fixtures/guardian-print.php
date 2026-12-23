@@ -13,6 +13,7 @@ function guardianPrintFixture(\App\Models\Facility $facility, int $count = 2): a
         $child->guardians()->attach($guardian->id,['is_primary'=>true]);
         $child->recipientCertificates()->create(['service_type'=>'houday','status'=>'active','valid_from'=>'2026-01-01',
             'valid_to'=>'2027-12-31','certificate_number'=>sprintf('%010d',$index),'copayment_rate'=>10,'copayment_cap_monthly'=>4600]);
+        require_once __DIR__.'/nhif-claim-basis.php';nhifClaimBasisFixture($child,'2026-01-01');
         $child->supportPlans()->create(['plan_date'=>'2026-01-01','valid_from'=>'2026-01-01','planned_duration_minutes'=>120]);
         \App\Models\UsageRecord::create(['facility_id'=>$facility->id,'child_id'=>$child->id,'date'=>'2026-07-01','status'=>'attended',
             'is_school_day'=>true,'billing_target'=>true,'check_in_time'=>'15:05','check_out_time'=>'17:05',

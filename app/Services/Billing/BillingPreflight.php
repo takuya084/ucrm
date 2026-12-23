@@ -52,6 +52,7 @@ final class BillingPreflight
             $days = $visits->pluck('date')->merge($bookings->get($id, collect())->pluck('date'))
                 ->merge($guardian->get($id, collect())->pluck('date'))->filter()->unique()->sort()->values();
             $checks = [];
+            $reductionKeys = [];
             $type = $detail?->service_type;
             $monthlySnapshot = null;
             $designationSnapshot = null;
@@ -80,7 +81,7 @@ final class BillingPreflight
                         }
                     }
                     $monthly = $detail && $review ? app(BillingMonthlyReduction::class)->assess($detail, $review, $designation) : null;
-                    array_push($checks, ...$this->reduction($id, $month, $type, $review, $detail, $monthly));
+                    array_push($checks, ...$this->reduction($id, $month, $type, $review, $detail, $monthly, $reductionKeys));
                     if ($monthly && $monthly['state'] !== 'none') {
                         $monthlySnapshot = [
                             'state' => $monthly['state'],
@@ -107,7 +108,7 @@ final class BillingPreflight
             }
 
             return [$id => ['id' => $id, 'name' => $child->name, 'past' => $past, 'basis' => $this->workflow->hash($inputs),
-                'service_type' => $type, 'days' => $days, 'checks' => $checks, 'monthly_reduction' => $monthlySnapshot,
+                'reductionKeys' => $reductionKeys, 'service_type' => $type, 'days' => $days, 'checks' => $checks, 'monthly_reduction' => $monthlySnapshot,
                 'new_designation' => $designationSnapshot]];
         });
     }
@@ -127,17 +128,19 @@ final class BillingPreflight
     }
 
     /** Called inside the confirmation transaction, after the shared guard has accepted current data. */
-    public function recordFinalization(BillingPeriod $scope, int $actor): void
+    public function recordFinalization(BillingPeriod $scope, int $actor): array
     {
         $selected = $scope->billingDetails()->whereNotIn('status', ['confirmed', 'submitted', 'corrected'])->pluck('child_id')->all();
         if (!$selected) {
-            return;
+            return [];
         }
-        foreach ($this->assess($scope->facility, $scope->year_month, $selected, $scope) as $row) {
+        $assessed = $this->assess($scope->facility, $scope->year_month, $selected, $scope);
+        foreach ($assessed as $row) {
             if (!$row['past']) {
                 $this->save($scope->facility_id, $scope->year_month, $row, 'finalize', $actor);
             }
         }
+        return $assessed->all();
     }
 
     public function history(int $facility, string $month, int $child): array
@@ -241,7 +244,7 @@ final class BillingPreflight
         return $checks;
     }
 
-    private function reduction(int $child, string $month, ?string $type, ?array $review, ?BillingDetail $detail, ?array $monthly): array
+    private function reduction(int $child, string $month, ?string $type, ?array $review, ?BillingDetail $detail, ?array $monthly, array &$keys): array
     {
         if (!$type) {
             return [$this->finding('reduction', 'unknown', 'reduction_service_unknown')];
@@ -250,7 +253,9 @@ final class BillingPreflight
         $decision = $detail ? $service->decision($detail, $review, $monthly) : null;
         $checks = [];
         if (!($decision['valid'] ?? false)) {
-            foreach ($service->unknowns($review, $child) as $reason) {
+            foreach ($service->unknowns($review, $child) as $key => $reason) {
+                // Presentation only. Keep review hashes and archived findings unchanged.
+                $keys[$reason] = $key;
                 $checks[] = $this->finding('reduction', 'unknown', 'reduction_review_required', values: ['date' => $month], reason: $reason);
             }
         }

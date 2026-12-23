@@ -64,6 +64,33 @@ final class ReservationAttendanceReviewTest extends TestCase
         return ['status' => 'loaded', 'bookings' => $times ? [123 => [$times]] : [], 'verified_accounts' => $known ? [123] : []];
     }
 
+    public function test_connection_failure_is_not_an_empty_schedule_or_an_http_error(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['*/api/users*' => Http::response([['id' => 123]]),
+            '*2026-07-01*' => Http::failedConnection(), '*' => Http::response([], 503)]);
+        $this->postJson(route('billing.reservation-review.refresh'), ['month' => self::MONTH, 'child_id' => $this->child->id])->assertRedirect();
+        $snapshot = BillingReservationSnapshot::sole()->evidence['days'];
+        $this->assertSame('connection', $snapshot['2026-07-01']['cause']);
+        $this->assertSame('fetch', $snapshot['2026-07-02']['cause']);
+        $this->assertSame('unavailable', $this->reviewed()['2026-07-01']['status']);
+        $this->assertSame(['2026-07-01'], app(ReservationAttendanceReview::class)->forMonth($this->facility, self::MONTH)['offline']);
+    }
+
+    public function test_common_checks_count_distinct_children_and_preserve_individual_and_archived_evidence(): void
+    {
+        $date = '2026-07-01';
+        $scope = fn ($key) => ['area'=>'reduction','code'=>'reduction_review_required','date'=>null,'level'=>'unknown','reason'=>$key];
+        $row = ['id'=>1,'service_type'=>'houday','past'=>false,'reductionKeys'=>['plan'=>'plan','rolling'=>'rolling_2026-06','staff'=>'staff'],
+            'checks'=>[$scope('plan'), $scope('rolling'), $scope('staff'),
+            ['area'=>'reservation','date'=>$date,'code'=>'unavailable','level'=>'unknown','reason'=>null]]];
+        $groups = collect(\App\Services\Billing\BillingFocus::common([$row, ['id'=>2]+$row, $row, ['past'=>true,'id'=>3]+$row], self::MONTH))->keyBy('key');
+        $this->assertCount(2, $groups);
+        $this->assertSame(2, $groups['reservation']['count']);
+        $this->assertSame(['rolling'=>'month','staff'=>'facility'], $groups['reduction:houday']['items']);
+        $this->assertFalse($groups['reduction:houday']['blocks']);
+    }
+
     public function test_only_verified_empty_reservations_count_as_missing(): void
     {
         $this->assertSame('not_checked', $this->reviewed()['2026-07-01']['status']);

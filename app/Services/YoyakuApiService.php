@@ -81,7 +81,11 @@ class YoyakuApiService
             return is_array($body) && array_is_list($body) ? $body : null;
         };
 
-        return ['accounts' => $list('accounts'), 'days' => array_combine($dates, array_map($list, $dates))];
+        // Preserve the distinction between a failed connection and an invalid service response.
+        $offline = array_values(array_filter($dates, static fn ($date) =>
+            ($responses[$date] ?? null) instanceof \Illuminate\Http\Client\ConnectionException));
+        return ['accounts' => $list('accounts'), 'days' => array_combine($dates, array_map($list, $dates)),
+            'offline' => $offline];
     }
 
     public function transportGrid(string $method, array $payload, int $facilityId): array

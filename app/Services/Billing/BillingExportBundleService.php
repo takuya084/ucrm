@@ -44,9 +44,12 @@ class BillingExportBundleService
             $warnings[] = IssueCatalog::warning('details_empty',['month'=>$period->year_month],'error',['month'=>$period->year_month]);
         }
 
+        $basis = app(\App\Services\Billing\Nhif\NhifClaimBasis::class);
+        $records = app(\App\Services\Billing\Nhif\PerformanceRecordMap::class);
         foreach ($period->billingDetails as $detail) {
             $child = $detail->child;
             $cert  = $detail->recipientCertificate;
+
 
             if (!$cert) {
                 $warnings[] = IssueCatalog::warning('certificate_unlinked',[],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
@@ -79,6 +82,33 @@ class BillingExportBundleService
             }
             if ($cert->valid_to && $cert->valid_to->format('Y-m') < $period->year_month) {
                 $warnings[] = IssueCatalog::warning('certificate_expired_for_month',['month'=>$period->year_month,'valid_to'=>$cert->valid_to->format('Y-m-d')],'error',['child_id'=>$detail->child_id,'month'=>$period->year_month]);
+            }
+
+            // 明細書の契約情報・日数情報・決定サービスコード（確定済みは確定時の根拠）
+            $detail->setRelation('billingPeriod', $period);
+            foreach ($basis->forExport($detail)['issues'] as $issue) {
+                $warnings[] = IssueCatalog::warning($issue['code'], $issue['values'], 'error', ['child_id' => $detail->child_id, 'month' => $period->year_month, 'certificate_id' => $detail->recipient_certificate_id]);
+            }
+
+            // 実績記録票（K611）: 算定した加算ごとの記載項目・集計方法・日ごとの実施記録
+            foreach ($records->issues($detail, $period->year_month) as $issue) {
+                $warnings[] = IssueCatalog::warning($issue['code'], $issue['values'] + ['month' => $period->year_month], 'error', ['child_id' => $detail->child_id, 'month' => $period->year_month, 'date' => $issue['values']['date'] ?? null]);
+            }
+        }
+
+        // 同一世帯の複数児童の上限額管理（複数児童用の結果票 K421）は未対応。同じ保護者の児童が複数いれば、受給者証で確認を促す
+        foreach (app(Nhif\HouseholdReview::class)->states($facility->id,$period->year_month,$period->billingDetails->pluck('child_id')->all()) as $row) {
+            if (!in_array($row['status'],['unknown','managed'],true)) continue;
+            $childId=$row['child_id'];
+            $warnings[] = IssueCatalog::warning('nhif_household_pending',['month'=>$period->year_month],'error',['child_id'=>$childId,'month'=>$period->year_month]);
+            if ($row['status']!=='unknown') continue;
+            $warnings[] = IssueCatalog::warning('nhif_cap_household_check', ['month' => $period->year_month], 'warning', ['child_id' => $childId, 'month' => $period->year_month]);
+        }
+
+        // 上限額管理結果票の作成区分（送付・受付・審査の結果が記録されていない場合は作らない）
+        foreach (app(NhifCsvExportService::class)->capResultPlan($facility->id, $period->year_month, $period->claimChildIds ?? $period->billingDetails->pluck('child_id')->all()) as $item) {
+            if ($item['issue'] !== null) {
+                $warnings[] = IssueCatalog::warning($item['issue'], ['month' => $period->year_month], 'error', ['child_id' => $item['management']->child_id, 'month' => $period->year_month, 'cap_management_id' => $item['management']->id]);
             }
         }
 
@@ -120,6 +150,14 @@ class BillingExportBundleService
         $performanceCsvPath = $this->csv->generatePerformanceRecordCsv($period);
         $capCsvPath         = $this->csv->generateCapManagementCsv($facility->id, $period->year_month,$period->claimChildIds,$period->processingMonth);
 
+        // 最終照合: 生成したCSVを読み直し、帳票間と元データを照合する。一致しなければ提出用ファイルを残さない
+        $mismatches = app(\App\Services\Billing\Nhif\SubmissionReconciler::class)->reconcile($period, $billingCsvPath, $performanceCsvPath, $capCsvPath);
+        if ($mismatches !== []) {
+            Storage::disk('local')->delete(array_filter([$billingCsvPath, $performanceCsvPath, $capCsvPath]));
+            \App\Models\AuditLog::record('billing.bundle_reconcile_failed', $period, null, ['checks' => array_column($mismatches, 'check'), 'child_ids' => array_values(array_unique(array_filter(array_column($mismatches, 'child_id'))))]);
+            IssueCatalog::raise($mismatches[0]['code'], $mismatches[0]['values']);
+        }
+
         // ZIP にまとめる
         $zipRelative = "billing_csv/{$baseName}_".\Illuminate\Support\Str::uuid().".zip";
         $zipAbsolute = Storage::disk('local')->path($zipRelative);
@@ -132,11 +170,11 @@ class BillingExportBundleService
         }
 
         // ZIP 内のファイル名は電子請求受付システムの規定（英字始まり8桁以内+.CSV）のまま同梱する
-        $included = [
+        // 上限額管理を行っていない月は結果票を送信しない（事業所編 2.1.3.4 注）ため同梱しない
+        $included = array_filter([
             basename($billingCsvPath)     => $billingCsvPath,
             basename($performanceCsvPath) => $performanceCsvPath,
-            basename($capCsvPath)         => $capCsvPath,
-        ];
+        ] + ($capCsvPath === null ? [] : [basename($capCsvPath) => $capCsvPath]));
 
         foreach ($included as $localName => $srcRelative) {
             $srcAbsolute = Storage::disk('local')->path($srcRelative);
@@ -146,7 +184,9 @@ class BillingExportBundleService
         }
         $zip->close();
 
-        return BillingExport::create([
+        $capGenerated = $capCsvPath === null ? [] : $this->csv->capGenerated;
+
+        $export = BillingExport::create([
             'child_ids'=>$period->claimChildIds,'content_sha256'=>hash_file('sha256',$zipAbsolute),
             'facility_id'       => $facility->id,
             'billing_period_id' => $period->id,
@@ -158,5 +198,13 @@ class BillingExportBundleService
             'warnings'          => $warnings,
             'created_by'        => $userId,
         ]);
+
+        // 作成した上限額管理結果票の作成区分・内容の写し（送付・受付・審査の結果と合わせて次の作成区分を決める）
+        $revision = app(\App\Services\Billing\Nhif\CapResultRevision::class);
+        foreach ($capGenerated as $item) {
+            $revision->recordGenerated($item['management'], $item['category'], $item['content'], $item['sha256'], $export->id, $userId);
+        }
+
+        return $export;
     }
 }

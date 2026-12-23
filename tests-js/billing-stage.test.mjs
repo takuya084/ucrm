@@ -72,3 +72,49 @@ test('reference checks remain in exactly one stage, apart from submission and re
  }
  assert.deepEqual(seen.sort(),refs.sort())
 })
+
+test('household checks and current findings outrank prior review history',()=>{
+  const pending={...row,reviewed:true,household_pending:true,assessment_level:'unknown'}
+  assert.equal(cells(pending,'cap',board)[0].text,'世帯の確認待ち')
+  assert.equal(cells(pending,'submission',board)[1].text,'保留')
+  // 記録済みの照合があっても、現在の判定が判定不能なら「確認済」にしない（照合履歴ではなく現在の未確認件数を出す）
+  const current={...pending,household_pending:false,preflight:{level:'unknown',recorded:true,unverified:3,areas:{reduction:'unknown'}}}
+  assert.equal(cells(current,'submission',board)[0].text,'未確認 3件')
+  assert.notEqual(cells(current,'submission',board)[0].tone,'ok')
+  assert.equal(cells({...current,preflight:{...current.preflight,level:'blocked'}},'submission',board)[0].text,'要修正')
+  assert.equal(cells({...current,preflight:null},'submission',board)[0].text,'確認前')
+  assert.equal(taskLabel({direct:'/edit',code:'nhif_decision_code_missing'}),'支給決定区分が未入力')
+})
+
+test('unchecked reductions and partner offices are never shown as no findings',()=>{
+  const calc=r=>cells({...row,lead:null,steps:[],...r},'calculation',board)[1]
+  assert.equal(calc({reduction_status:'unknown'}).text,'減算 未確認')
+  assert.equal(calc({reduction_unready:true,reduction_status:'manual'}).text,'減算 未確認')
+  assert.equal(calc({reduction_status:'automatic',preflight:{level:'unknown',unverified:1,areas:{reduction:'unknown'}}}).text,'減算 未確認')
+  assert.equal(calc({reduction_status:'automatic',professional_alerts:1}).text,'加算 要確認')
+  assert.equal(calc({reduction_status:'automatic',preflight:{level:'clear',unverified:0,areas:{reduction:'clear'}}}).tone,'ok')
+  assert.equal(calc({}).text,'判定前')
+  const cap=r=>cells({...row,lead:null,steps:[],...r},'cap',board)[1]
+  assert.equal(cap({role:{role:'other'},interoffice_alerts:2}).text,'相違 2件')
+  assert.equal(cap({role:{role:'other'}}).text,'照合前')
+  assert.equal(cap({role:{role:'none'}}).text,'対象なし')
+  for(const stage of Object.keys(columns))for(const cell of cells({...row,lead:null,steps:[],role:{role:'other'},reduction_status:'unknown'},stage,board))
+    assert.notEqual(cell.text,'指摘なし')
+})
+
+test('a transport check reads as a short day and direction',()=>{
+  assert.equal(taskLabel({key:'transport:2026-11-04:dropoff',title:'2026-11-04 送迎 送り 1件',item:{}}),'11/4 送り')
+})
+
+test('unresolved shared checks, amounts and readiness are never completion',()=>{
+ const clean={...row,actual:{...row.actual,issues:[]},lead:null,steps:[],proxy_ready:true,guardian_paid:null}
+ for(const level of ['unknown','review']){
+  const check=cells({...clean,preflight:{level,recorded:true,unverified:0}},'submission',board)[0]
+  assert.equal(check.text,level==='unknown'?'判定不能':'要確認')
+  assert.notEqual(check.tone,'ok')
+ }
+ assert.equal(cells(clean,'guardian_payment',board)[1].text,'未記録')
+ assert.equal(cells({...clean,guardian_paid:0},'guardian_payment',board)[1].text,'0円')
+ assert.notEqual(cells(clean,'proxy',board)[1].tone,'ok')
+ assert.equal(cells(clean,'actual',{...board,close_available:true})[5].text,'未締め')
+})

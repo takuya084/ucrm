@@ -67,6 +67,7 @@ class NhifCsvExportServiceTest extends TestCase
             'copayment_rate'        => 10,
             'copayment_cap_monthly' => 4600,
             'service_type'          => 'houday',
+            'decision_service_code' => '631000',
             'municipality_code'     => '131059',
         ]);
 
@@ -75,6 +76,8 @@ class NhifCsvExportServiceTest extends TestCase
             'facility_id'              => $this->facility->id,
             'contracted_amount'        => 23,
             'contract_start_date'      => '2026-04-01',
+            // 4月以前の利用記録がないため、一連の契約の下で最初に提供した日を受給者証の控えから登録した前提
+            'first_service_date'       => '2026-04-03',
             'record_number'            => '01',
         ]);
 
@@ -82,6 +85,9 @@ class NhifCsvExportServiceTest extends TestCase
         $this->createCode('631000', 604, 'base', ['day_type' => 'school_day', 'max_capacity' => 10]);
         // 欠席時対応加算
         $this->createCode('636300', 94, 'addition', ['absent_with_notice' => true], enable: true);
+        // 送迎加算（往路・復路。実績記録票の送迎欄は算定した送迎加算と一致させる）
+        $this->createCode('636240', 54, 'addition', ['requires_pickup' => true], enable: true);
+        $this->createCode('636241', 54, 'addition', ['requires_dropoff' => true], enable: true);
     }
 
     private function createCode(string $code, int $units, string $category, array $conditions, bool $enable = false): ServiceCodeMaster
@@ -222,11 +228,12 @@ class NhifCsvExportServiceTest extends TestCase
         $this->assertSame((string) $detail->total_units, $data[19]);
         $this->assertSame((string) $detail->total_amount, $data[20]);
 
-        // K122 日数情報レコード: サービス種類63・契約開始日・利用日数
+        // K122 日数情報レコード: サービス種類63・開始年月日・利用日数
+        // 開始年月日は「一連の利用契約の下で最初にサービスを提供した日」（事業所編 ①開始年月日の設定方法）。契約開始日ではない
         $days = $find('K122', '02');
         $data = array_slice($days, 2);
         $this->assertSame('63', $data[6]);
-        $this->assertSame('20260401', $data[7]);
+        $this->assertSame('20260403', $data[7]);
         $this->assertSame('2', $data[9]); // 出席2日（欠席日は利用日数に含めない）
 
         // K122 明細情報レコード: 基本報酬 631000 が 604単位×2回
@@ -267,8 +274,9 @@ class NhifCsvExportServiceTest extends TestCase
         $this->assertSame('0501', $data[6]);
         $this->assertSame('400', $data[18]);   // 算定時間数計
         $this->assertSame('2', $data[33]);     // 送迎加算（片道）
-        $this->assertSame('2', $data[36]);     // 算定日数
-        $this->assertSame('63', $data[110]);   // 施設種類
+        // 算定日数(37)・施設種類(111)は、入力必須項目と様式の対応表(5)【令和6年4月以降】で 0501 は「空白（不要）」
+        $this->assertSame('', $data[36]);
+        $this->assertSame('', $data[110]);
 
         // 明細情報レコード（出席日）: 日付・時刻HHMM・算定時間数・送迎・提供形態
         $daily = collect($rows)->filter(fn ($r) => ($r[2] ?? null) === 'K611' && ($r[3] ?? null) === '02')->values();

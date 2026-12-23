@@ -1,6 +1,6 @@
 // Display only. Task eligibility, completion and order come from the server.
 export const columns = {
-  actual: ['出欠','来所','退所','予約・送迎','保護者確認','実績締め'],
+  actual: ['実績登録日数','来所','退所','予約・送迎','保護者確認','実績締め'],
   calculation: ['実績締め','加算・減算','計算条件','計算結果'],
   cap: ['管理事業所','他事業所との照合','書類・管理結果'],
   submission: ['総合チェック','確定','提出・送信'],
@@ -16,7 +16,7 @@ export const actionStage = {close:'actual',calculate:'calculation',prepare:'subm
 const ok = (text='済')=>({text,tone:'ok'})
 const note = (text='対象なし')=>({text})
 const wait = text=>({text,tone:'wait'})
-const yen = n=>n==null?'—':Number(n).toLocaleString('ja-JP')+'円'
+const yen = n=>n==null?'未記録':Number(n).toLocaleString('ja-JP')+'円'
 function column(stage,t) {
   const type=t.key.split(':')[0]
   if(type==='cap'&&t.item?.target==='role'&&!t.item.href)return 0
@@ -26,36 +26,88 @@ function column(stage,t) {
     reduction:1,professional:1,extension:1,cap:2,interoffice:1,preflight:0,
     receipt:1,return:2,claim:3,payment:1,overpayment:2,correction:2,grant:2})[type]??0
 }
+// 確認していないものを「指摘なし」「確認済」と表示しない。判定はサーバーの値（減算の判定・他事業所との相違・総合チェック）をそのまま使う。
+function adjustments(row){
+  if(row.reduction_unready||row.reduction_status==='unknown')return wait('減算 未確認')
+  if(row.preflight?.areas?.reduction==='blocked')return wait('減算 要修正')
+  if(['review','unknown'].includes(row.preflight?.areas?.reduction))return wait('減算 未確認')
+  if(row.professional_alerts||row.extension_alerts)return wait('加算 要確認')
+  return row.reduction_status==='automatic'?ok('自動検査済'):row.reduction_status==='manual'?ok('手動判定'):note('判定前')
+}
+function partners(row,complete){
+  if(row.interoffice_alerts)return wait('相違 '+row.interoffice_alerts+'件')
+  if(row.role.role==='unknown')return wait('未確認')
+  if(!['self','other'].includes(row.role.role))return note('対象なし')
+  return complete?ok('照合済'):wait('照合前')
+}
+function overall(row){
+  const check=row.preflight
+  if(!check)return wait('確認前')
+  if(check.level==='blocked')return wait('要修正')
+  if(check.unverified)return wait('未確認 '+check.unverified+'件')
+  if(check.level==='unknown')return wait('判定不能')
+  if(check.level!=='clear')return wait('要確認')
+  return ok('自動検査済')
+}
 export function stageTasks(row,stage){
   return [row.lead,...row.steps,...(row.reference_tasks||[])].filter(t=>t?.stage===stage)
+}
+export function guardianState(row){
+ const values=Object.values(row.guardian_days??{})
+ const missing=values.filter(s=>s==='unconfirmed').length
+ const changed=values.filter(s=>s==='recheck_pending').length
+ const disputes=values.filter(s=>s==='disputed').length
+ if(!values.length)return note('—')
+ if(values.every(s=>s==='confirmed'))return ok('保護者確認済み')
+ const pending=[disputes&&('相違'+disputes+'日'),changed&&('再確認'+changed+'日'),
+   missing&&((missing===values.length?'未確認':'残り')+missing+'日')].filter(Boolean)
+ return wait(pending.join('・')||'判定不能')
+}
+export function conflicts(day){
+ if(!day||!['absent','absent_notice','cancel'].includes(day.status))return []
+ return [['check_in_time','来所'],['check_out_time','退所'],['pickup_done','迎え'],['dropoff_done','送り']]
+   .filter(([k])=>day[k]&&day[k]!=='0').map(([,name])=>name)
 }
 export function cells(row,stage,board){
   const done=key=>board.flow.find(s=>s.key===key).completed_ids.includes(row.child_id)
   const days=row.actual.snapshot[0]
   const missing=row.work?.filter(w=>w.missing).length||0
-  const time=missing?wait('出欠登録後'):days.some(d=>d.status==='attended')?ok('入力済'):note('出席なし')
+  const time=missing?wait('出欠登録後'):days.some(d=>d.status==='attended')?ok('入力済'):note('—')
   const closed=done('actual')?ok('締め済'):wait('未締め')
   const receipt=done('acceptance')?ok('受付済'):wait(row.submitted?'要照合':'未提出')
   const grant=done('grant')?ok('記録済'):wait('記録前')
   const issued=row.invoice_id
   const entries={
     actual:()=>[
-      days.length?ok(days.length+'日分'):note('記録なし'),{...time},{...time},
-      row.finalized?note('確定済'):row.reservation_unchecked?wait('未照合'):note('指摘なし'),
-      row.guardian_unconfirmed?wait('未確認'):row.confirmed_days.length?ok(row.confirmed_days.length+'日確認'):note('確認記録なし'),
+      days.length?note(new Set(days.map(day=>day.date)).size+'日'):note('記録なし'),{...time},{...time},
+      row.finalized?note('確定済'):row.reservation_unchecked||board.reservation_review?.configured!==true||board.reservation_review?.offline||board.reservation_review?.failed?note('未照合'):note('指摘なし'),
+      guardianState(row),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
-        row.returned?wait('原請求を照合（5）'):row.actual.issues.length?wait('修正後'):!board.close_available?wait('開始日待ち'):wait('照合して締める')],
-    calculation:()=>[closed,note('指摘なし'),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
-    cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),note('指摘なし'),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
-    submission:()=>[row.reviewed?ok('確認済'):row.finalized?note('確定済'):wait('確認前'),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
+        row.actual.changed?wait('再確認が必要'):row.returned?wait('原請求の照合待ち'):row.actual.issues.length?wait('要修正'):!board.close_available?wait('開始日待ち'):wait('未締め')],
+    calculation:()=>[closed,adjustments(row),done('calculation')?ok():note('計算時に検査'),done(stage)?ok(yen(row.total_amount)):wait(done('actual')?'計算前':'締め待ち')],
+    cap:()=>[row.role.role==='unknown'?wait('設定前'):note(({self:'自事業所',other:'他事業所'})[row.role.role]||'管理なし'),partners(row,done(stage)),done(stage)?ok('完了'):wait(done('calculation')?'要確認':'計算待ち')],
+    submission:()=>[row.finalized?note('確定済'):overall(row),row.finalized?ok('確定済'):wait('未確定'),row.submitted?ok('送信済'):wait(row.finalized?'送信前':'確定待ち')],
     acceptance:()=>[row.submitted?ok():note('提出記録なし'),receipt,note(),note()],
     guardian_invoice:()=>[receipt,issued?ok(yen(row.guardian_total)):note('作成前'),done(stage)?ok():note(issued?'配布前':'作成待ち')],
-    guardian_payment:()=>[note(yen(row.guardian_total)),done(stage)?ok(yen(row.guardian_paid||0)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
-    grant:()=>[note(yen(row.insurance)),note(yen(row.grant_amount)),grant],
-    proxy:()=>[grant,row.proxy_ready||done(stage)?ok('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
+    guardian_payment:()=>[issued?note(yen(row.guardian_total)):note('請求書作成前'),done(stage)&&row.guardian_paid!=null?ok(yen(row.guardian_paid)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
+    grant:()=>[row.calculated||row.finalized||row.submitted?note((row.submitted?'送信済の明細':row.finalized?'確定額':'計算額')+' '+yen(row.insurance)):note('計算前'),note(yen(row.grant_amount)),grant],
+    proxy:()=>[grant,row.proxy_ready||done(stage)?note('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
   }[stage]()
+  if(row.household_pending){
+    if(stage==='cap')entries.splice(0,3,wait('世帯の確認待ち'),note('―'),note('―'))
+    if(stage==='submission')entries.splice(0,3,wait('上限管理待ち'),wait('保留'),note('―'))
+  }
+  if(stage==='actual'){
+    for(const day of days){
+      for(const field of conflicts(day)){
+        const i=field==='来所'?1:field==='退所'?2:3
+        entries[i]=wait('× '+field+'の照合')
+        entries[i].conflict=day
+      }
+    }
+  }
   for(const task of stageTasks(row,stage)){
-    if(task.mode==='action'||task.key==='opening')continue
+    if(task.mode==='action'||task.key==='opening'||task.code==='nhif_household_pending')continue
     const i=column(stage,task)
     const cell=entries[i]
     if(!cell.tasks)cell.tasks=[]
@@ -64,12 +116,16 @@ export function cells(row,stage,board){
   return entries
 }
 export function taskLabel(task){
+  if(task.direct)return task.code==='nhif_decision_code_missing'?'支給決定区分が未入力':'支給決定区分を照合'
+  if(task.mode==='issue'&&task.short)return task.short
+  if(task.key==='preflight')return '照合する'
   const day=task.title.match(/\d{4}-(\d\d)-(\d\d)/)
   const shortDay=day?Number(day[1])+'/'+Number(day[2]):''
   if(task.key.startsWith('guardian:'))return shortDay+(task.item.blocking?' 相違':'')
   if(task.key==='overpayment')return '入金記録が請求額を'+task.item.title.split(' ').at(-1)+'超えています。'
   if(task.key.startsWith('record:'))return shortDay+' '+task.title.replace(/^.*時刻が未入力$/, '未入力').replace(day?.[0],'').trim()
   if(task.key.startsWith('missing:'))return shortDay+' 未登録'
+  if(task.key.startsWith('transport:')&&day)return shortDay+' '+task.title.replace(day[0],'').replace(/^\s*送迎\s*/,'').replace(/\s*1件$/,'').trim()
   if(['preflight','payment','grant'].includes(task.key))return task.button
   if(task.key==='receipt')return '結果を照合'
   return task.title

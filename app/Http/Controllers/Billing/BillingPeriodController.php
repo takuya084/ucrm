@@ -189,6 +189,7 @@ class BillingPeriodController extends Controller
         }
 
         return Inertia::render('Billing/Show', [
+            'officialFormsLabel' => \App\Services\Billing\BillingGuide::text('official_forms_open'),
             'billingBlocker' => $billingBlocker,
             'period'  => $billingPeriod,
             'exports' => $exports,
@@ -264,6 +265,10 @@ class BillingPeriodController extends Controller
             }
 
             app(\App\Services\Billing\BillingPreflight::class)->recordFinalization($billingPeriod, (int) auth()->id());
+            // 明細書の契約・受給者証の根拠を確定時点で記録する（必須情報が欠けていれば確定しない）
+            foreach ($billingPeriod->billingDetails()->whereNotIn('status', \App\Services\Billing\Nhif\NhifClaimBasis::LOCKED_STATUSES)->get() as $detail) {
+                app(\App\Services\Billing\Nhif\NhifClaimBasis::class)->freeze($detail->setRelation('billingPeriod', $billingPeriod), (int) auth()->id());
+            }
 
             $billingPeriod->update([
                 'status'       => 'confirmed',

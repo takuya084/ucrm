@@ -7,12 +7,28 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 final class BillingBoardController extends Controller {
+ public function household(Request $request,\App\Services\Billing\Nhif\HouseholdReview $review){
+  $staff=$request->user()->staff;
+  abort_unless($staff?->role==='admin' && $staff->is_active,403);
+  $data=$request->validate([
+   'month'=>'required|date_format:Y-m','status'=>'required|in:managed,excluded',
+   'children'=>'required|array|min:1','children.*'=>'required|integer|min:1|distinct','tokens'=>'required|array','tokens.*'=>'string|size:64',
+   'main'=>'nullable|integer','external'=>'required|boolean','reason'=>'nullable|in:correction,designation,change,renewal',
+   'certificate_checked'=>'required|date_format:Y-m-d|before_or_equal:today',
+   'guardian_checked'=>'required|date_format:Y-m-d|before_or_equal:today',
+   'municipality_checked'=>'required|date_format:Y-m-d|before_or_equal:today',
+  ]);
+  $review->record($this->facilityId(),$data['month'],$data,(int)$request->user()->id);
+  return back()->with('message','世帯の確認を記録しました。');
+ }
  public function index(Request $request,BillingBoard $board){
   $month=BillingMonth::resolve($request,true);
   $focus = filter_var($request->query('child_id'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
   $facility=$this->facilityId();
-  $data=$board->state($facility,$month);
+  $data=\App\Services\Billing\BillingFocus::board($board->state($facility,$month),$facility);
   $data=app(\App\Services\Billing\BillingAgenda::class)->project($data,$facility,$focus?:null,$request->user()->staff?->role==='admin');
+  $data['reviewHousehold']=$request->user()->staff?->role==='admin';
+  $data['worklist']=\App\Services\Billing\BillingWorklist::project($data);
   return Inertia::render('Billing/Board/Index',[
    'board'=>$data,'guideDetail'=>self::guideDetail($request),'focusChildId'=>$focus ?: null,
   ]);
@@ -59,7 +75,7 @@ final class BillingBoardController extends Controller {
    'month'=>['required','date_format:Y-m'],'action'=>['required','in:close,calculate,prepare,send,invoice,hold,release,receipt,grant,deliver,proxy,payment'],
    'child_ids'=>['required','array','min:1','max:500'],'child_ids.*'=>['required','integer','distinct','min:1'],
    'tokens'=>['required','array'],'tokens.*'=>['required','string','size:64'],'confirmed'=>['required','accepted'],
-   'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference,defer_tokens'],
+   'data'=>['sometimes','array:reason,date,amount,receipt_status,export_id,reference,defer_tokens,acknowledged,ack_basis'],
    'data.reason'=>['required_if:action,hold','nullable','string','max:1000'],
    'data.date'=>['required_if:action,send,receipt,grant,deliver,proxy,payment','date_format:Y-m-d','before_or_equal:today'],
    'data.amount'=>['required_if:action,grant,payment','integer','min:0','max:1000000000'],
@@ -67,6 +83,8 @@ final class BillingBoardController extends Controller {
    'data.export_id'=>['required_if:action,send','integer','min:1'],
    'data.defer_tokens'=>['sometimes','array','max:500'],'data.defer_tokens.*'=>['string','size:64'],
    'data.reference'=>['nullable','string','max:300'],
+   'data.ack_basis'=>['sometimes','prohibited_unless:action,prepare','array','max:500'],'data.ack_basis.*'=>['required','string','size:64'],
+   'data.acknowledged'=>['sometimes','prohibited_unless:action,prepare','integer','min:1','max:100000'],
   ]);
   $result=$board->action($this->facilityId(),$input['month'],$input,(int)$request->user()->id);
   return to_route('billing.workflow.index',['month'=>$input['month']])->with(['message'=>$result['message'],'status'=>'success','export_id'=>$result['export_id']??null,'billing_done'=>['action'=>$input['action'],'count'=>count($input['child_ids'])]]);

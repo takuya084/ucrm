@@ -36,6 +36,9 @@ final class IssueCatalog
   if(isset($values['date'])&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',(string)$values['date']))$context['date']=$values['date'];
   $fix=self::fix($d['fix'],$d['fix_label'],$context);
   if(in_array($code,['facility_code_invalid','area_category_missing'],true))$fix['href'].=$code==='facility_code_invalid'?'#facility-code':'#area-category';
+  // 明細書の根拠（決定サービスコード・契約）は、該当する受給者証の入力欄へ直接移動する
+  if(str_starts_with($code,'nhif_')&&$d['fix']==='certificate'&&!empty($context['certificate_id'])&&!empty($context['child_id']))
+   $fix['href']=route('children.certificates.edit',array_filter(['child'=>$context['child_id'],'certificate'=>$context['certificate_id'],'billing_month'=>$context['month']??null])).(str_starts_with($code,'nhif_decision_')?'#certificate-decision_service_code':'#certificate-contracts');
   $fixes=[$fix];
   if($code==='quantity_exceeded'){
    $fixes=[self::fix('actual',BillingGuide::text('quantity_fix_actual'),$context),self::fix('certificate',BillingGuide::text('quantity_fix_certificate'),$context)];
@@ -48,6 +51,7 @@ final class IssueCatalog
  }
  private static function fix(string $kind,string $label,array $context):array {
   $fix=['label'=>$label,'when'=>BillingGuide::text('compare_evidence')];$child=$context['child_id']??null;$month=$context['month']??null;
+  if($kind==='household')return $fix+['href'=>route('billing.workflow.index',['month'=>$month,'resume_stage'=>'cap','child_id'=>$child]).'#households'];
   if($kind==='reload')return $fix+['action'=>'reload'];
   if($kind==='payment'&&!empty($context['invoice_id']))return $fix+['href'=>route('billing.board.payment-review',$context['invoice_id'])];
   if($kind==='facility')return $fix+['href'=>route('facility.edit')];
@@ -60,6 +64,8 @@ final class IssueCatalog
   if($kind==='actual'&&!empty($context['date']))return $fix+['href'=>route('usage-records.index',['date'=>$context['date'],'billing_month'=>$month,'child_id'=>$child]).($child?'#usage-'.$child:'')];
   if($kind==='guardian_confirmation')return $fix+['href'=>route('billing.daily-records.index',['month'=>$month,'child_id'=>$child,'guardian'=>'pending']).'#guardian-confirmations'];
   if($kind==='billing_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null])];
+  if($kind==='cap_management'&&!empty($context['cap_management_id']))return $fix+['href'=>route('billing.cap-management.show',$context['cap_management_id']).'#cap-nhif'];
+  if($kind==='cap_management')return $fix+['href'=>route('billing.cap-management.index',array_filter(['month'=>$month]))];
   if($kind==='billing_calculation')return $fix+['href'=>route('billing.workflow.index',['month'=>$month,'child_id'=>$child])];
   if($kind==='billing_monthly_reduction')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null]).'#monthly-reduction'];
   if($kind==='billing_new_designation')return $fix+['href'=>route('billing.reductions.index',['month'=>$month,'child_id'=>$child,'service_type'=>$context['service_type']??null]).'#new-designation-rate'];

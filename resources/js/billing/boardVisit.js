@@ -20,7 +20,7 @@ export function locate(id, scroll = true) {
   const element = document.getElementById(id)
   if (!element) return false
   for(let parent=element.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true
-  if (scroll) element.scrollIntoView({block:'center'})
+  if (scroll) element.scrollIntoView({block:'nearest'})
   element.focus({preventScroll:true})
   return true
 }
@@ -86,9 +86,11 @@ export function compare(before, row) {
   return {cleared,pending}
 }
 
-export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId,selected,returnedId,originCell}) {
+export function useBoardVisit(props, {batch,expanded,filter,stageFilter,search,focusId,selected,returnedId,originCell}) {
   const page = usePage()
   const result = ref(null)
+  const restoring=ref(false)
+  const restoreFailed=ref(false)
   const current = () => props.board.rows.find(row=>row.child_id===expanded.value)
   const previousMonth=ref(null)
   let pending = null
@@ -131,7 +133,7 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
     const item=task?.item || row?.work.find(w=>w.key===key)
     const purpose=task?.title || item?.title || document.activeElement?.closest('a,button')?.innerText?.trim()?.slice(0,100)
     const date=(purpose||'').match(/\d{4}-\d\d-\d\d/)?.[0]||visit.url.searchParams.get('date')
-    origin={purpose,date,name:task?.name||row?.display_name,original:task?.month||month,
+    origin={selection:batch.value?props.board.rows.filter(r=>selected.value.includes(r.child_id)).map(r=>({id:r.child_id,token:r.token})):[],purpose,date,name:task?.name||row?.display_name,original:task?.month||month,
       taskKey:task?.key,time:Date.now(),scope:scope(page),month,search:search.value,filter:filter.value,
       stage:stageFilter.value||props.board.flow.find(s=>s.current)?.key,
       stageTitle:props.board.flow.find(s=>stageFilter.value?s.key===stageFilter.value:s.current)?.title,focus:focusId.value,child:row?.child_id,position:window.scrollY,
@@ -153,7 +155,9 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
     origin=null
     if (!saved || saved.scope!==scope(page) || saved.month!==props.board.month || Date.now()-saved.time>1800000) return
     if (props.focusChildId && props.focusChildId!==saved.child && props.focusChildId!==saved.focus) return
+    restoring.value=true
     const restore=()=>{
+      restoring.value=false
       search.value=saved.search
       filter.value=saved.filter
       stageFilter.value=saved.stage
@@ -162,7 +166,17 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
       focusId.value=saved.focus
       selected.value=[]
       report(saved.work,false)
+      if(result.value){
+        const type=saved.taskKey?.split(':')[0]
+        result.value.source=saved.target==='certificate-decision_service_code'?'certificate':
+          ['record','missing','guardian','return','claim','cap'].includes(type)?type:null
+      }
       nextTick(()=>requestAnimationFrame(()=>{
+        // Never silently expand a previously selected set or reuse a changed row.
+        if(saved.selection?.length&&saved.selection.every(item=>props.board.rows.some(r=>r.child_id===item.id&&r.token===item.token&&document.getElementById('row-'+item.id)))){
+          batch.value=true
+          selected.value=saved.selection.map(item=>item.id)
+        }
         window.scrollTo(0,saved.position)
         const target=document.getElementById(saved.anchor) || document.getElementById('row-'+saved.child) || document.getElementById('review-result') || document.getElementById('plan')
         if (target) {
@@ -171,15 +185,15 @@ export function useBoardVisit(props, {expanded,filter,stageFilter,search,focusId
           if (target.id===saved.anchor && Number.isFinite(saved.offset)) {
             window.scrollBy(0,top-saved.offset)
           } else if (top<document.querySelector('header')?.offsetHeight || top>window.innerHeight) {
-            target.scrollIntoView({block:'center'})
+            target.scrollIntoView({block:'nearest'})
           }
         }
       }))
     }
     // History can contain a pre-edit page. Re-fetch before comparing it.
     router.get(route('billing.workflow.index',{month:saved.month,child_id:saved.focus||undefined}),{},
-      {replace:true,preserveState:true,preserveScroll:true,onSuccess:restore})
+      {replace:true,preserveState:true,preserveScroll:true,onSuccess:restore,onFinish:()=>{if(restoring.value)restoreFailed.value=true}})
   })
   onUnmounted(()=>{before();success();finish()})
-  return {review:result,rememberTask,previousMonth}
+  return {review:result,rememberTask,previousMonth,restoring,restoreFailed}
 }

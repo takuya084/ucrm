@@ -45,6 +45,8 @@ class PreflightMay2026BillingTest extends TestCase
             'monthly_limit' => 23, 'copayment_rate' => 10,
             'copayment_cap_monthly' => 4600, 'service_type' => 'houday',
         ]);
+        require_once base_path('tests/Fixtures/nhif-claim-basis.php');
+        nhifClaimBasisFixture($this->child, '2026-04-01');
         UsageRecord::create([
             'facility_id' => $this->facility->id, 'child_id' => $this->child->id,
             'date' => '2026-05-07', 'status' => 'attended', 'billing_target' => true,

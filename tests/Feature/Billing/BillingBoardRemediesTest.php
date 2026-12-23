@@ -26,7 +26,12 @@ class BillingBoardRemediesTest extends TestCase {
  private function state():array {return app(BillingBoard::class)->state($this->facility->id,'2026-07');}
  private function id(int $index=0):int {return $this->fixture['children'][$index]->id;}
  private function row(int $index=0):array {return collect($this->state()['rows'])->firstWhere('child_id',$this->id($index));}
- private function act(string $action,?array $ids=null,array $data=[]){$ids??=[$this->id(),$this->id(1)];$rows=collect($this->state()['rows'])->keyBy('child_id');return $this->postJson(route('billing.board.action'),['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);}
+ private function act(string $action,?array $ids=null,array $data=[]){$ids??=[$this->id(),$this->id(1)];$rows=collect($this->state()['rows'])->keyBy('child_id');
+  if ($action==='prepare' && !isset($data['acknowledged'])) {
+    $data+=\App\Services\Billing\BillingAcknowledgement::summary(
+     app(\App\Services\Billing\BillingPreflight::class)->assess($this->facility,'2026-07',$ids));
+   }
+   return $this->postJson(route('billing.board.action'),['month'=>'2026-07','action'=>$action,'child_ids'=>$ids,'tokens'=>collect($ids)->mapWithKeys(fn($id)=>[$id=>$rows[$id]['token']])->all(),'confirmed'=>true,'data'=>$data]);}
  private function calculate():void {$this->act('close')->assertRedirect();$this->act('calculate')->assertRedirect();}
  private function insufficient():array {ShiftEntry::whereHas('staff',fn($q)=>$q->where('facility_id',$this->facility->id)->where('role','staff'))->delete();return collect($this->state()['office_notices'])->firstWhere('code','staffing_insufficient');}
  private function notice(array $notice,string $decision='checked',string $reason='【架空】実際の勤務と算定の取扱いを確認',bool $undo=false){return $this->postJson(route('billing.board.notice'),['month'=>'2026-07','key'=>$notice['key'],'token'=>$notice['token'],'event_revision'=>$notice['event_revision'],'decision'=>$decision,'reason'=>$reason,'undo'=>$undo,'confirmed'=>true]);}

@@ -107,6 +107,11 @@ Route::resource('children.certificates', RecipientCertificateController::class)
     ->only(['create', 'store', 'edit', 'update', 'destroy'])
     ->middleware(['auth', 'verified', 'role:leader-or-above']);
 
+// 受給者証の事業者記入欄（契約内容。leader以上）
+Route::resource('children.certificates.contracts', \App\Http\Controllers\ContractController::class)
+    ->only(['store', 'update'])
+    ->middleware(['auth', 'verified', 'role:leader-or-above']);
+
 // 利用曜日管理（leader以上）
 Route::resource('children.schedules', ChildScheduleController::class)
     ->only(['create', 'store', 'edit', 'update', 'destroy'])
@@ -231,6 +236,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 // ── 請求管理（leader以上） ──────────────────
 Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing')->group(function () {
+    Route::post('/workflow/household', [\App\Http\Controllers\Billing\BillingBoardController::class,'household'])->name('billing.household');
     Route::get('/workflow', [\App\Http\Controllers\Billing\BillingBoardController::class,'index'])->name('billing.workflow.index');
     Route::get('/workflow/preflight', [\App\Http\Controllers\Billing\BillingPreflightController::class, 'index'])->name('billing.board.preflight');
     Route::post('/workflow/preflight/{child}', [\App\Http\Controllers\Billing\BillingPreflightController::class, 'record'])->name('billing.board.preflight.record');
@@ -292,6 +298,7 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::patch('/cap-management/{copaymentCapManagement}/details/{copaymentCapDetail}', [CopaymentCapController::class, 'updateExternalDetail'])->name('billing.cap-management.details.update');
     Route::post('/cap-management/{copaymentCapManagement}/transition', [CopaymentCapController::class, 'transition'])->name('billing.cap-management.transition');
     Route::patch('/cap-management/{copaymentCapManagement}/attributes', [CopaymentCapController::class, 'updateAttributes'])->name('billing.cap-management.attributes');
+    Route::post('/cap-management/{copaymentCapManagement}/nhif-events', [CopaymentCapController::class, 'recordNhifEvent'])->name('billing.cap-management.nhif-events.store');
 
     // 保護者配布資料：児童順／帳票順の単一PDF
     Route::get('/guardian-print', [\App\Http\Controllers\Billing\GuardianPrintController::class, 'index'])->name('billing.guardian-print.index');
@@ -357,6 +364,8 @@ Route::middleware(['auth', 'verified', 'role:leader-or-above'])->prefix('billing
     Route::get('/{billingPeriod}/export-bundle',      [BillingPeriodController::class, 'exportBundle'])     ->name('billing.export-bundle');
     Route::get('/{billingPeriod}/performance-pdf-bundle', [BillingPeriodController::class, 'performancePdfBundle'])->name('billing.performance-pdf-bundle');
     Route::get('/{billingPeriod}/proxy-receipt-bundle',   [BillingPeriodController::class, 'proxyReceiptPdfBundle'])->name('billing.proxy-receipt-bundle');
+    Route::get('/{billingPeriod}/official-forms',     [\App\Http\Controllers\Billing\NhifOfficialFormController::class, 'show'])->name('billing.official-forms');
+    Route::get('/{billingPeriod}/official-forms.pdf', [\App\Http\Controllers\Billing\NhifOfficialFormController::class, 'pdf'])->name('billing.official-forms.pdf');
 });
 
 // 運営記録（委員会・研修/身体拘束/BCP・安全計画/自己評価。leader以上）

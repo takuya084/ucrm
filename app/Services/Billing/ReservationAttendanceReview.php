@@ -60,7 +60,7 @@ final class ReservationAttendanceReview
         foreach ($source['days'] as $date => $rows) {
             $ids = $this->accountIds($rows, 'user_id');
             if ($ids === null) {
-                $days[$date] = ['status' => 'failed'];
+                $days[$date] = ['status' => 'failed', 'cause' => in_array($date, $source['offline'] ?? [], true) ? 'connection' : 'fetch'];
                 continue;
             }
             $bookings = [];
@@ -184,7 +184,8 @@ final class ReservationAttendanceReview
         })->filter(fn ($row) => $row['status'] !== 'no_usage')->sortBy(['date', 'name_kana', 'child_id'])->values()->all();
         $coverage = array_map(fn ($day) => $day['status'], $days);
 
-        return ['configured' => $scope !== null, 'coverage' => $coverage, 'checked_at' => $days ? $snapshot->updated_at?->timezone('Asia/Tokyo')->format('Y/m/d H:i') : null, 'rows' => $rows];
+        $offline = array_keys(array_filter($days, fn ($day) => ($day['cause'] ?? null)==='connection'));
+        return ['configured' => $scope !== null, 'offline' => $offline, 'coverage' => $coverage, 'checked_at' => $days ? $snapshot->updated_at?->timezone('Asia/Tokyo')->format('Y/m/d H:i') : null, 'rows' => $rows];
     }
 
     public function recordReason(Facility $facility, string $month, array $input, int $actor): void

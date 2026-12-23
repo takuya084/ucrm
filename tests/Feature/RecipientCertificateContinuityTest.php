@@ -17,6 +17,7 @@ class RecipientCertificateContinuityTest extends TestCase
   $this->facility=Facility::create(['designated_date' => '2020-04-01', 'name'=>'架空証継続確認','facility_code'=>'1234567890','service_type'=>'houday','capacity_per_day'=>10,'area_unit_price'=>10,'billing_type'=>'free','is_active'=>true]);
   $user=User::factory()->create();Staff::create(['facility_id'=>$this->facility->id,'user_id'=>$user->id,'name'=>'架空担当','role'=>'admin','is_active'=>true]);$this->actingAs($user);
   $this->child=Child::create(['facility_id'=>$this->facility->id,'name'=>'架空の更新児童','contract_status'=>'active']);$this->current=$this->certificate($this->child);
+  require_once base_path('tests/Fixtures/nhif-claim-basis.php');nhifClaimBasisFixture($this->child,'2026-07-01');
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
  private function certificate(Child $child,array $data=[]):RecipientCertificate {

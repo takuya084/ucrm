@@ -93,8 +93,21 @@ class CopaymentCapController extends Controller
 
         $copaymentCapManagement->load(['child', 'details.billableFacility']);
 
+        $revision = app(\App\Services\Billing\Nhif\CapResultRevision::class);
+        $plan = collect($this->csvExportService->capResultPlanSafe($copaymentCapManagement))->first();
+
         return Inertia::render('Billing/CapManagement/Show', [
             'management' => $copaymentCapManagement,
+            // 国保連とのやりとり（作成・送付・受付・審査）と、次に結果票を作るときの作成区分
+            'nhif' => [
+                'events' => $revision->events($copaymentCapManagement)->map(fn ($e) => [
+                    'id' => $e->id, 'kind' => $e->kind, 'date' => $e->occurred_on->toDateString(), 'reason' => $e->reason,
+                    'category' => $e->payload['category'] ?? null, 'export_id' => $e->billing_export_id, 'recorded_at' => $e->created_at?->toDateTimeString(),
+                ])->values(),
+                'next' => $plan ? ['category' => $plan['category'], 'state' => $plan['state'], 'issue' => $plan['issue'] ? \App\Services\Billing\IssueCatalog::describe($plan['issue'], ['month' => $copaymentCapManagement->year_month], ['child_id' => $copaymentCapManagement->child_id, 'month' => $copaymentCapManagement->year_month]) : null] : null,
+                'kinds' => \App\Models\NhifCapResultEvent::MANUAL_KINDS,
+            ],
+            'billingGuide' => BillingGuide::all(),
             'unrecordedDetailIds' => $copaymentCapManagement->details->filter(
                 fn (CopaymentCapDetail $detail) => !$detail->hasRecordedAmounts()
                     && ($copaymentCapManagement->status !== 'confirmed' || $detail->amounts_recorded === false)
@@ -172,6 +185,13 @@ class CopaymentCapController extends Controller
         $facilityId = $this->facilityId();
         $childIds = $this->capService->resultOutputChildIds($facilityId, $request->year_month);
         $path = $this->csvExportService->generateCapManagementCsv($facilityId, $request->year_month, $childIds);
+        if ($path === null) {
+            \App\Services\Billing\IssueCatalog::raise('nhif_cap_result_not_needed', ['month' => $request->year_month]);
+        }
+        $revision = app(\App\Services\Billing\Nhif\CapResultRevision::class);
+        foreach ($this->csvExportService->capGenerated as $item) {
+            $revision->recordGenerated($item['management'], $item['category'], $item['content'], $item['sha256'], null, auth()->id());
+        }
 
         return Storage::disk('local')->download($path);
     }
@@ -249,6 +269,27 @@ class CopaymentCapController extends Controller
         });
 
         return back()->with(['message' => '状態を更新しました。', 'status' => 'success']);
+    }
+
+    /**
+     * 上限額管理結果票の国保連とのやりとりを記録する（追記のみ。誤りは新しい出来事として追記）
+     */
+    public function recordNhifEvent(Request $request, CopaymentCapManagement $copaymentCapManagement)
+    {
+        abort_if($copaymentCapManagement->managing_facility_id !== $this->facilityId(), 403);
+
+        $data = $request->validate([
+            'kind' => ['required', \Illuminate\Validation\Rule::in(\App\Models\NhifCapResultEvent::MANUAL_KINDS)],
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'reason' => [\Illuminate\Validation\Rule::requiredIf(in_array($request->input('kind'), ['revision_requested', 'cancel_requested', 'returned'], true)), 'nullable', 'string', 'max:500'],
+        ], [], ['kind' => BillingGuide::text('cap_nhif_kind'), 'date' => BillingGuide::text('cap_nhif_date'), 'reason' => BillingGuide::text('cap_nhif_reason')]);
+
+        DB::transaction(function () use ($copaymentCapManagement, $data) {
+            $locked = CopaymentCapManagement::whereKey($copaymentCapManagement->id)->lockForUpdate()->sole();
+            app(\App\Services\Billing\Nhif\CapResultRevision::class)->record($locked, $data['kind'], $data['date'], $data['reason'] ?? null, auth()->id());
+        });
+
+        return back()->with(['message' => BillingGuide::text('cap_nhif_recorded'), 'status' => 'success']);
     }
 
     private function revertStatus(CopaymentCapManagement $m): array

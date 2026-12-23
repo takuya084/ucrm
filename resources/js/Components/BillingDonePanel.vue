@@ -9,16 +9,13 @@ const visible=ref(true)
 watch(()=>props.result,()=>{visible.value=true})
 </script>
 <template>
- <section v-if="result&&visible" role="status" class="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-slate-800" data-testid="billing-done">
-  <div class="flex items-start justify-between gap-3">
-   <h2 class="font-bold text-emerald-900">{{t('done_title')}}</h2>
-   <button type="button" class="rounded px-2 py-1 text-sm text-slate-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700" @click="visible=false">{{t('done_close')}}</button>
-  </div>
-  <p class="mt-1 font-medium">{{result.done}}</p>
-  <dl class="mt-3 grid gap-2 sm:grid-cols-3">
-   <div><dt class="text-xs text-slate-600">{{t('done_stage')}}</dt><dd class="mt-0.5 font-medium" :data-stage="result.stage">{{result.stage_title}}</dd></div>
-   <div><dt class="text-xs text-slate-600">{{t('done_outside')}}</dt><dd class="mt-0.5"><GlossaryText :text="result.outside" :guide="guide" /></dd></div>
-   <div class="rounded-lg border border-emerald-200 bg-white p-3"><dt class="text-sm font-semibold text-emerald-900">{{t('done_next')}}</dt><dd class="mt-1 font-medium">{{result.next||t('done_no_next')}}</dd></div>
-  </dl>
+ <section v-if="result&&visible" role="status" class="flex flex-wrap items-center gap-x-3 py-1 text-sm text-emerald-900" data-testid="billing-done">
+  <span :data-stage="result.stage">{{result.done}}</span>
+  <details v-if="result.outside||result.next">
+   <summary class="cursor-pointer py-2 text-blue-900 underline">{{result.stage_title}}</summary>
+   <GlossaryText v-if="result.outside" :text="result.outside" :guide="guide" />
+   <p v-if="result.next">{{result.next}}</p>
+  </details>
+  <button type="button" class="ml-auto px-2 py-2 text-slate-700 underline" @click="visible=false">{{t('done_close')}}</button>
  </section>
 </template>

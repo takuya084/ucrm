@@ -24,6 +24,7 @@ class RecipientCertificate extends Model
         'is_cap_management_target',
         'cap_managing_facility_id', 'cap_managing_external_facility_id',
         'service_type',
+        'decision_service_code',
         'municipality_code',
         'is_free_of_charge',
         'reduction_type',

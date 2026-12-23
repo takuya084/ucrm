@@ -10,13 +10,14 @@ const fmt = (n) => Number(n).toLocaleString()
 
 const form = ref({
   billing_detail_id: props.billingDetail.id,
-  claim_type: 'full_cancel',
+  claim_type: '',
   reason: '',
 })
 
 const initial=JSON.stringify(form.value)
 useBillingDraft(()=>JSON.stringify(form.value)!==initial)
 const submit = () => {
+  if(!form.value.claim_type||!form.value.reason.trim())return
   router.post(route('billing.error-claims.store'), form.value)
 }
 </script>
@@ -45,22 +46,23 @@ const submit = () => {
 
         <!-- 申立フォーム -->
         <div class="bg-white border border-gray-200 rounded-lg p-5">
-          <h3 class="text-sm font-semibold text-gray-700 mb-3">申立内容</h3>
+          <p class="mb-3 text-sm">元の明細を確認し、取り消す範囲と理由を入力します。作成後、提出は別に記録します。</p>
           <div class="space-y-4">
             <div>
-              <label class="block text-xs text-gray-500 mb-1">申立種別</label>
-              <select v-model="form.claim_type" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm">
+              <label class="block text-xs text-gray-500 mb-1" for="claim-type">申立種別</label>
+              <select id="claim-type" required v-model="form.claim_type" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm">
+                <option disabled value="">選択してください</option>
                 <option value="full_cancel">全額取消</option>
                 <option value="partial_correction">一部修正</option>
               </select>
             </div>
             <div>
-              <label class="block text-xs text-gray-500 mb-1">理由</label>
-              <textarea v-model="form.reason" rows="4" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" placeholder="過誤の理由を記入してください"></textarea>
+              <label class="block text-xs text-gray-500 mb-1" for="claim-reason">理由</label>
+              <textarea id="claim-reason" required v-model="form.reason" rows="4" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm" placeholder="過誤の理由を記入してください"></textarea>
             </div>
             <div class="flex justify-end">
-              <button @click="submit" :disabled="!form.reason" class="px-6 py-2 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600 transition disabled:opacity-50">
-                作成
+              <button @click="submit" :disabled="!form.reason.trim()||!form.claim_type" class="px-6 py-2 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600 transition disabled:opacity-50">
+                申立を作成する
               </button>
             </div>
           </div>

@@ -91,7 +91,7 @@ final class BillingReview
             $date = $check['date'];
             $items[] = ['key'=>"guardian:$date",'kind'=>'check','blocking'=>$check['blocks'],
                 'title'=>"$date 保護者の実績確認　".$check['label'],
-                'href'=>route('billing.daily-records.index',$params+['guardian'=>'pending'])."#guardian-confirmations-$id-$date",
+                'href'=>route('billing.daily-records.index',$params+['review_day'=>$date])."#guardian-confirmations-$id-$date",
                 'link'=>$check['blocks'] ? '相違と訂正後の確認を照合' : '確認状況を開く'];
         }
         foreach ($sources['returns'] as $case) {

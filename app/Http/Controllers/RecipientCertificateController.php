@@ -22,6 +22,7 @@ class RecipientCertificateController extends Controller
             'billingReturnMonth'=>$this->billingReturnMonth(),'billingGuide'=>\App\Services\Billing\BillingGuide::all(),
             'child'              => $child->only('id', 'name'),
             'externalFacilities' => $this->externalFacilityOptions(),
+            'decisionCodes'      => $this->decisionCodeOptions(),
         ]);
     }
 
@@ -41,7 +42,7 @@ class RecipientCertificateController extends Controller
             AuditLog::record('recipient_certificate.parties_changed',$certificate,null,['external_facility_ids'=>$externalIds]);
         });
 
-        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]):to_route('children.show',$child))
+        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]+(request()->boolean('inspection')?['child_id'=>$child->id,'resume_stage'=>'submission']:[])):to_route('children.show',$child))
             ->with(['message' => '受給者証を登録しました。', 'status' => 'success']);
     }
 
@@ -54,9 +55,22 @@ class RecipientCertificateController extends Controller
         return Inertia::render('Children/Certificate/Edit', [
             'billingReturnMonth'=>$this->billingReturnMonth(),'billingGuide'=>\App\Services\Billing\BillingGuide::all(),
             'child'               => $child->only('id', 'name'),
-            'certificate'         => $certificate,
+            // 日付は入力欄（type=date）の形式で渡す。日時の形式のままだと空欄になり、保存すると有効期間が消える
+            'certificate'         => array_merge($certificate->toArray(), [
+                'valid_from' => $certificate->valid_from?->format('Y-m-d'),
+                'valid_to'   => $certificate->valid_to?->format('Y-m-d'),
+                'issue_date' => $certificate->issue_date?->format('Y-m-d'),
+            ]),
             'externalFacilities'  => $this->externalFacilityOptions(),
             'linkedExternalIds'   => $certificate->externalFacilities()->pluck('external_facilities.id'),
+            'decisionCodes'       => $this->decisionCodeOptions(),
+            'contracts'           => \App\Models\Contract::where('child_id', $child->id)->where('facility_id', $child->facility_id)
+                ->where(fn ($q) => $q->where('recipient_certificate_id', $certificate->id)->orWhereNull('recipient_certificate_id'))
+                ->orderBy('contract_start_date')->orderBy('id')
+                ->get(['id', 'recipient_certificate_id', 'contracted_amount', 'contract_start_date', 'contract_end_date', 'first_service_date', 'record_number'])
+                ->map(fn ($c) => ['id' => $c->id, 'contracted_amount' => $c->contracted_amount, 'record_number' => $c->record_number,
+                    'contract_start_date' => $c->contract_start_date?->format('Y-m-d'), 'contract_end_date' => $c->contract_end_date?->format('Y-m-d'),
+                    'first_service_date' => $c->first_service_date?->format('Y-m-d')]),
         ]);
     }
 
@@ -83,7 +97,7 @@ class RecipientCertificateController extends Controller
             if($before!==$externalIds)AuditLog::record('recipient_certificate.parties_changed',$certificate,['external_facility_ids'=>$before],['external_facility_ids'=>$externalIds]);
         });
 
-        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]):to_route('children.show',$child))
+        return ($billingMonth?to_route('billing.workflow.index',['month'=>$billingMonth]+(request()->boolean('inspection')?['child_id'=>$child->id,'resume_stage'=>'submission']:[])):to_route('children.show',$child))
             ->with(['message' => '受給者証を更新しました。', 'status' => 'success']);
     }
 
@@ -117,6 +131,13 @@ class RecipientCertificateController extends Controller
             $otherFrom=$other->valid_from?->format('Y-m-d')??'0001-01-01';$otherTo=$other->valid_to?->format('Y-m-d')??'9999-12-31';
             if($from<=$otherTo&&$to>=$otherFrom)throw ValidationException::withMessages(['valid_from'=>'既存の受給者証と有効期間が重複しています。既存の証は変更していません。開始日・終了日を確認してください。']);
         }
+    }
+
+    /** 決定サービスコードの選択肢（仕様書の一覧。サービス種別ごと） */
+    private function decisionCodeOptions(): array
+    {
+        return collect(config('nhif.decision_service_codes'))
+            ->map(fn ($d, $code) => ['code' => (string) $code, 'service_type' => $d[0], 'name' => $d[1]])->values()->all();
     }
 
     /** 自施設の他社事業所一覧（選択肢用） */

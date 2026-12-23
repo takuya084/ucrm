@@ -7,13 +7,16 @@ final class BillingPreflightPresentation
     public static function child(array $row, string $month, array $history): array
     {
         $final = collect($history)->firstWhere('kind', 'finalize');
+        // Match the board: only the latest review of the same basis counts.
+        $review = collect($history)->firstWhere('kind', 'review');
         $result = $row['past'] ? ($final['result'] ?? null) : ['checks' => $row['checks'], 'days' => $row['days']];
         $checks = $result['checks'] ?? [];
         $status = fn (array $findings) => BillingPreflight::level($findings);
-        $format = fn ($check) => self::finding($check, $row['id'], $month, $row['service_type']);
+        $format = fn ($check) => self::finding($check, $row['id'], $month, $row['service_type'], $row['reductionKeys'] ?? []);
 
         return [
             'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'has_result' => $result !== null, 'basis' => $row['basis'],
+            'review_current' => !$row['past'] && $review && hash_equals($row['basis'], $review['basis']),
             'can_record' => !$row['past'] && ($row['days'] || $checks),
             'areas' => collect(BillingGuide::all()['ui']['preflight']['areas'])->map(fn ($label, $area) => [
                 'key' => $area, 'label' => $label, 'level' => $status(array_filter($checks, fn ($check) => $check['area'] === $area)),
@@ -80,7 +83,13 @@ final class BillingPreflightPresentation
         ];
     }
 
-    private static function finding(array $check, int $child, string $month, ?string $type): array
+    /** 一覧に出す1件。直接修正できる画面（受給者証の入力欄など）への移動先を含む。表示専用。 */
+    public static function findingFor(array $check, array $row, string $month): array
+    {
+        return self::finding($check, $row['id'], $month, $row['service_type'], $row['reductionKeys'] ?? []);
+    }
+
+    private static function finding(array $check, int $child, string $month, ?string $type, array $keys): array
     {
         ['area' => $area, 'level' => $level, 'code' => $code, 'date' => $date, 'values' => $values, 'reason' => $reason] = $check;
         $href = self::href($area, $child, $month, $type);
@@ -92,13 +101,25 @@ final class BillingPreflightPresentation
             'professional' => $date ? "professional-$date" : null,
             'reservation' => $date ? "reservation-$child-$date" : null,
             'extension' => $date ? "extension-$child-$date" : null,
-            'reduction' => $date ? "reduction-$date" : null,
+            'reduction' => $date ? "reduction-$date" :
+                (($keys[$reason] ?? null) === 'plan' ? "reduction-finding-plan-$child" : null),
             'interoffice' => $date ? "interoffice-$date" : null,
         };
         if ($anchor) $href = explode('#', $href)[0].'#'.$anchor;
         $issue = IssueCatalog::has($code) ? IssueCatalog::describe($code, $values + ['date' => $date ?? $month],
             ['child_id' => $child, 'month' => $month, 'service_type' => $type]) : null;
+        $scope = BillingFocus::scope($check, $keys);
+        // 6区分（要修正・要確認・外部回答待ち・システム側の問題・対象外・確認済み）のうち、指摘に付く4区分。表示専用で、止める条件は level のまま
+        $status = match (true) {
+            $level === 'blocked' => 'fix',
+            $code === 'provider_incomplete' => 'waiting',
+            $scope === 'system' => 'system',
+            default => 'confirm',
+        };
         return [
+            'status' => $status, 'blocks' => $level === 'blocked',
+            'impact' => BillingGuide::text($level === 'blocked' ? 'worklist.impact_blocks' : 'worklist.impact_advisory'),
+            'scope'=>$scope, 'code'=>$code, 'areaKey'=>$area,
             'area' => BillingGuide::text('preflight.areas.'.$area), 'level' => $level, 'date' => $date,
             'message' => $issue['what'] ?? self::message($area, $code, $values),
             'reason' => $reason, 'fix' => $issue['after'] ?? BillingGuide::text('preflight.fixes.'.$area),
