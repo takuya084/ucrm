@@ -7,7 +7,7 @@ import FlashMessage from '@/Components/FlashMessage.vue'
 import { ref, reactive, nextTick } from 'vue'
 import { router } from '@inertiajs/vue3'
 
-const props = defineProps({
+const props = defineProps({targetCase:Number,
   returns:      Object,
   children:     Array,
   stats:        Object,
@@ -269,6 +269,7 @@ const recordTransition = () => {
 
         <!-- 返戻一覧 -->
         <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+          <p v-if="targetCase" role="status" class="px-4 py-2 text-sm">同月の返戻 {{ returns.total }}件</p>
           <div v-if="returns.data.length === 0" class="py-12 text-center text-gray-400 text-sm">
             返戻データがありません
           </div>
@@ -289,7 +290,7 @@ const recordTransition = () => {
             </thead>
             <tbody class="divide-y">
               <template v-for="ret in returns.data" :key="ret.id">
-                <tr tabindex="-1" :id="'return-'+ret.id" class="hover:bg-gray-50">
+                <tr tabindex="-1" :data-case="ret.id" :aria-current="targetCase===ret.id?'true':undefined" :id="!targetCase||targetCase===ret.id?'return-'+ret.id:undefined" class="hover:bg-gray-50">
                   <td class="px-3 py-2">
                     <div class="font-medium">{{ ret.child?.name }}</div>
                     <div v-if="ret.child?.name_kana" class="text-xs text-gray-400">{{ ret.child.name_kana }}</div>
@@ -382,3 +383,9 @@ const recordTransition = () => {
     </dialog>
   </BreezeAuthenticatedLayout>
 </template>
+
+<style scoped>
+tr[data-case]{scroll-margin-block:10rem 5rem}
+tr[aria-current=true]{background:var(--bill-soft);box-shadow:inset 4px 0 var(--bill-action)}
+tr[aria-current=true] td:first-child::before{content:'選択中';display:block;font-weight:600;color:var(--bill-action)}
+</style>

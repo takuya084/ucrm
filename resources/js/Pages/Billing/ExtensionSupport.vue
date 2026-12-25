@@ -15,7 +15,7 @@ const time = minutes => [Math.floor(minutes / 60), minutes % 60].map(value => St
 const displayTime = value => value?.slice(0, 5)
 const duration = value => value == null ? '未確認' : `${value}分`
 const range = (start, end) => start && end ? `${displayTime(start)}〜${displayTime(end)}` : '未確認'
-const href = (child = null, record = null, month = props.month) => route('billing.extension-support.index', {month, child_id:child || undefined, usage_id:record || undefined}) + (record ? '#extension-staffing' : '')
+const href = (child = null, record = null, month = props.month) => route('billing.extension-support.index', {month, child_id:child || undefined, usage_id:record || undefined, overview:record?1:undefined}) + (record ? '#extension-staffing' : '')
 const freshSegment = () => ({staff_id:'', from:'', to:'', required:false, nurse:false})
 const values = () => ({
   basis:props.staffing?.basis ?? '', revision:props.staffing?.revision ?? 0, source:props.staffing?.source ?? '',

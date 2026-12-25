@@ -32,13 +32,22 @@ class ErrorClaimController extends Controller
             'case_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $claims = ErrorClaim::where('facility_id', $facilityId)
+        $target = null;
+        $monthly = ErrorClaim::where('facility_id', $facilityId);
+        $claims = (clone $monthly)
             ->when($filters['case_id'] ?? null, fn ($query, $case) => $query->whereKey($case))
             ->when($filters['month'] ?? null, fn ($query, $month) => $query->where('original_year_month', $month))
-            ->when($filters['child_id'] ?? null, fn ($query, $child) => $query->where('child_id', $child))
-            ->with(['child:id,name,name_kana', 'billingDetail'])
-            ->orderByDesc('created_at')
-            ->paginate(20)
+            ->when($filters['child_id'] ?? null, fn ($query, $child) => $query->where('child_id', $child));
+        if ($request->boolean('overview') && isset($filters['case_id'], $filters['month'])) {
+            $target = (clone $claims)->value('id');
+            if ($target) {
+                $claims = $monthly->where('original_year_month', $filters['month']);
+            }
+        }
+        $allMonth = isset($filters['month']) && ($target || !isset($filters['case_id']));
+        $claims = $claims->with(['child:id,name,name_kana', 'billingDetail'])
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate($allMonth ? max(1, (clone $claims)->count()) : 20, ['*'], 'page', $allMonth ? 1 : null)
             ->withQueryString()
             ->through(fn (ErrorClaim $claim) => [
                 ...$claim->toArray(),
@@ -48,6 +57,7 @@ class ErrorClaimController extends Controller
 
         return Inertia::render('Billing/ErrorClaims/Index', [
             'claims' => $claims,
+            'targetCase' => $target,
             'month' => $filters['month'] ?? null,
             'filtered' => !empty($filters['month']) || !empty($filters['child_id']),
         ]);

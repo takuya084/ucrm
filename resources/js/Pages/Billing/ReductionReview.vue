@@ -7,10 +7,11 @@ import NewDesignationRate from './NewDesignationRate.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, ref, watch, nextTick } from 'vue'
 
-const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object, designationHistory: Object})
+const props = defineProps({overview:Boolean, month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object, designationHistory: Object})
 const month = ref(props.month)
 const type = ref(props.serviceType)
-const child = ref(props.selected ?? '')
+const overview = props.overview
+const child = ref(overview?'':props.selected ?? '')
 const monthlyDifferences = computed(() => props.status?.editable
   ? props.status.decision?.missing?.[props.month]?.monthly_lines
   : null)
@@ -25,7 +26,7 @@ const finding = useForm({
   kind: '', child_id: null, state: 'unknown', first_month: '', resolved_month: '', reference: '',
   staff_kind: '', required_fte: '', actual_fte: '', staff_exception: 'unknown',
 })
-const ordered=computed(()=>props.review.findings.filter(r=>!props.selected||!r.scope_id||r.scope_id===props.selected)
+const ordered=computed(()=>props.review.findings.filter(r=>!props.selected||props.overview||!r.scope_id||r.scope_id===props.selected)
   .sort((a,b)=>Number(!!a.scope_id)-Number(!!b.scope_id)||Number(b.unknown)-Number(a.unknown)))
 const officeMissing=computed(()=>ordered.value.filter(r=>!r.scope_id&&r.unknown))
 // この利用月・サービス種別で不足している根拠を1か所にまとめる（各欄の判定値をそのまま数えるだけ）

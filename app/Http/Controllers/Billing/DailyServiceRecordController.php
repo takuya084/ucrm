@@ -30,10 +30,20 @@ class DailyServiceRecordController extends Controller
         $validated = $request->validate([
             'child_id' => ['nullable', 'integer', Rule::exists('children', 'id')->where('facility_id', $facilityId)],
             'guardian' => ['nullable', 'in:pending'],
+            'review_day' => ['nullable', 'date_format:Y-m-d'],
             'guardian_date' => ['nullable', 'date_format:Y-m-d'],
             'transport' => ['nullable', 'in:alerts'],
         ]);
         $childId = isset($validated['child_id']) ? (int) $validated['child_id'] : null;
+
+        // A board link identifies the cell. An explicit filter in this screen still limits the query.
+        $context = empty($validated['guardian_date'])
+            && ($request->boolean('overview') || !empty($validated['review_day']));
+        $highlight = $context ? $childId : null;
+        if ($context) {
+            $childId = null;
+            unset($validated['guardian'], $validated['transport']);
+        }
 
         $query = UsageRecord::where('facility_id', $facilityId)
             ->where('date', 'like', $yearMonth . '%')
@@ -140,6 +150,7 @@ class DailyServiceRecordController extends Controller
             'grouped'   => $grouped,
             'yearMonth' => $yearMonth,
             'childId'   => $childId,
+            'highlight' => $highlight,
             'children'  => $children,
             'locked'    => $locked,
             'actualIssues' => $issues,

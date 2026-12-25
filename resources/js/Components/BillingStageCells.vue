@@ -4,7 +4,7 @@ import {presentation} from '@/billing/indicators.mjs'
 import {computed} from 'vue'
 import {cells,columns,taskLabel} from '@/billing/stageSheet.mjs'
 const reservationHref=id=>route('billing.reservation-review.index',{month:props.board.month,child_id:id})
-const props=defineProps({row:Object,board:Object,stage:String,current:Object,disabled:Boolean,projection:Array})
+const props=defineProps({row:Object,board:Object,stage:String,current:Object,disabled:Boolean,projection:Array,activeCell:String,savedCell:String})
 defineEmits(['begin','inspect'])
 const list=computed(()=>props.projection ?? cells(props.row,props.stage,props.board))
 const first=t=>props.current?.child===props.row.child_id && props.current.key===t.key
@@ -14,7 +14,7 @@ const values=computed(()=>list.value.map((cell,i)=>presentation(cell.text,props.
 </script>
 <template>
  <div v-for="(cell,i) in list" :key="stage+i" :id="'cell-'+stage+'-'+row.child_id+'-'+i" tabindex="-1" data-cell
-      :data-column="i" class="min-w-0 break-words px-1 py-1 text-sm focus:ring-2 md:text-center">
+      :class="{'active-cell':activeCell==='cell-'+stage+'-'+row.child_id+'-'+i,'saved-cell':savedCell==='cell-'+stage+'-'+row.child_id+'-'+i}" :data-column="i" class="min-w-0 break-words px-1 py-1 text-sm focus:ring-2 md:text-center">
   <span class="block text-xs font-semibold text-slate-600 md:sr-only">{{columns[stage][i]}}</span>
   <button v-if="cell.conflict&&!row.finalized" class="task repair" type="button" :disabled="disabled" @click="$emit('inspect',cell.conflict)"><BillingSign kind="fix"/> {{cell.text.replace(/^× /,'')}}</button>
   <div v-if="cell.tasks" class="text-sm">
@@ -49,6 +49,9 @@ const values=computed(()=>list.value.map((cell,i)=>presentation(cell.text,props.
 </template>
 
 <style scoped>
+.active-cell {outline:2px solid var(--bill-action);outline-offset:-2px}
+.saved-cell {box-shadow:inset 0 -3px var(--bill-ok)}
+
 .task {
  min-height:44px; min-width:44px; max-width:100%; padding:.375rem .5rem;
  font-weight:500; color:var(--bill-action); background:transparent;

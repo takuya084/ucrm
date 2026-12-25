@@ -36,6 +36,13 @@ class BillingWorkflowTest extends TestCase
   $s=$this->state();$row=$s['roles'][0];$data=['role'=>$role];if($manager)$data['manager_id']=$manager;
   $this->postJson('/billing/workflow/record',['month'=>'2026-07','key'=>'role:'.$row['child_id'],'token'=>$row['token'],'revision'=>$s['revision'],'confirmed'=>true,'data'=>$data])->assertRedirect();
  }
+ public function test_board_review_day_highlights_one_child_without_filtering_the_month():void {
+  $child=$this->fixture['children'][0];
+  $this->get(route('billing.daily-records.index',[
+   'month'=>'2026-07','child_id'=>$child->id,'review_day'=>'2026-07-01','guardian'=>'pending',
+  ]))->assertOk()->assertInertia(fn($p)=>$p->component('Billing/DailyRecords/Index')
+   ->where('childId',null)->where('highlight',$child->id)->where('guardianFilter',null)->has('grouped',2));
+ }
  public function test_monthly_review_includes_non_billing_and_ended_children_with_the_daily_calendar_labels():void {
   $child=$this->fixture['children'][0];$child->update(['contract_status'=>'ended']);
   $record=UsageRecord::where('child_id',$child->id)->firstOrFail();

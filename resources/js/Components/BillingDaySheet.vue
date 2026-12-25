@@ -2,7 +2,7 @@
 import BillingSign from './BillingSign.vue'
 import {computed} from 'vue'
 import {dailyRows,conflicts} from '@/billing/stageSheet.mjs'
-const props=defineProps({row:Object,board:Object,reading:String})
+const props=defineProps({row:Object,board:Object,reading:String,recordId:Number})
 defineEmits(['open','edit','check'])
 const days=computed(()=>dailyRows(props.row))
 const labels={attended:'出席',absent:'欠席',absent_notice:'欠席連絡',cancel:'取消'}
@@ -26,7 +26,8 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
    <th scope="col">日付</th><th scope="col">出欠</th><th scope="col">来所</th><th scope="col">退所</th><th scope="col" class="w-1/4">照合・確認</th><th scope="col">登録内容</th>
   </tr></thead>
   <tbody>
-   <tr v-for="day in days" :key="day.date+'-'+day.record?.id" :data-day="day.date" class="border-b"
+   <template v-for="day in days" :key="day.date+'-'+day.record?.id">
+   <tr :data-day="day.date" class="border-b"
        :class="day.missing||day.problems.length||day.checks.some(w=>w.blocking)?'bg-amber-50/50':'bg-white'">
     <th scope="row"><span v-if="reading===day.date" class="block text-blue-900">編集中</span><time :datetime="day.date">{{day.date.slice(5)}}</time></th>
     <td data-label="出欠">
@@ -47,7 +48,7 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
     <td data-label="照合・確認">
      <a v-for="item in day.checks" :key="item.key" :href="reading?undefined:item.href"
         :data-testid="item.key.startsWith('guardian:')?'guardian-day':undefined"
-        :aria-label="item.title+'　'+item.link" :style="{textDecoration:reading?'none':'underline'}" class="inline-flex min-h-[44px] items-center"
+        :aria-label="item.title+'　'+item.link" :style="{textDecoration:reading?'none':'underline'}" class="inline-flex min-h-[44px] items-center mr-3"
         :class="item.blocking?'font-bold text-red-900':'text-blue-900'" @click.prevent="!reading&&$emit('check',item)"><BillingSign v-if="item.blocking" kind="fix"/>{{correction(item)}}</a>
      <span v-if="row.confirmed_days.includes(day.date)" class="text-emerald-900"><BillingSign kind="checked"/> 保護者<span class="sr-only">確認済み</span></span>
      <span v-else-if="!day.checks.length" class="text-slate-600">—</span>
@@ -58,10 +59,19 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
      <span v-else class="text-xs text-slate-600">{{row.finalized?'確定済み':'—'}}</span>
     </td>
    </tr>
+   <tr v-if="reading===day.date&&(recordId?recordId===day.record?.id:!!day.missing)" class="day-editor">
+    <td colspan="6"><slot /></td>
+   </tr>
+   </template>
   </tbody>
  </table>
 </template>
 <style scoped>
+.days .day-editor>td {grid-column:1/-1;background:var(--bill-soft);padding:.75rem;border-inline-start:3px solid var(--bill-action)}
+.days .day-editor>td::before {display:none}
+.days tr:has(+.day-editor){box-shadow:inset 3px 0 var(--bill-action)}
+.days .day-editor :deep(input),.days .day-editor :deep(select){max-width:100%}
+
 .days time,.days td[data-label="来所"] span,.days td[data-label="退所"] span {white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (min-width:768px){.days td[data-label="来所"],.days td[data-label="退所"]{padding-inline:.15rem}}
 .days th,.days td {padding:.35rem .5rem;overflow-wrap:anywhere}

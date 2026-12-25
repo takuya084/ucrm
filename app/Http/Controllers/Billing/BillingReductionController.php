@@ -81,7 +81,7 @@ final class BillingReductionController extends Controller
             'month' => $month, 'serviceType' => $type, 'labels' => BillingReductionRules::LABELS, 'children' => $children,
             'review' => $review, 'impact' => $service->impact($period, $review, $type), 'evidence' => $evidence,
             'editable' => BillingReductionRules::covers($month) && !$period?->isLocked(),
-            'selected' => $selected?->id, 'status' => $status,
+            'selected' => $selected?->id, 'overview' => $request->boolean('overview'), 'status' => $status,
             'monthlyOpen' => $children->filter(fn ($child) => isset($openMonthly[$child->id]))
                 ->map(fn ($child) => ['id' => $child->id, 'name' => $child->name, 'state' => $openMonthly[$child->id]])->values(),
             'monthlyCopy' => \App\Services\Billing\BillingGuide::all()['ui']['monthly_reduction'],
