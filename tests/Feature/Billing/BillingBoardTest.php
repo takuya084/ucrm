@@ -259,6 +259,11 @@ class BillingBoardTest extends TestCase {
    ->where('guardianConfirmations.0.date','2026-07-01')
    ->where('guardianConfirmations.0.label','未確認')
    ->where('guardianConfirmations.1.child_id',$third));
+  $this->get('/billing/daily-records?month=2026-07&guardian=pending&overview=1&child_id='.$second)
+   ->assertInertia(fn($page)=>$page->where('childId',null)->where('highlight',$second)
+    ->where('guardianFilter','pending')->has('guardianConfirmations',2)->has('confirmedCells',1)
+    ->where('confirmedCells.0.child_id',$first)->where('confirmedCells.0.label','確認済み')
+    ->missing('confirmedCells.0.history')->missing('confirmedCells.0.token'));
   $this->get('/billing/daily-records?month=2026-07&child_id='.$first)->assertInertia(fn($page)=>$page
    ->has('guardianConfirmations',1)
    ->where('guardianConfirmations.0.label','確認済み')

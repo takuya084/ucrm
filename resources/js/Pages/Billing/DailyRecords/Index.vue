@@ -8,13 +8,13 @@ import {ref, computed, onMounted, nextTick} from 'vue'
 
 import {locate,returnContext} from '@/billing/boardVisit'
 const page=usePage()
-const props=defineProps({grouped:Array,highlight:Number,yearMonth:String,childId:[Number,String],children:Array,locked:Boolean,actualIssues:Array,guardianConfirmations:Array,guardianFilter:String,transportRows:Array,transportFilter:String})
+const props=defineProps({grouped:Array,highlight:Number,yearMonth:String,childId:[Number,String],children:Array,locked:Boolean,actualIssues:Array,guardianConfirmations:Array,confirmedCells:Array,guardianFilter:String,transportRows:Array,transportFilter:String})
 // This is a view of the existing monthly records. Never choose another day
 // if a concurrent correction removed the requested record.
 const day=computed(()=>new URL(page.url,'http://localhost').searchParams.get('review_day'))
 const requested=computed(()=>props.highlight??props.childId)
 const current=(id,date)=>id===Number(requested.value)&&date===day.value
-const checks=computed(()=>new Map(props.guardianConfirmations.map(c=>[c.child_id+'|'+c.date,c])))
+const checks=computed(()=>new Map([...props.confirmedCells,...props.guardianConfirmations].map(c=>[c.child_id+'|'+c.date,c])))
 const check=computed(()=>day.value&&checks.value.get(requested.value+'|'+day.value))
 const hasDayRow=computed(()=>check.value&&props.grouped.some(g=>g.child.id===requested.value&&g.records.some(r=>r.date===day.value)))
 const forDate=(id,date)=>checks.value.get(id+'|'+date)

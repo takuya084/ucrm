@@ -1693,6 +1693,8 @@ test('a guardian acknowledgement records the actual method and clears only its v
  await expect(first.getByText('架空の確認済み控え ／ 確認者 架空保護者',{exact:true})).toBeVisible();
  await review.getByRole('link',{name:'未確認・再確認が必要な日だけ表示',exact:true}).click();
  await expect(review.getByText('架空配布児童 01',{exact:true})).toHaveCount(0);
+ const confirmedRow=page.locator('.month-group').filter({hasText:'架空配布児童 01'})
+ await expect(confirmedRow.getByRole('link',{name:'確認済み',exact:true}).first()).toBeVisible()
  await expect(review.getByText('架空配布児童 02',{exact:true})).toBeVisible();
 });
 

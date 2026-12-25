@@ -42,7 +42,12 @@ class DailyServiceRecordController extends Controller
         $highlight = $context ? $childId : null;
         if ($context) {
             $childId = null;
-            unset($validated['guardian'], $validated['transport']);
+            unset($validated['transport']);
+            // A day editor must load its record even when it was already confirmed.
+            // The explicit pending queue below the full table has its own filter.
+            if (!empty($validated['review_day'])) {
+                unset($validated['guardian']);
+            }
         }
 
         $query = UsageRecord::where('facility_id', $facilityId)
@@ -121,6 +126,11 @@ class DailyServiceRecordController extends Controller
             $id => $paidChildren->contains($id) || ($periodLocked && BillingClaimScope::locked($facilityId, $yearMonth, $id)),
         ]);
         $check = $date ? $confirmations->firstWhere('date', $date) : null;
+        // Keep confirmed cells in the month even when their histories are absent from the queue.
+        $confirmedCells = ($validated['guardian'] ?? null) === 'pending'
+            ? $confirmations->where('status', 'confirmed')
+                ->map(fn ($row) => collect($row)->only(['child_id', 'date', 'status', 'label'])->all())->values()
+            : [];
         $confirmations = $confirmations
             ->when(($validated['guardian'] ?? null) === 'pending', fn ($rows) => $rows->where('status', '!=', 'confirmed'))
             ->map(fn ($row) => collect($row)->except(['source_hash', 'reported_at'])->all() + [
@@ -155,6 +165,7 @@ class DailyServiceRecordController extends Controller
             'locked'    => $locked,
             'actualIssues' => $issues,
             'guardianConfirmations' => $confirmations,
+            'confirmedCells' => $confirmedCells,
             'guardianFilter' => $validated['guardian'] ?? null,
             'transportRows' => $transportRows,
             'transportFilter' => $validated['transport'] ?? null,
