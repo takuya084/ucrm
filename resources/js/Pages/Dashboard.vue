@@ -1,5 +1,5 @@
 <script setup>
-import ReadingDino from '@/Components/ReadingDino.vue'
+import SchoolDino from '@/Components/SchoolDino.vue'
 import TaskArt from '@/Components/TaskArt.vue'
 
 import SetupChecklist from '@/Components/SetupChecklist.vue'
@@ -59,7 +59,7 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
   <BreezeAuthenticatedLayout>
     <template #header>
       <div class="hug-hero">
-        <ReadingDino />
+        <SchoolDino reading />
         <div>
           <time :datetime="date">{{ workDate }}</time>
           <h2 class="font-semibold text-xl text-gray-800">今日の業務</h2>

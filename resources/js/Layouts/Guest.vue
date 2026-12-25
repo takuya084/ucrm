@@ -1,6 +1,6 @@
 <script setup>
+import SchoolDino from '@/Components/SchoolDino.vue'
 import HugWordmark from '@/Components/HugWordmark.vue'
-import DinoWalk from '@/Components/DinoWalk.vue'
 
 import { Link } from '@inertiajs/vue3';
 </script>
@@ -12,7 +12,7 @@ import { Link } from '@inertiajs/vue3';
             <Link href="/" class="text-3xl font-extrabold tracking-tight">
                 <HugWordmark />
             </Link>
-            <DinoWalk />
+            <SchoolDino />
         </div>
 
         <div class="hug-panel w-full sm:max-w-md mt-6 px-6 py-4 bg-white border border-gray-200 shadow-sm overflow-hidden sm:rounded-lg">
