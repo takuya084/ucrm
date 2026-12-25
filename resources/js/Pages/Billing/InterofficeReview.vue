@@ -14,7 +14,7 @@ const contact = useForm({provider_id: null, kind: '', case_id: null, revision: 0
 const showContactDate = computed(() => ['contacted', 'awaiting', 'completed'].includes(contact.status))
 const usageStatus = {unknown: '未確認', partial: '一部確認', complete: '全実績を確認済み'}
 const sameDayReason = {
-  same_day: '要確認。同日利用の算定可否を支給決定市町村に確認',
+  same_day: '同日利用あり。支給決定市町村に算定の取扱いを確認',
   time_overlap: '要確認。提供時間が重複。時刻と請求の扱いを確認',
   time_unknown: '判定不能。保育所等訪問支援との重複を双方の開始・終了時刻で照合',
   type_unknown: '判定不能。双方のサービス種別を確認してください。',
