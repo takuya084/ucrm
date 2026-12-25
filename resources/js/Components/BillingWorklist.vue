@@ -2,15 +2,15 @@
 // Per-stage work list. Grouping, status and order come from PHP BillingWorklist; this component only renders and navigates.
 import {findingCount,matchingGroup,stageTotal} from '@/billing/coach.mjs'
 import BillingSign from './BillingSign.vue'
-import {groupTitle} from '@/billing/indicators.mjs'
+import {groupTitle,listedAtSource} from '@/billing/indicators.mjs'
 import {computed,ref} from 'vue'
-const props=defineProps({tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean})
+const props=defineProps({tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean,visiblePartnerTasks:Map})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
 const primary=computed(()=>matchingGroup(props.work,props.tip?.action))
 // The first action owns its whole group, including all other affected children.
-const covered=item=>item===primary.value
+const covered=item=>item===primary.value || listedAtSource(item,props.visiblePartnerTasks)
 const summary=computed(()=>stageTotal(props.work))
 const sections=computed(()=>[
  ['blocking',props.work.blocking.filter(i=>!covered(i))],
@@ -45,17 +45,17 @@ const subject=item=>findingCount(item)
   </div>
   <ul v-if="primary && openKey===primary.key" class="children">
    <li v-for="child in primary.children" :key="child.id">
-    <button v-if="child.task" class="link" type="button" :disabled="disabled" @click="run(primary,child)">{{child.name}} · {{child.count}}件</button>
+    <button v-if="child.task" class="link" type="button" :disabled="disabled" @click="run(primary,child)">{{child.name}} · {{findingCount({count:child.count})}}</button>
     <span v-else>{{child.name}}</span>
    </li>
   </ul>
   <p v-if="showGroup&&groupTask?.due" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
-   <h3 :class="key==='blocking'?'blockers':'sr-only'">{{key==='blocking'?'解消が必要':w(key)}}</h3>
+   <h3 :class="key==='blocking'?'blockers':'sr-only'">{{w(key)}}</h3>
    <ul>
     <li v-for="item in list" :key="item.key" :data-scope="item.scope">
      <span class="chip" :data-status="item.status"><BillingSign v-if="['fix','waiting'].includes(item.status)" :kind="item.status"/><span :class="{'sr-only':item.status==='fix'}">{{w('status.'+item.status)}}</span></span>
-     <span class="title">{{groupTitle(item)}}<span v-if="item.due && !item.children.some(c=>c.task?.key?.startsWith('cap:') && c.task.due===item.due)" class="ml-2 text-red-900">期限 {{item.due}}</span></span>
+     <span class="title">{{groupTitle(item)}}<span v-if="item.due" class="ml-2 text-red-900">{{guide.ui.plan_due}} {{item.due}}</span></span>
      <span class="subject">
       <button v-if="item.children.length>3 || (item.children.length>1 && item.children.some(c=>c.task))" :aria-label="item.title+'　'+subject(item)" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
       <template v-else>{{item.subject}}<span v-if="item.children.length&&item.count>1">{{findingCount(item)}}</span></template>

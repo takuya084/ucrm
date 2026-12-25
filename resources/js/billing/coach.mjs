@@ -57,8 +57,8 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
   if(allowed[0]==='close'&&!board.close_available)return hint(board.close_notice)
   return hint('',null,{kind:'dock'})
  }
- if(stage.total&&!rows.length)return hint('条件に合う児童がいません。')
- if(!stage.total&&!rows.length&&!work?.blocking?.length&&!work?.waiting?.length)return hint('この工程の対象者はいません。',next?.title,forward(next))
+ if(stage.total&&!rows.length)return {...hint('条件に合う児童がいません。'),empty:true}
+ if(!stage.total&&!rows.length&&!work?.blocking?.length&&!work?.waiting?.length)return {...hint('この工程の対象者はいません。',next?.title,forward(next)),empty:true}
  const named=(row,text)=>row.display_name+'　'+(key==='cap'?capTitle(text):text)
  if(key==='actual'){
   const checks=rows.filter(row=>!row.finalized).flatMap(row=>stageTasks(row,key).map(task=>({row,task})))
@@ -108,7 +108,7 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
   }[previous.key]
   return hint([previous.same>1?previous.child+' ほか'+(previous.same-1)+'名':previous.child,reason].filter(Boolean).join('　'),previous.title+'へ戻る',forward(previous))
  }
- return hint(rows.length?'':'条件に合う児童がいません。')
+ return {...hint(rows.length?'':'条件に合う児童がいません。'),empty:!rows.length}
 }
 
 // Counts describe the full stage, even when the table is searched.

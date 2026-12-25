@@ -21,16 +21,16 @@ const values=computed(()=>list.value.map((cell,i)=>presentation(cell.text,props.
    <div class="flex flex-wrap gap-1 md:justify-center">
    <span v-if="stage==='actual'&&i===4" class="w-full text-sm text-slate-700">{{cell.text}}</span>
    <template v-for="task in cell.tasks"  :key="task.key">
-    <span v-if="locked(task)||(row.finalized&&(task.item?.record||task.item?.missing))" class="text-amber-950">{{task.title}}　{{task.why}}</span>
+    <span v-if="locked(task)||(row.finalized&&(task.item?.record||task.item?.missing))" class="text-amber-950"><BillingSign v-if="task.wait" kind="waiting"/> {{taskLabel(task)}}　{{task.why}}<span v-if="task.due" class="block">期限 {{task.due}}</span></span>
     <button v-else type="button" :disabled="disabled" :aria-expanded="task.expanded" :aria-controls="task.controls" :data-tone="task.tone" :data-task="task.key" :data-work="'work-'+row.child_id+'-'+task.key" :data-testid="first(task)?'start-current':undefined"
-      :aria-label="[row.display_name,columns[stage][i],...new Set([task.title,taskLabel(task),task.direct?task.code==='nhif_decision_code_missing'?'入力する':'確認する':''])].join('　')"  :title="task.why"
+      :aria-label="[row.display_name,columns[stage][i],...new Set([task.title,taskLabel(task),task.due?'期限 '+task.due:'',task.direct?task.code==='nhif_decision_code_missing'?'入力する':'確認する':''])].join('　')"  :title="task.why"
       class="task"
       :class="{repair:fix(task), waiting:task.wait, 'pending-day':task.key.startsWith('guardian:')&&!task.item?.blocking}"
       @click="$emit('begin',{...task,source:$event.currentTarget.closest('[data-cell]')})">
      <template v-if="fix(task)"><BillingSign kind="fix"/><span class="sr-only">× 要対応 </span></template><BillingSign v-else-if="task.wait" kind="waiting"/> <template v-if="task.item?.record||task.item?.missing"><span class="whitespace-nowrap">{{taskLabel(task).split(' ')[0]}}</span> <span class="inline-block max-w-full">{{taskLabel(task).split(' ').slice(1).join(' ')}}</span></template><template v-else>{{taskLabel(task)}}</template>
      <span v-if="task.direct" class="block font-semibold text-blue-800 underline underline-offset-4">{{task.code==='nhif_decision_code_missing'?'入力する':'確認する'}}</span>
      <span v-if="/^(return|claim):/.test(task.key)" class="block text-xs">{{task.wait?'外部回答待ち':task.item?.kind==='fix'?'修正が必要':'要対応'}}</span>
-     <span v-if="task.due && task.key.startsWith('cap:')" class="block text-xs">期限 {{task.due}}</span>
+     <span v-if="task.due && task.key.startsWith('cap:')" class="block text-sm">期限 {{task.due}}</span>
     </button>
    </template>
    </div>

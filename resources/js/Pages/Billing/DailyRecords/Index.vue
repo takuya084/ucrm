@@ -41,16 +41,16 @@ const issueGroups=computed(()=>{
   <div class="py-6"><div class="mx-auto max-w-6xl space-y-4 px-4 sm:px-6">
    <FlashMessage />
    <div class="flex flex-wrap items-end gap-3 rounded-lg border bg-white p-4"><label class="text-sm">利用月<input v-model="selectedMonth" type="month" class="mt-1 block rounded border-gray-300" @change="applyFilter" /></label><label class="text-sm">児童<select v-model="selectedChild" class="mt-1 block max-w-full rounded border-gray-300" @change="applyFilter"><option value="">すべて</option><option v-for="child in children" :key="child.id" :value="child.id">{{child.name}}</option></select></label><span v-if="locked" class="rounded-full bg-blue-100 px-2 py-1 text-xs text-blue-700">請求確定済み</span></div>
-   <div class="flex flex-wrap items-center justify-between gap-3 text-sm"><p class="text-gray-600">実績 {{records.length}}件 ／ 請求対象 {{records.filter(record=>record.billing_target).length}}件</p><p v-if="!day">日付から入力・修正できます。確認後は「請求業務へ戻る」から実績を締めます。</p></div>
+   <div class="flex flex-wrap items-center justify-between gap-3 text-sm"><p class="text-gray-600">実績 {{records.length}}件 ／ 請求対象 {{records.filter(record=>record.billing_target).length}}件</p><p v-if="!day">日付を選んで修正し、請求ボードで締めます。</p></div>
    <div :class="check?'grid min-w-0 gap-4 xl:grid-cols-[minmax(21rem,2fr)_minmax(0,3fr)]':''">
     <section v-if="check" data-testid="guardian-focus" class="min-w-0">
-     <p class="mb-2 text-sm">原簿と照合し、保護者から得た回答をこの日の保護者確認として保存します。出欠や時刻の修正は一覧の日付から開きます。</p>
+     <p class="mb-2 text-sm">原簿と照合し、当日の保護者の回答を記録します。出欠・時刻の修正は日付から。</p>
      <p v-for="r in records.filter(r=>r.date===day)" :key="r.id" class="text-sm">{{r.status_label}}　来所 {{r.check_in_time||'—'}}　退所 {{r.check_out_time||'—'}}　迎え {{ride(r.pickup_done)}}　送り {{ride(r.dropoff_done)}}</p>
      <p v-if="page.props.billingIssue" role="alert">{{page.props.billingIssue.what}}</p>
      <GuardianConfirmations :key="day" focused :year-month="yearMonth" :child-id="childId" :children="children" :rows="[check]" @done="back"/>
 
     </section>
-    <p v-else-if="day" role="alert">対象日の確認記録が見つかりません。月別実績を確認してください。</p>
+    <p v-else-if="day" role="alert">対象日の確認記録なし。月別実績を照合してください。</p>
     <div class="min-w-0 space-y-3">
      <button v-if="check" type="button" class="min-h-[44px] text-blue-900 underline" :aria-expanded="allColumns" @click="allColumns=!allColumns">{{compact?'学校日・種別・計算結果も表示':'出欠と送迎に戻す'}}</button>
      <div v-if="childId" class="flex flex-wrap justify-between gap-2 text-sm">

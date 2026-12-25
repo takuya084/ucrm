@@ -36,3 +36,15 @@ export function capTitle(text) {
     .replace(/を受領済みとして記録$/, 'の受領記録')
     .replace(/^管理結果を確認して請求へ反映$/, '管理結果を照合・反映')
 }
+
+// Deduplicate only one-to-one cap tasks with an equivalent visible destination.
+// Never collapse a blocker, another month's work or a separate shared action.
+export function listedAtSource(item, visible) {
+  if (item.stage!=='cap' || item.scope!=='partner' || item.blocks || item.count!==1
+    || item.children.length!==1 || item.action?.href || item.action?.household) return false
+  const {id,task}=item.children[0]
+  if (!task?.key?.startsWith('cap:')) return false
+  return !!visible?.get(id)?.some(t=>t.key===task.key && t.title===task.title &&
+    t.month===task.month && t.due===item.due && !!t.wait===!!task.wait &&
+    t.mode!=='action' && t.mode!=='issue' && t.code!=='nhif_household_pending')
+}

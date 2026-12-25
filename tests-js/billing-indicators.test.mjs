@@ -22,3 +22,18 @@ test('compact labels preserve direction, counterparty, document and unfamiliar w
   assert.equal(capTitle('上限管理 甲事業所 管理結果票を送付済みとして記録'),'甲事業所 管理結果票の送付記録')
   assert.equal(capTitle('要照合 0円'),'要照合 0円')
 })
+
+import { listedAtSource } from '../resources/js/billing/indicators.mjs'
+test('a cap task can leave the summary only while the identical individual task remains visible',()=>{
+  const task={key:'cap:list:5',month:'2026-07',due:'2026-08-03',title:'Aの一覧表',wait:true}
+  const item={stage:'cap',scope:'partner',count:1,due:task.due,children:[{id:5,task}]}
+  const visible=new Map([[5,[task]]])
+  assert.equal(listedAtSource(item,visible),true)
+  assert.equal(listedAtSource(item,new Map()),false)
+  for(const change of [{blocks:true},{count:2},{action:{href:'/other'}},{due:'2026-08-04'},{scope:'household'}]){
+    assert.equal(listedAtSource({...item,...change},visible),false)
+  }
+  for(const change of [{month:'2026-08'},{wait:false},{title:'Bの一覧表'},{mode:'action'}]){
+    assert.equal(listedAtSource(item,new Map([[5,[{...task,...change}]]])),false)
+  }
+})

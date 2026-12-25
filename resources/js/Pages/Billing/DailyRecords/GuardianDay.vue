@@ -20,8 +20,8 @@ onMounted(()=>locate('guardian-confirmations-'+props.child.id+'-'+props.check.da
     <span>来所 {{record.arrival||'—'}}</span><span>退所 {{record.departure||'—'}}</span>
     <span>迎え {{ride(record.pickup)}}</span><span>送り {{ride(record.dropoff)}}</span>
    </div>
-   <p v-if="!records.length">現在の利用記録がありません。日別の実績を確認してください。</p>
-   <p>当日の原簿と照合し、保護者から確認を得た場合だけ「確認済み」を記録します。相違はその内容を残してください。</p>
+   <p v-if="!records.length">利用記録なし。日別実績を確認してください。</p>
+   <p>当日の原簿と照合し、保護者の確認が取れた場合だけ「確認済み」にします。相違点は記録します。</p>
    <p v-if="page.props.billingIssue" role="alert">{{page.props.billingIssue.what}}</p>
    <GuardianConfirmations focused :year-month="yearMonth" :child-id="child.id" :children="[child]" :rows="[check]" @done="back"/>
    <div class="flex flex-wrap justify-between gap-4 text-blue-900 underline">
