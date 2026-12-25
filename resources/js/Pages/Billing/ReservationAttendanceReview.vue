@@ -11,18 +11,18 @@ const editing = ref(null)
 const refresh = useForm({})
 const reason = useForm({child_id: null, date: '', basis: '', revision: 0, reason: ''})
 const statuses = {
-  not_checked: ['予約未取得', '対象日のP-YOYAKUの予約を取得してください。'],
+  not_checked: ['予約未取得', 'P-YOYAKUで対象日の予約を取得'],
   unavailable: ['予約取得不能', '接続・連携設定と取得結果を確認してください。'],
   unlinked: ['児童の連携なし', '児童とP-YOYAKUのアカウントの紐付けを確認してください。'],
   account_unconfirmed: ['予約の有無を判定不能', 'P-YOYAKUで照合対象の児童と予約の有無を確認してください。'],
   ambiguous_booking: ['予約先を判定不能', '予約の重複または児童アカウントの紐付けを確認してください。'],
   ambiguous_actual: ['利用実績が重複', '対象日の日別実績を確認してください。'],
   booked_absent: ['予約あり・欠席等の記録あり', '欠席等の記録を確認してください。'],
-  missing_actual: ['予約あり・利用実績なし', '利用の有無を確認し、実績または欠席の記録を確認してください。'],
+  missing_actual: ['予約あり・利用実績なし', '利用の有無を実績・欠席記録と照合'],
   actual_time_unconfirmed: ['利用実績の時刻未確認', '日別実績の開始・終了時刻を確認してください。'],
   missing_booking: ['予約なし・利用実績あり', '追加・変更の経緯と対象日の実績を確認してください。'],
-  booking_time_unconfirmed: ['予約の利用時刻未確認', 'P-YOYAKUの予約で利用開始・終了時刻を確認し、予約を再取得してください。'],
-  time_difference: ['予約と実績に時刻差あり', '時刻差が生じた理由を確認し、記録してください。'],
+  booking_time_unconfirmed: ['予約の利用時刻未確認', 'P-YOYAKUで開始・終了時刻を確認後、予約を再取得'],
+  time_difference: ['予約と実績に時刻差あり', '時刻が違う理由を確認・記録'],
   matches: ['時刻一致', ''],
 }
 const coverage = computed(() => Object.entries(props.review.coverage).sort(([a], [b]) => a.localeCompare(b)))

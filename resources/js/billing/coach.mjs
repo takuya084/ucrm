@@ -1,17 +1,18 @@
+import {capTitle} from './indicators.mjs'
 import {stageTasks,conflicts} from './stageSheet.mjs'
 
 // Read-only projection. The agenda, the stage scope and the submitted
 // tokens stay authoritative. No advice can enable an operation.
 const lessons={
- actual:['請求する日と時間を決めるため、出欠・時刻・送迎を原簿と比べます。','原簿と一致した対象者の実績を締める'],
- calculation:['支援記録から基本報酬と加算・減算を計算します。計算後も原簿との確認は必要です。','計算結果を支給決定と算定根拠に照らして確認する'],
- cap:['複数の利用先を合わせた負担が上限を超えないよう調整します。','管理先と対象を確認し、必要な書類の授受と配分を記録する'],
- submission:['請求内容を確定し、国保連へ提出するデータを作ります。','外部での送信後に送信を記録する。ファイル作成だけでは未送信です'],
- acceptance:['提出した請求が受け付けられたか通知と照合します。','受付結果を記録し、返戻があれば理由と再提出結果を確認する'],
- guardian_invoice:['ご家庭に請求する利用者負担額と内訳を確認します。','請求書を作成し、渡した分の配布を記録する'],
- guardian_payment:['請求額と実際の受取額を照合します。','入金日と累計額を記録し、不足や過入金の処理を確認する'],
- grant:['国保連からの給付費を支払通知と照合します。','振込日と実額を記録し、請求額との差を確認する'],
- proxy:['事業所が代理で受け取った額をご家庭に知らせます。','受領額を確認し、通知書の交付を記録する']
+ actual:['請求に使う出欠・時刻・送迎を原簿と照合します。','原簿と一致した対象者の実績を締める'],
+ calculation:['基本報酬・加算・減算は計算後も原簿と照合します。','計算結果を支給決定と算定根拠に照らして確認する'],
+ cap:['利用先を合算し、世帯の負担を上限内に調整します。','管理先と対象を確認し、必要な書類の授受と配分を記録する'],
+ submission:['提出データの作成後、国保連への送信が必要です。','外部での送信後に送信を記録する。ファイル作成だけでは未送信です'],
+ acceptance:['提出分を受付通知と照合します。','受付結果を記録し、返戻があれば理由と再提出結果を確認する'],
+ guardian_invoice:['家庭ごとの負担額と内訳を確認します。','請求書を作成し、渡した分の配布を記録する'],
+ guardian_payment:['請求額と受取額を照合します。','入金日と累計額を記録し、不足や過入金の処理を確認する'],
+ grant:['振込額を支払通知と照合します。','振込日と実額を記録し、請求額との差を確認する'],
+ proxy:['代理で受け取った額を家庭に知らせます。','受領額を確認し、通知書の交付を記録する']
 }
 // Follow this child's last verified milestone. Never use the first
 // incomplete stage for the entire month as another child's prerequisite.
@@ -50,7 +51,7 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
  const hint=(message,button,action)=>({purpose,goal,message,button,action})
  if(editing)return hint('編集中の内容を原簿と見比べ、保存または取り消してください。')
  if(batch){
-  if(!selected.length)return hint('同じ処理をする児童を選びます。1名だけでも選べます。')
+  if(!selected.length)return hint('同じ処理をする児童を選択')
   const allowed=options.filter(k=>k!=='hold')
   if(!allowed.length)return hint(options.includes('hold')?'この組み合わせでは保留だけが可能です。通常の処理は対象を選び直してください。':'共通の操作がありません。児童を選び直してください。')
   if(allowed[0]==='close'&&!board.close_available)return hint(board.close_notice)
@@ -58,7 +59,7 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
  }
  if(stage.total&&!rows.length)return hint('条件に合う児童がいません。')
  if(!stage.total&&!rows.length&&!work?.blocking?.length&&!work?.waiting?.length)return hint('この工程の対象者はいません。',next?.title,forward(next))
- const named=(row,text)=>row.display_name+'　'+text
+ const named=(row,text)=>row.display_name+'　'+(key==='cap'?capTitle(text):text)
  if(key==='actual'){
   const checks=rows.filter(row=>!row.finalized).flatMap(row=>stageTasks(row,key).map(task=>({row,task})))
   const repair=checks.find(({task})=>/^(record|missing):/.test(task.key))
@@ -72,33 +73,31 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
   if(first){
    const {row,task}=first
    const reason=task.item?.blocking||task.critical?'請求確定前に保護者と内容を確認します。':'締めても保護者の確認は残ります。'
-   const group=matchingGroup(work,{task})
-   const count=group?.count>1?'（'+findingCount(group)+'）':''
-   return hint(named(row,task.title)+count+'。'+reason,'保護者の確認を記録する',{kind:'task',task})
+   return hint(named(row,task.title)+'。'+reason,'保護者の確認を記録する',{kind:'task',task})
   }
   if(!board.close_available&&rows.some(r=>r.action==='close'))return hint(board.close_notice)
  }
  const blockers=work?.blocking??[]
  const remaining=rows.flatMap(row=>stageTasks(row,key).map(task=>({row,task})))
  const urgent=remaining.find(({task})=>!task.wait&&task.code!=='nhif_household_pending'&&(task.critical||task.item?.kind==='fix'||task.mode==='issue'))
- if(urgent&&blockers[0]?.scope!=='office')return hint(named(urgent.row,urgent.task.code==='nhif_decision_code_missing'?'正しいサービス区分で請求するため、受給者証の支給決定区分を登録します。':urgent.task.short||urgent.task.title),actionFor(urgent.task),{kind:'task',task:urgent.task})
+ if(urgent&&blockers[0]?.scope!=='office')return hint(named(urgent.row,urgent.task.code==='nhif_decision_code_missing'?'請求区分を決める受給者証の支給決定区分が未入力です。':urgent.task.short||urgent.task.title),actionFor(urgent.task),{kind:'task',task:urgent.task})
  if(blockers.length){
   const first=blockers[0]
   if(first.action?.household&&!board.reviewHousehold)return hint('管理者にきょうだいの受給者証と届出の確認を依頼します。')
   return hint([first.children?.length>3?first.children.length+'名':first.subject,first.title].filter(Boolean).join('　'),first.action?.household?'世帯を確認する':first.action?.label,first.action?{kind:'fix',item:first}:null)
  }
- if(group)return hint(group.unverified?'未確認 '+group.unverified+'件。実行前に内容を確認します。':'',null,{kind:'dock'})
+ if(group)return hint(group.unverified?'未確認 '+group.unverified+'件（確定前に照合）':'',null,{kind:'dock'})
  const active=remaining.find(({task})=>!task.wait&&task.mode!=='action'&&!task.key.startsWith('guardian:'))
- if(active)return hint(named(active.row,active.task.key==='receipt'?'受付通知が届いたら結果を記録します。':active.task.title),actionFor(active.task),{kind:'task',task:active.task})
+ if(active)return hint(named(active.row,active.task.key==='receipt'?'受付通知と照合':active.task.title),actionFor(active.task),{kind:'task',task:active.task})
  if(work?.waiting?.length){
   const parallel=[board.agenda.current,...board.agenda.pending].find(t=>t&&!t.wait&&t.stage!==key&&board.flow.some(s=>s.key===t.stage&&s.done<s.total))
   const alternate=board.flow.find(s=>s.key===parallel?.stage)
   const payment=remaining.find(({task})=>['payment','grant'].includes(task.key))
-  const wait=alternate?'回答を待つ間に進められる作業があります。':''
+  const wait=alternate?'回答待ちの間に進められます。':''
   if(payment)return hint('')
   return hint(wait,alternate?.title,forward(alternate))
  }
- if(stage.total&&stage.done===stage.total)return hint(key==='calculation'?'計算済み。金額と根拠を原簿と比べます。':'',next?next.title+'へ':null,forward(next))
+ if(stage.total&&stage.done===stage.total)return hint(key==='calculation'?'計算済み。原簿との照合は別です。':'',next?next.title+'へ':null,forward(next))
  if(previous){
   const reason={
    actual:'実績が未締めです。',calculation:'計算結果を確認できません。',

@@ -369,7 +369,7 @@ const recordTransition = () => {
       <form v-if="transitionTarget" class="space-y-4" @submit.prevent="recordTransition">
         <h2 id="return-record-title" class="font-semibold">{{ transitionForm.action === 'mark_resubmitted' ? '再請求を記録' : '解決を記録' }}</h2>
         <p>{{transitionTarget.child?.name}} ／ {{transitionTarget.year_month}}</p>
-        <p class="text-sm">{{transitionForm.action === 'mark_resubmitted' ? '送信控えで、実際に再請求した日を確認してください。' : '審査結果を確認し、この返戻への対応が済んだ日を記録してください。'}}</p>
+        <p class="text-sm">{{transitionForm.action === 'mark_resubmitted' ? '再請求日は送信控えと照合します。' : '審査結果で対応完了日を確認します。'}}</p>
         <label class="block">{{transitionForm.action === 'mark_resubmitted' ? '実際の再請求日' : '結果を確認した日'}}
           <input v-model="transitionForm.date" type="date" required class="mt-1 block w-full rounded border-gray-300" />
         </label>

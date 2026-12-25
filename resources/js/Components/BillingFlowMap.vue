@@ -1,5 +1,6 @@
 <script setup>
 // Flow map (P1). Stage counts and status are decided by PHP BillingFlow; this component only renders them.
+import BillingSign from './BillingSign.vue'
 import {computed} from 'vue'
 import {billingText} from '@/billing/text'
 import GlossaryText from '@/Components/BillingGlossaryText.vue'
@@ -18,7 +19,20 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
     <button type="button" class="stage flex h-full min-h-[3rem] w-full flex-col text-left text-sm" :aria-pressed="selected===stage.key" :data-stage="stage.key" :data-status="stage.status" @click="emit('select',stage.key)">
      <span class="flex w-full flex-wrap items-center gap-1"><span class="font-medium" :class="{'underline underline-offset-4':selected===stage.key}"><span class="hug-number">{{index+1}}<span class="sr-only">.</span></span> {{stage.title}}</span>
      </span>
-     <span class="stage-meta flex flex-wrap items-baseline gap-x-1"><span v-if="selected===stage.key" class="font-semibold text-blue-800">{{t('flow_current')}}</span> <template v-if="stage.status!=='complete' && stage.status!=='upcoming' && (!stage.alerts||stage.status!=='problem')">{{stage.outside?t('flow_outside'):t('flow_status_'+stage.status)}}</template><template v-if="stage.status!=='none'"> <span class="inline-block">{{t('flow_count_'+stage.key,{done:stage.done,total:stage.total})}}</span></template> <strong v-if="stage.key==='actual'&&held" class="text-amber-900">{{t('ui_670ec25af8')}} {{held}}</strong> <strong v-if="stage.alerts"  class="text-red-900">{{t('sheet_warn',{count:stage.alerts})}}</strong> <strong v-if="stage.other_months" class="whitespace-nowrap text-amber-900">{{t('sheet_other_count',{count:stage.other_months})}}</strong></span>
+     <span class="stage-meta">
+      <span v-if="selected===stage.key" class="sr-only">{{t('flow_current')}}</span>
+      <span v-if="stage.outside">{{t('flow_outside')}}</span>
+      <span v-else-if="stage.status==='none'"><BillingSign kind="outside"/><span class="sr-only">{{t('flow_status_none')}}</span></span>
+      <template v-else>
+       <span v-if="stage.status==='waiting'" class="flex items-center"><BillingSign kind="waiting"/> {{t('flow_status_waiting')}}</span>
+       <span v-else-if="stage.status==='problem'&&!stage.alerts" class="text-red-900">{{t('flow_status_problem')}}</span>
+       <span v-else-if="stage.status==='active'" class="sr-only">{{t('flow_status_active')}}</span>
+       <span class="progress"><span :class="{'sr-only':selected!==stage.key}">{{t('flow_count_'+stage.key,{done:stage.done,total:stage.total})}}</span><span v-if="selected!==stage.key" aria-hidden="true">{{stage.done}}/{{stage.total}}</span></span>
+      </template>
+      <strong v-if="stage.key==='actual'&&held" class="text-amber-900">{{t('ui_670ec25af8')}} {{held}}</strong>
+      <strong v-if="stage.alerts" class="text-red-900"><BillingSign kind="fix"/><span class="sr-only">{{t('sheet_warn',{count:stage.alerts})}}</span><span aria-hidden="true">{{stage.alerts}}</span></strong>
+      <strong v-if="stage.other_months" class="text-amber-900">{{t('sheet_other_count',{count:stage.other_months})}}</strong>
+     </span>
 
     </button>
    </li>
@@ -40,10 +54,12 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
 .stage {padding:.375rem .75rem; border-inline-start:3px solid transparent; border-radius:.35rem; color:var(--bill-ink)}
 .stage:hover {background:var(--bill-soft)}
 .stage[aria-pressed=true] {background:#eef4ff;border-color:var(--bill-action);color:var(--bill-action)}
-.stage-meta > span {margin-right:.35rem}
+.stage-meta {display:flex;flex-wrap:wrap;align-items:center;gap:.125rem .5rem;margin-top:auto;padding-top:.25rem;font-variant-numeric:tabular-nums}
+.progress {overflow-wrap:anywhere}
+.stage .font-medium {line-height:1.45;text-wrap:balance}
 .stage-meta {font-size:.8125rem;line-height:1.5;color:var(--bill-muted)}
 .stage-meta strong {font-weight:600}
-.stage[data-status=problem] .stage-meta,.stage-meta .text-red-900 {color:var(--bill-error)}
+.stage-meta .text-red-900 {color:var(--bill-error)}
 .stage[data-status=complete] .stage-meta {color:var(--bill-ok)}
 @media (forced-colors:active) {.stage[aria-pressed=true] {border-color:Highlight}}
 

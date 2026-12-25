@@ -56,7 +56,7 @@ const STATUS_COLOR = {
           <span>対象を絞り込んで表示しています。</span>
           <Link :href="route('billing.error-claims.index')" class="text-blue-800 underline">すべての過誤申立を表示</Link>
         </div>
-        <p class="text-sm text-gray-700">CSVを出力したあと、実際に提出した申立だけ、控えを見て提出日を記録してください。</p>
+        <p class="text-sm text-gray-700">CSV出力だけでは未提出です。提出した分だけ控えで日付を確認します。</p>
 
         <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
           <div v-if="claims.data.length === 0" class="py-12 text-center text-gray-400 text-sm">
@@ -106,7 +106,7 @@ const STATUS_COLOR = {
         <h2 id="record-claim-title" class="font-semibold">過誤申立の提出を記録</h2>
         <p>{{ selected.child?.name }} ／ {{ selected.original_year_month }} ／ {{ TYPE_LABEL[selected.claim_type] }}</p>
         <p class="text-sm">{{ selected.reason }}</p>
-        <p v-if="selected.status === 'submitted'" class="text-sm">提出済みですが控えが未登録です。控えで提出日を確認します。</p>
+        <p v-if="selected.status === 'submitted'" class="text-sm">提出済み・控え未登録。提出日を控えと照合します。</p>
         <label class="block">実際に提出した日
           <input v-model="form.submission_date" type="date" required class="mt-1 block w-full rounded border-gray-300" />
         </label>

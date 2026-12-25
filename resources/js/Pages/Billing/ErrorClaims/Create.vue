@@ -46,7 +46,7 @@ const submit = () => {
 
         <!-- 申立フォーム -->
         <div class="bg-white border border-gray-200 rounded-lg p-5">
-          <p class="mb-3 text-sm">元の明細を確認し、取り消す範囲と理由を入力します。作成後、提出は別に記録します。</p>
+          <p class="mb-3 text-sm">元の明細で取消範囲と理由を確認。提出後に提出日を記録します。</p>
           <div class="space-y-4">
             <div>
               <label class="block text-xs text-gray-500 mb-1" for="claim-type">申立種別</label>

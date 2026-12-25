@@ -1,3 +1,5 @@
+import {capTitle} from './indicators.mjs'
+
 // Display only. Task eligibility, completion and order come from the server.
 export const columns = {
   actual: ['実績登録日数','来所','退所','予約・送迎','保護者確認','実績締め'],
@@ -128,7 +130,7 @@ export function taskLabel(task){
   if(task.key.startsWith('transport:')&&day)return shortDay+' '+task.title.replace(day[0],'').replace(/^\s*送迎\s*/,'').replace(/\s*1件$/,'').trim()
   if(['preflight','payment','grant'].includes(task.key))return task.button
   if(task.key==='receipt')return '結果を照合'
-  return task.title
+  return task.stage==='cap'?capTitle(task.title):task.title
 }
 
 // Only a server finding may introduce an unregistered day. A booking does

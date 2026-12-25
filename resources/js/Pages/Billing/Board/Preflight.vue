@@ -75,7 +75,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
           <div>
             <span class="mr-2 text-slate-600">{{g.system?'連携':g.service==='houday'?'放デイ':'児発'}}</span>
             <strong>{{g.system?(!configured?'P-YOYAKU 未連携':'予約の照合が未完了'):'減算の根拠 '+Object.keys(g.items).length+'件'}}</strong>
-            <p class="mt-1 text-slate-700">{{g.blocks?'提出保留':g.system?'予約と実績は未照合です。実績は変わりません。':'この月の事業所資料と、児童別の計算結果を確認します。'}}</p>
+            <p class="mt-1 text-slate-700">{{g.blocks?'提出保留':g.system?'未照合。実績は変更されません。':'当月の事業所資料と児童別の計算結果を照合'}}</p>
           </div>
           <Link class="shrink-0 py-2 text-blue-800 underline" :href="g.href">{{g.system?'接続状況':'不足一覧'}}</Link>
         </div>
@@ -91,7 +91,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
           <Link :href="href(child.id)" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-blue-50">
             <span class="font-medium text-blue-800">{{ child.name }}</span>
             <span v-if="issues(child.id).some(r=>r.direct)" class="text-red-800">提出保留 {{issues(child.id).length}}件</span>
-            <span v-else-if="issues(child.id).length" class="text-red-800">提出保留 · {{issues(child.id)[0].label}} {{issues(child.id).length>1?'ほか'+(issues(child.id).length-1)+'件':''}}</span>
+            <span v-else-if="issues(child.id).length" class="text-red-800">提出保留 {{issues(child.id).length}}件 · {{[...new Set(issues(child.id).map(i=>i.label))].join('・')}}</span>
             <span v-else class="rounded px-2 py-1 text-sm" :class="child.personal?statusClass[child.personalLevel]:'text-slate-600'">{{personalLabel(child)}}</span>
           </Link>
           <Link v-for="(issue,i) in issues(child.id).filter(r=>r.direct)" :key="i" :href="issue.href" class="block pb-3 px-4 text-right text-blue-800 underline">{{issue.label}} · 入力欄へ</Link>
@@ -115,7 +115,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
                       <div>
                         <p><strong class="mr-2">{{finding.area}}</strong>{{finding.reason||finding.message}}</p>
                         <dl v-if="finding.level==='unknown'" class="mt-1 grid grid-cols-[3.5rem_1fr] gap-x-2 text-slate-700">
-                          <dt class="text-slate-500">{{work.cause}}</dt><dd>{{finding.message}}</dd>
+                          <template v-if="finding.reason&&finding.reason!==finding.message"><dt class="text-slate-500">{{work.cause}}</dt><dd>{{finding.message}}</dd></template>
                           <dt class="text-slate-500">{{work.impact}}</dt><dd>{{finding.impact}}</dd>
                           <dt class="text-slate-500">{{work.todo}}</dt><dd>{{finding.fix}}</dd>
                         </dl>
