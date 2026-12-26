@@ -700,7 +700,7 @@ const afterReview=computed(()=>{
      <strong>{{review.row.display_name}} · {{t(review.saved?'work_saved':'work_rechecked')}}</strong>
      <span v-if="review.source">{{t('review_location',{source:t('source_'+review.source)})}}</span>
      <component :is="review.cleared.length>1?'details':'span'" v-if="review.cleared.length">
-      <summary v-if="review.cleared.length>1">{{t('work_cleared')}} {{review.cleared.length}}件</summary>
+      <summary v-if="review.cleared.length>1">{{t('work_cleared')}} {{t('ledger_cases',{count:review.cleared.length})}}</summary>
       <template v-else>{{t('work_cleared')}} </template>{{review.cleared.join(' / ')}}
      </component>
      <strong v-if="review.pending.length" class="text-amber-900">{{t('work_pending')}} {{review.pending.join(' / ')}}</strong>
@@ -745,12 +745,12 @@ const afterReview=computed(()=>{
        <input v-if="batch&&canSelect(row)" v-model="selected" type="checkbox" :value="row.child_id" :aria-label="row.display_name+t('ui_10dc270127')" />
        <strong class="break-words">{{row.name}}<span v-if="row.disambiguation" class="block text-xs font-normal text-slate-600">{{row.disambiguation}}</span></strong>
        <span v-if="keyNow==='cap'" class="text-sm" :class="row.household_pending||row.role?.role==='unknown'?'text-amber-900':'text-slate-600'">
-        <template v-if="row.household_pending||row.role?.role==='unknown'"><BillingSign kind="unknown"/> 未判定</template>
-        <template v-else-if="row.role?.role!=='none'">対象</template>
-        <template v-else>要確認</template>
+        <template v-if="row.household_pending||row.role?.role==='unknown'"><BillingSign kind="unknown"/> {{t('ledger_undecided')}}</template>
+        <template v-else-if="row.role?.role!=='none'">{{t('ledger_in_scope')}}</template>
+        <template v-else>{{t('ledger_check')}}</template>
        </span>
-       <span v-if="previousByChild.get(row.child_id)&&!isHere(row)" class="text-sm text-slate-600" :title="previousByChild.get(row.child_id)+'待ち'">
-        <BillingSign kind="waiting"/><span class="sr-only">{{previousByChild.get(row.child_id)}}待ち</span>
+       <span v-if="previousByChild.get(row.child_id)&&!isHere(row)" class="text-sm text-slate-600" :title="t('ledger_wait',{stage:previousByChild.get(row.child_id)})">
+        <BillingSign kind="waiting"/><span class="sr-only">{{t('ledger_wait',{stage:previousByChild.get(row.child_id)})}}</span>
        </span>
        <span v-if="lastSave?.child===row.child_id" role="status" class="font-semibold text-emerald-800">{{t('ledger_saved')}}</span>
        <span v-if="row.finalized&&keyNow==='actual'" class="text-xs text-slate-600">{{t('ledger_locked')}}</span>
@@ -797,7 +797,7 @@ const afterReview=computed(()=>{
 
         <div class="grid gap-3 sm:grid-cols-3"><label v-if="!editing[row.child_id].field" class="text-xs">{{t('ui_26e2b1e769')}}<select v-model="editing[row.child_id].status" class="mt-1 block w-full rounded border-slate-300 text-sm"><option value="attended">{{t('ui_2d2c07e090')}}</option><option value="absent">{{t('ui_80497d75f0')}}</option><option value="absent_notice">{{t('ui_1e0f726278')}}</option><option value="cancel">{{t('ui_2cd0f3be87')}}</option></select></label><label class="text-xs">{{t('ui_8229eb8028')}}<TimeInput :disabled="lockedTime(editing[row.child_id],'check_in_time')" :id="'check_in_time-'+row.child_id" :aria-label="t('ui_8229eb8028')" v-model="editing[row.child_id].check_in_time" /></label><label class="text-xs">{{t('ui_b9e967f9e1')}}<TimeInput :disabled="lockedTime(editing[row.child_id],'check_out_time')" :id="'check_out_time-'+row.child_id" :aria-label="t('ui_b9e967f9e1')" v-model="editing[row.child_id].check_out_time" /></label></div><template v-if="!editing[row.child_id].field"><label v-if="row.service_type!=='jidou'"  class="block text-xs">{{t('ui_20cd6d0fc6')}}<select v-model="editing[row.child_id].school_day" :aria-label="t('ui_ce4d0f2d34')" class="ml-2 rounded border-slate-300 text-sm"><option value="">{{t('ui_6213305916')}}</option><option value="1">{{t('ui_f8bc856ca9')}}</option><option value="0">{{t('ui_1bc1676e5f')}}</option></select></label><label class="block text-xs">{{t('ui_0dbddb63db')}}<select v-model="editing[row.child_id].shortening_reason" class="ml-2 rounded border-slate-300 text-sm"><option value="none">{{t('ui_74adf338ef')}}</option><option value="user">{{t('ui_00e6b5de4c')}}</option><option value="school">{{t('ui_9e2c82ca8d')}}</option><option value="traffic">{{t('ui_9fe163d394')}}</option><option value="facility">{{t('ui_902ad15dd1')}}</option></select></label><div class="flex flex-wrap gap-4 text-sm"><label><input v-model="editing[row.child_id].billing_target" type="checkbox" /> {{t('ui_3b63eac383')}}</label><label><input v-model="editing[row.child_id].pickup_done" type="checkbox" /> {{t('ui_99b30edead')}}</label><label><input v-model="editing[row.child_id].dropoff_done" type="checkbox" /> {{t('ui_05f2be09d8')}}</label></div></template>
         <p class="text-sm">{{t('work_origin')}}</p>
-        <span v-if="unchanged(row)" role="status" class="text-sm">変更なし</span>
+        <span v-if="unchanged(row)" role="status" class="text-sm">{{t('ledger_unchanged')}}</span>
         <button type="submit" :disabled="busy||unchanged(row)" class="rounded bg-blue-800 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">{{t('ui_899855573a')}}</button>
         <button type="button" :disabled="busy" class="min-h-[44px] px-2 underline" @click="returnToRow(row)">{{t('work_cancel')}}</button>
        </form>

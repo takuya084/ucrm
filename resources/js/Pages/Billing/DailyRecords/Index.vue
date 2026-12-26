@@ -95,12 +95,12 @@ function saveTime(child,rec){
 
 <template>
  <Head title="月別の利用実績・請求確認" />
- <BreezeAuthenticatedLayout>
+ <BreezeAuthenticatedLayout has-board-link>
   <template #header="{boardReturn}"><div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-xl font-semibold text-gray-800">月別の利用実績・請求確認</h2><Link v-if="!boardReturn" :href="route('billing.workflow.index',{month:yearMonth})" class="rounded border px-3 py-2 text-sm text-primary-700">請求業務へ戻る</Link></div></template>
   <div class="py-3"><div class="mx-auto max-w-screen-2xl space-y-2 px-4 sm:px-6">
    <FlashMessage />
    <div class="flex flex-wrap items-end gap-3 bg-white py-2"><label class="text-sm">利用月<input v-model="selectedMonth" type="month" class="mt-1 block rounded border-gray-300" @change="applyFilter" /></label><label class="text-sm">児童<select v-model="selectedChild" class="mt-1 block max-w-full rounded border-gray-300" @change="applyFilter"><option value="">すべて</option><option v-for="child in children" :key="child.id" :value="child.id">{{child.name}}</option></select></label><span v-if="locked" class="rounded-full bg-blue-100 px-2 py-1 text-xs text-blue-700">請求確定済み</span></div>
-   <div class="flex flex-wrap items-center justify-between gap-3 text-sm"><p class="text-gray-600">全{{grouped.length}}名 ／ 実績 {{records.length}}件 ／ 請求対象 {{records.filter(record=>record.billing_target).length}}件 ／ 要確認 {{actualIssues.length}}件</p><span role="status" class="font-medium text-emerald-900">{{feedback}}</span></div>
+   <div class="flex flex-wrap items-center justify-between gap-3 text-sm"><p class="text-gray-600">全{{grouped.length}}名 ／ 実績 {{records.length}}件 ／ 請求対象 {{records.filter(record=>record.billing_target).length}}件 <a v-if="actualIssues.length" class="ml-2 font-semibold text-amber-900 underline" href="#record-issues">要確認 {{actualIssues.length}}件</a><span v-else> ／ 要確認 0件</span></p><span role="status" class="font-medium text-emerald-900">{{feedback}}</span></div>
    <div v-if="day" class="flex flex-wrap items-center gap-3 text-sm">
     <Link :href="route('billing.daily-records.index',{month:yearMonth})" class="text-primary-700 underline">全児童の月別実績</Link>
     <button v-if="check" type="button" class="min-h-[44px] text-blue-900 underline" @click="alignColumns">{{scrollRight?'出欠と送迎に戻す':'学校日・種別・計算結果も表示'}}</button>
@@ -147,7 +147,7 @@ function saveTime(child,rec){
    </section>
    <GuardianConfirmations v-if="!day" :rows="guardianConfirmations" :children="children" :year-month="yearMonth" :child-id="childId" :pending-only="guardianFilter==='pending'" />
    <TransportReconciliation v-if="transportRows.length || transportFilter" :rows="transportRows" :year-month="yearMonth" :child-id="childId" :alerts-only="transportFilter==='alerts'" />
-   <details v-if="actualIssues.length" open class="rounded-lg border border-amber-200 bg-amber-50 p-4"><summary class="cursor-pointer text-sm font-semibold">確認事項 {{actualIssues.length}}件（対象 {{new Set(actualIssues.map(issue=>issue.child_id)).size}}名）</summary><ul class="mt-3 max-h-64 space-y-3 overflow-y-auto text-sm"><li v-for="issue in issueGroups" :key="issue.date+issue.message"><Link :href="route('usage-records.index',{date:issue.date})" class="text-primary-700 underline">{{issue.date}}</Link><span class="ml-2">{{issue.message}}</span><p class="mt-1 text-gray-600">{{issue.names.join('、')}}</p></li></ul></details>
+   <details v-if="actualIssues.length" id="record-issues" open class="scroll-mt-40 rounded-lg border border-amber-200 bg-amber-50 p-4"><summary class="cursor-pointer text-sm font-semibold">確認事項 {{actualIssues.length}}件（対象 {{new Set(actualIssues.map(issue=>issue.child_id)).size}}名）</summary><ul class="mt-3 max-h-64 space-y-3 overflow-y-auto text-sm"><li v-for="issue in issueGroups" :key="issue.date+issue.message"><Link :href="route('usage-records.index',{date:issue.date})" class="text-primary-700 underline">{{issue.date}}</Link><span class="ml-2">{{issue.message}}</span><p class="mt-1 text-gray-600">{{issue.names.join('、')}}</p></li></ul></details>
    <div v-if="!grouped.length" class="rounded-lg border bg-white p-6 text-sm text-gray-600">この条件の利用実績はありません。<Link :href="route('usage-records.index',{date:yearMonth+'-01'})" class="ml-2 text-primary-700 underline">日別画面で入力する</Link></div>
   </div></div>
  </BreezeAuthenticatedLayout>
