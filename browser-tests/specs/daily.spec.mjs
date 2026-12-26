@@ -2420,6 +2420,8 @@ test('agenda opens one exact field before closing day and rechecks without anoth
   const form=page.getByTestId('actual-review').locator('form')
   await expect(form).toContainText('【練習】普段の月 01')
   await expect(form.getByLabel('実際の来所',{exact:true})).toBeDisabled()
+  await expect(page.getByTestId('ledger-count')).toBeInViewport({ratio:1})
+  await expect(page.getByTestId('ledger-count')).toContainText('残り')
   const checkout=form.getByLabel('実際の退所',{exact:true})
   await expect(checkout).toBeFocused()
   await expect.poll(()=>checkout.evaluate(input=>{

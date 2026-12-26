@@ -543,7 +543,8 @@ function frameEditor(input){
  const form=input.closest('form')
  if(!row||!form)return
  const top=ledgerBottom()+6
- const bottom=innerHeight-(document.getElementById('stage-actions')?.offsetHeight||0)-10
+ const dock=document.getElementById('stage-actions')
+ const bottom=innerHeight-(dock&&getComputedStyle(dock).position==='sticky'?dock.offsetHeight:0)-10
  const start=row.getBoundingClientRect().top
  const end=form.getBoundingClientRect().bottom
  if(end-start<=bottom-top&&(start<top||end>bottom)){
@@ -1009,7 +1010,13 @@ const afterReview=computed(()=>{
 .open-row,.billing-editor {box-shadow:inset 3px 0 var(--bill-action)}
 .billing-editor {padding-inline:clamp(.375rem,1.3vw,1rem)}
 .register :deep(:is([tabindex],input,select,button,a)) {scroll-margin-block:calc(var(--sheet-top) + 6rem) 6rem}
-@media (min-height:620px) {
+/* At high zoom keep the totals visible. Leave the full action area after
+   the table so its wrapped buttons cannot cover a cell or keyboard focus. */
+@media screen and (max-height:480px) {
+ .action-dock {position:static;max-height:none;overflow:visible;box-shadow:none}
+ :global(html:has(.action-dock)) {scroll-padding-bottom:0}
+}
+@media screen and (min-height:220px) {
  .ledger-header {position:sticky;top:var(--sheet-top)}
 }
 @media(max-width:767px){.ledger-count strong{display:none}.ledger-count{gap:.25rem .75rem}}
