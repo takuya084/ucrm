@@ -307,7 +307,7 @@ const excluded=computed(()=>['close','calculate','prepare','send','invoice','del
 const missingEvidence=computed(()=>targets.value.reduce((sum,row)=>sum+Number(row.guardian_unconfirmed||0),0))
 const guardianUnconfirmed=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.guardian_unconfirmed,0))
 const guardianDisputes=computed(()=>props.board.rows.filter(row=>row.guardian_dispute_date).length)
-const guardianHref=(childId)=>route('billing.daily-records.index',{overview:1,month:props.board.month,child_id:childId})+'#guardian-confirmations'
+const guardianHref=(childId)=>route('billing.daily-records.index',{overview:1,month:props.board.month,child_id:childId,guardian:'pending'})+'#guardian-confirmations'
 const professionalAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.professional_alerts,0))
 const extensionAlerts=computed(()=>props.board.rows.reduce((sum,row)=>sum+row.extension_alerts,0))
 const extensionHref=childId=>route('billing.extension-support.index',{overview:1,month:props.board.month,child_id:childId})
