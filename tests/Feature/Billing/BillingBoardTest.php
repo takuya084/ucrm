@@ -586,6 +586,31 @@ class BillingBoardTest extends TestCase {
   try{app(\App\Services\Billing\NhifCsvExportService::class)->generateBillingCsv($this->fixture['period']);$this->fail('Omitted child was accepted.');}
   catch(\Illuminate\Validation\ValidationException $e){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);$this->assertSame('billing_detail_missing',$e->issueCode);$this->assertStringNotContainsString('billing_detail_missing',$e->getMessage());}
  }
+ public function test_monthly_clock_repair_uses_the_original_board_token_and_never_offers_paid_or_ambiguous_rows():void {
+  [$paid,$open,$both]=$this->ids();
+  $this->fixture['invoices'][0]->update(['paid_amount'=>10,'payment_status'=>'partial']);
+  UsageRecord::whereIn('child_id',[$paid,$open,$both])->update(['check_out_time'=>null]);
+  UsageRecord::where('child_id',$both)->update(['check_in_time'=>null]);
+  $record=UsageRecord::where('child_id',$open)->sole();
+  $token=collect($this->state()['rows'])->firstWhere('child_id',$open)['token'];
+  $month=route('billing.daily-records.index',['month'=>'2026-07']);
+  $this->get($month)->assertOk()->assertInertia(fn($page)=>$page->has('grouped',3)
+   ->has('timeRepairs',1)->where('timeRepairs.'.$record->id.'.field','check_out_time')
+   ->where('timeRepairs.'.$record->id.'.token',$token));
+  $url=route('billing.board.actual',$record);
+  $data=['month'=>'2026-07','child_id'=>$open,'token'=>$token,'status'=>'attended','check_in_time'=>'15:05',
+   'check_out_time'=>'17:15','shortening_reason'=>'none','billing_target'=>false,'pickup_done'=>false,
+   'dropoff_done'=>false,'repair_time'=>'check_out_time','return_to_month'=>true];
+  $record->update(['check_in_time'=>'14:15']);
+  $this->patchJson($url,$data)->assertUnprocessable();
+  $this->assertNull($record->fresh()->check_out_time);
+  $data['token']=collect($this->state()['rows'])->firstWhere('child_id',$open)['token'];
+  $this->patchJson($url,$data)->assertRedirect($month)->assertSessionHasNoErrors();
+  $this->assertSame('14:15',$record->fresh()->check_in_time);
+  $this->assertSame('17:15',$record->fresh()->check_out_time);
+  $this->get($month)->assertInertia(fn($page)=>$page->has('timeRepairs',0));
+ }
+
  public function test_single_time_repair_preserves_valid_seconds_and_ignores_unrelated_fields(): void
  {
   $child=$this->ids()[0];

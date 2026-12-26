@@ -37,3 +37,14 @@ test('a cap task can leave the summary only while the identical individual task 
     assert.equal(listedAtSource(item,new Map([[5,[{...task,...change}]]])),false)
   }
 })
+
+test('roster context cannot turn pending decisions into exemption or a submitted claim',async()=>{
+ const {scopeLabel,signs}=await import('../resources/js/billing/indicators.mjs')
+ assert.equal(new Set(Object.values(signs)).size,6)
+ assert.equal(presentation('判定前').sign,'unknown')
+ assert.equal(scopeLabel({role:{role:'none'}},'cap').kind,'outside')
+ assert.equal(scopeLabel({role:{role:'none'},household_pending:true},'cap').kind,'unknown')
+ assert.equal(scopeLabel({role:{role:'unknown'}},'cap').kind,'unknown')
+ assert.equal(scopeLabel({role:{role:'self'}},'cap').kind,'waiting')
+ assert.equal(scopeLabel({on_hold:true},'cap').kind,'waiting')
+})

@@ -17,7 +17,7 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
   <ol class="stage-list grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-9 xl:gap-0">
    <li v-for="(stage,index) in flow" :key="stage.key">
     <button type="button" class="stage flex h-full min-h-[3rem] w-full flex-col text-left text-sm" :aria-pressed="selected===stage.key" :data-stage="stage.key" :data-status="stage.status" @click="emit('select',stage.key)">
-     <span class="flex w-full flex-wrap items-center gap-1"><span class="font-medium" :class="{'underline underline-offset-4':selected===stage.key}"><span class="hug-number">{{index+1}}<span class="sr-only">.</span></span> {{stage.title}}</span>
+     <span class="flex w-full flex-wrap items-center gap-1"><span class="font-medium"><span class="hug-number">{{index+1}}<span class="sr-only">.</span></span> {{stage.title}}</span>
      </span>
      <span class="stage-meta">
       <span v-if="selected===stage.key" class="sr-only">{{t('flow_current')}}</span>
@@ -75,5 +75,9 @@ const stageGuide=computed(()=>chosen.value?props.guide.stages[chosen.value.key]:
 @media (min-width: 380px) and (max-width: 639px) {
  .stage-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
  .stage-list button { padding-inline: .25rem; line-height: 1.25; }
+}
+@media(min-width:1280px){
+ :global(.billing-ui .billing-flow .stage-list button.stage) {padding:.375rem .375rem;border-radius:.625rem}
+ .stage-meta {column-gap:.25rem;padding-top:.125rem}
 }
 </style>

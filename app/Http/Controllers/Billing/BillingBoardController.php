@@ -118,6 +118,9 @@ final class BillingBoardController extends Controller {
    'shortening_reason'=>['required','in:none,user,school,traffic,facility'],
    'billing_target'=>['required','boolean'],'pickup_done'=>['required','boolean'],'dropoff_done'=>['required','boolean']],self::ACTUAL_MESSAGES);
   $board->updateActual($this->facilityId(),$data['month'],$usageRecord,$data);
+  if(isset($data['repair_time'])&&$request->boolean('return_to_month')){
+   return to_route('billing.daily-records.index',['month'=>$data['month']]);
+  }
   return to_route('billing.workflow.index',['month'=>$data['month']])->with(['message'=>\App\Services\Billing\BillingGuide::text('php_ec884c404b'),'status'=>'success']);
  }
  public function download(BillingExport $billingExport){

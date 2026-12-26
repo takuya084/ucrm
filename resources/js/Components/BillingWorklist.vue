@@ -82,7 +82,17 @@ const subject=item=>findingCount(item)
 .group>ul>li>.children {padding:0}
 @media (max-width:639px){.group>ul>li>.act{grid-column:2}}
 
-.worklist{display:grid;gap:.375rem}
+.worklist{display:grid;align-items:center;gap:.125rem .875rem;container-type:inline-size}
+@media(min-width:1100px){
+ .worklist:has(>.priority [data-testid=coach]) {grid-template-columns:auto minmax(0,1fr)}
+ .worklist> :not(.priority,[data-testid=finding-total]) {grid-column:1/-1}
+}
+@container(min-width:970px){
+ .group:not([data-section=blocking])>ul {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.25rem}
+ .group:not([data-section=blocking])>ul>li {padding-inline:0;gap:.25rem .5rem}
+ .group>ul>li:only-child,.group>ul>li:has(ul.children){grid-column:1/-1}
+ .group>ul>li>.act,.group>ul>li>.subject {max-width:12rem;white-space:normal;overflow-wrap:anywhere}
+}
 .group h3{font-size:.8125rem;font-weight:600;color:#475569;padding:0 .25rem .25rem}
 .group .blockers {color:var(--bill-error)}
 .group>ul{border-top:1px solid #e2e8f0;background:#fff}

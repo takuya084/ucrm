@@ -73,7 +73,7 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
   if(first){
    const {row,task}=first
    const reason=task.item?.blocking||task.critical?'請求確定前に保護者と内容を確認します。':'締めても保護者の確認は残ります。'
-   return hint(named(row,task.title)+'。'+reason,'保護者の確認を記録する',{kind:'task',task})
+   return {...hint(named(row,task.title)+'。'+reason,'保護者の確認を記録する',{kind:'task',task}),reason:'。'+reason}
   }
   if(!board.close_available&&rows.some(r=>r.action==='close'))return hint(board.close_notice)
  }
@@ -106,7 +106,7 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
    acceptance:'受付結果の確認が残っています。',guardian_invoice:'請求書の配布記録がありません。',
    grant:'国保連からの入金を確認します。'
   }[previous.key]
-  return hint([previous.same>1?previous.child+' ほか'+(previous.same-1)+'名':previous.child,reason].filter(Boolean).join('　'),previous.title+'へ戻る',forward(previous))
+  return hint([previous.same>1?previous.same+'名':previous.child,reason].filter(Boolean).join('　'),previous.title+'へ戻る',forward(previous))
  }
  return {...hint(rows.length?'':'条件に合う児童がいません。'),empty:!rows.length}
 }

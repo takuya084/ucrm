@@ -2,6 +2,7 @@
 export const signs = {
   checked: '確認済み',
   entered: '入力済',
+  unknown: '未判定',
   fix: '要対応',
   waiting: '待機中',
   outside: '対象外',
@@ -12,7 +13,7 @@ export function presentation(text, stage, index) {
   if (text === '対象外' || text === '対象なし') return { sign:'outside', label:text }
   if (text === '保護者確認済み' || text === '照合済') return { sign:'checked', label:text }
   // Absence of data (—) and a pending household decision (―) do not imply exemption.
-  if (text === '―') return { label:'判定前' }
+  if (['―','判定前','未判定'].includes(text)) return { sign:'unknown', label:text==='―'?'判定前':text }
   if (text === '—') return { label:index === 4 ? '記録なし' : '出席なし' }
   if (text === '済') {
     return { label:({calculation:'検査済', acceptance:'提出済', guardian_invoice:'配布済'})[stage] ?? text }
@@ -47,4 +48,16 @@ export function listedAtSource(item, visible) {
   return !!visible?.get(id)?.some(t=>t.key===task.key && t.title===task.title &&
     t.month===task.month && t.due===item.due && !!t.wait===!!task.wait &&
     t.mode!=='action' && t.mode!=='issue' && t.code!=='nhif_household_pending')
+}
+
+// Description only. Never add a row to the stage's scope or authorize an action.
+export function scopeLabel(row,stage){
+  if(row.on_hold)return {kind:'waiting',text:'保留中'}
+  if(row.state==='no_claim')return {kind:'outside',text:'請求なし'}
+  if(stage==='cap'){
+    if(row.household_pending||!row.role?.role||row.role.role==='unknown')return {kind:'unknown',text:'未判定'}
+    if(row.role.role==='none')return {kind:'outside',text:'対象外'}
+    return {kind:'waiting',text:'前の工程待ち'}
+  }
+  return {kind:'outside',text:'対象外'}
 }
