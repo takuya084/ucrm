@@ -564,6 +564,7 @@ function frameEditor(input){
  }
 }
 function editRecord(row,record,field=null){
+ unchangedNotice.value=false
  if(row.finalized||busy.value)return
  if(!isEditing.value)expanded.value=row.child_id
  if(isEditing.value){editError.value=t('work_editing');return}
@@ -587,9 +588,14 @@ function editRecord(row,record,field=null){
 function lockedTime(record,key){
  return !!record.field && record.field!==key && record.missingTime && !!record[key]
 }
+const unchangedNotice=ref(false)
 const unchanged=row=>!editing[row.child_id]?.missing && !editing[row.child_id]?.missingTime && JSON.stringify(editing[row.child_id])===initialEdit
 function saveRecord(row){
- if(busy.value||unchanged(row))return
+ if(busy.value)return
+ // TimeInput commits on change. Let the button take focus before comparing
+ // the validated edit with its baseline. A no-op must not send a PATCH.
+ unchangedNotice.value=unchanged(row)
+ if(unchangedNotice.value)return
  const record=editing[row.child_id]
  busy.value=true
  if(record.missing){
@@ -696,20 +702,6 @@ const afterReview=computed(()=>{
      <Link :href="route('billing.workflow.index',{month:board.month})" class="underline">{{t('child_focus_clear')}}</Link>
     </div>
 
-    <section v-if="review && !expanded" id="review-result" tabindex="-1" role="status" class="review-line text-sm">
-     <strong>{{review.row.display_name}} · {{t(review.saved?'work_saved':'work_rechecked')}}</strong>
-     <span v-if="review.source">{{t('review_location',{source:t('source_'+review.source)})}}</span>
-     <component :is="review.cleared.length>1?'details':'span'" v-if="review.cleared.length">
-      <summary v-if="review.cleared.length>1">{{t('work_cleared')}} {{t('ledger_cases',{count:review.cleared.length})}}</summary>
-      <template v-else>{{t('work_cleared')}} </template>{{review.cleared.join(' / ')}}
-     </component>
-     <strong v-if="review.pending.length" class="text-amber-900">{{t('work_pending')}} {{review.pending.join(' / ')}}</strong>
-     <span v-if="workFor(review.row).length">{{t('work_more')}} {{workFor(review.row).length}}</span>
-     <span v-else>{{t('work_none')}}</span>
-     <span v-if="keyNow==='actual'&&!board.close_available">{{board.close_from}} {{t('work_date')}}</span>
-     <span v-if="keyNow==='submission'&&review.row.reviewed">{{t('plan_history')}}</span>
-     <span>{{t('work_next')}}　<span data-testid="review-next">{{afterReview}}</span></span>
-    </section>
     <div class="register">
     <div class="ledger-header">
      <div class="ledger-count text-sm" role="status" data-testid="ledger-count">
@@ -775,7 +767,7 @@ const afterReview=computed(()=>{
       <div v-if="keyNow==='guardian_payment'&&row.overpayment"  role="alert" class="rounded border border-amber-300 bg-amber-50 p-3 text-sm"><p class="font-semibold">{{t('ui_da66921016')}}{{money(row.overpayment)}}{{t('ui_ee00d7d3c3')}}</p><p>{{t('ui_168f40f68c')}} {{money(row.guardian_total)}} {{t('ui_0212d8dba0')}} {{money(row.guardian_paid)}}{{t('ui_e7087497e2')}}</p><Link :href="route('billing.board.payment-review',row.invoice_id)" class="text-blue-800 underline">{{t('ui_df7d4bacbd')}}</Link></div>
       <section v-if="keyNow==='actual'" :id="'actual-'+row.child_id" tabindex="-1" data-testid="actual-review" class="space-y-3 text-sm focus:ring-2">
        <DaySheet :reading="editing[row.child_id]?.date" :record-id="editing[row.child_id]?.id" :row="row" :board="board" @open="openWork(row,$event)" @edit="editRecord(row,$event)" @check="visitCheck(row,$event)" >
-       <form v-if="editing[row.child_id]?.missing" class="record-form" @submit.prevent="saveRecord(row)">
+       <form v-if="editing[row.child_id]?.missing" class="record-form" @input="unchangedNotice=false" @submit.prevent="saveRecord(row)">
         <p class="font-semibold">{{row.display_name}}　{{editing[row.child_id].date}}　{{t('work_missing_attendance')}}</p>
         <p>{{t('work_register_note')}}</p>
         <label>{{t('work_register')}}
@@ -792,13 +784,13 @@ const afterReview=computed(()=>{
         <button type="submit" :disabled="busy||!editing[row.child_id].status" class="rounded bg-blue-800 px-4 py-3 text-white disabled:opacity-50">{{t('work_register_save')}}</button>
         <button type="button" :disabled="busy" class="min-h-[44px] px-2 underline" @click="returnToRow(row)">{{t('work_cancel')}}</button>
        </form>
-       <form v-else-if="editing[row.child_id]" class="record-form" @submit.prevent="saveRecord(row)"><p class="text-sm font-semibold">{{row.display_name}}　{{String(editing[row.child_id].date).slice(0,10)}}{{t('ui_64a8d95aa3')}}</p>
+       <form v-else-if="editing[row.child_id]" class="record-form" @input="unchangedNotice=false" @submit.prevent="saveRecord(row)"><p class="text-sm font-semibold">{{row.display_name}}　{{String(editing[row.child_id].date).slice(0,10)}}{{t('ui_64a8d95aa3')}}</p>
         <p v-if="editing[row.child_id].issue" class="font-medium text-amber-950">{{editing[row.child_id].issue.detail}}</p>
 
         <div class="grid gap-3 sm:grid-cols-3"><label v-if="!editing[row.child_id].field" class="text-xs">{{t('ui_26e2b1e769')}}<select v-model="editing[row.child_id].status" class="mt-1 block w-full rounded border-slate-300 text-sm"><option value="attended">{{t('ui_2d2c07e090')}}</option><option value="absent">{{t('ui_80497d75f0')}}</option><option value="absent_notice">{{t('ui_1e0f726278')}}</option><option value="cancel">{{t('ui_2cd0f3be87')}}</option></select></label><label class="text-xs">{{t('ui_8229eb8028')}}<TimeInput :disabled="lockedTime(editing[row.child_id],'check_in_time')" :id="'check_in_time-'+row.child_id" :aria-label="t('ui_8229eb8028')" v-model="editing[row.child_id].check_in_time" /></label><label class="text-xs">{{t('ui_b9e967f9e1')}}<TimeInput :disabled="lockedTime(editing[row.child_id],'check_out_time')" :id="'check_out_time-'+row.child_id" :aria-label="t('ui_b9e967f9e1')" v-model="editing[row.child_id].check_out_time" /></label></div><template v-if="!editing[row.child_id].field"><label v-if="row.service_type!=='jidou'"  class="block text-xs">{{t('ui_20cd6d0fc6')}}<select v-model="editing[row.child_id].school_day" :aria-label="t('ui_ce4d0f2d34')" class="ml-2 rounded border-slate-300 text-sm"><option value="">{{t('ui_6213305916')}}</option><option value="1">{{t('ui_f8bc856ca9')}}</option><option value="0">{{t('ui_1bc1676e5f')}}</option></select></label><label class="block text-xs">{{t('ui_0dbddb63db')}}<select v-model="editing[row.child_id].shortening_reason" class="ml-2 rounded border-slate-300 text-sm"><option value="none">{{t('ui_74adf338ef')}}</option><option value="user">{{t('ui_00e6b5de4c')}}</option><option value="school">{{t('ui_9e2c82ca8d')}}</option><option value="traffic">{{t('ui_9fe163d394')}}</option><option value="facility">{{t('ui_902ad15dd1')}}</option></select></label><div class="flex flex-wrap gap-4 text-sm"><label><input v-model="editing[row.child_id].billing_target" type="checkbox" /> {{t('ui_3b63eac383')}}</label><label><input v-model="editing[row.child_id].pickup_done" type="checkbox" /> {{t('ui_99b30edead')}}</label><label><input v-model="editing[row.child_id].dropoff_done" type="checkbox" /> {{t('ui_05f2be09d8')}}</label></div></template>
         <p class="text-sm">{{t('work_origin')}}</p>
-        <span v-if="unchanged(row)" role="status" class="text-sm">{{t('ledger_unchanged')}}</span>
-        <button type="submit" :disabled="busy||unchanged(row)" class="rounded bg-blue-800 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">{{t('ui_899855573a')}}</button>
+        <span v-if="unchangedNotice&&unchanged(row)" role="status" class="text-sm">{{t('ledger_unchanged')}}</span>
+        <button type="submit" :disabled="busy" class="rounded bg-blue-800 px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">{{t('ui_899855573a')}}</button>
         <button type="button" :disabled="busy" class="min-h-[44px] px-2 underline" @click="returnToRow(row)">{{t('work_cancel')}}</button>
        </form>
        </DaySheet>
@@ -836,6 +828,20 @@ const afterReview=computed(()=>{
     </article>
     </template>
     </div>
+    <section v-if="review && !expanded" id="review-result" tabindex="-1" role="status" class="review-line text-sm">
+     <strong>{{review.row.display_name}} · {{t(review.saved?'work_saved':'work_rechecked')}}</strong>
+     <span v-if="review.source">{{t('review_location',{source:t('source_'+review.source)})}}</span>
+     <component :is="review.cleared.length>1?'details':'span'" v-if="review.cleared.length">
+      <summary v-if="review.cleared.length>1">{{t('work_cleared')}} {{t('ledger_cases',{count:review.cleared.length})}}</summary>
+      <template v-else>{{t('work_cleared')}} </template>{{review.cleared.join(' / ')}}
+     </component>
+     <strong v-if="review.pending.length" class="text-amber-900">{{t('work_pending')}} {{review.pending.join(' / ')}}</strong>
+     <span v-if="workFor(review.row).length">{{t('work_more')}} {{workFor(review.row).length}}</span>
+     <span v-else>{{t('work_none')}}</span>
+     <span v-if="keyNow==='actual'&&!board.close_available">{{board.close_from}} {{t('work_date')}}</span>
+     <span v-if="keyNow==='submission'&&review.row.reviewed">{{t('plan_history')}}</span>
+     <span>{{t('work_next')}}　<span data-testid="review-next">{{afterReview}}</span></span>
+    </section>
     <p v-if="!inView && !tip.empty" class="px-4 py-6 text-center text-sm">{{t(!scoped.length?'sheet_no':filter==='attention'?'ui_7998b81c43':'ui_0efb883884')}}</p>
     <div v-for="task in across" :key="task.key" class="border-t bg-amber-50 p-3 text-sm">
      <button type="button" class="text-left text-amber-950 underline" @click="begin(task)">{{task.month!==board.month?t('sheet_other'):''}}　{{task.month}}　{{task.name}}　{{task.title}}</button>
