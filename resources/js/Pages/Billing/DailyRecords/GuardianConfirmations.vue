@@ -59,9 +59,9 @@ const filterHref = computed(() => route('billing.daily-records.index', {
         {{ pendingOnly ? '確認済みも表示' : '未確認・再確認が必要な日だけ表示' }}
       </Link>
     </div>
-    <p v-if="!focused" class="mt-2 text-sm text-gray-700">提供した日の実績記録票を保護者に提示して確認します。方法は、指定権者が認めている取扱いを確認したうえで、実際に使った方法を記録してください。</p>
+    <p v-if="!focused" class="mt-2 text-sm text-gray-700">保護者に当日の実績記録票を提示します。指定権者が認める方法を確認し、実際の確認方法を記録します。</p>
     <p v-if="!rows.length" class="mt-4 text-sm text-gray-700">
-      {{ pendingOnly ? 'この条件で確認が残っている利用日はありません。' : 'この条件で確認する利用日はありません。' }}
+      {{ pendingOnly ? 'この条件で要確認の日はありません。' : 'この条件の利用日なし' }}
     </p>
 
     <ul v-else class="mt-4 divide-y border-y">
@@ -76,7 +76,7 @@ const filterHref = computed(() => route('billing.daily-records.index', {
           <Link :href="route('usage-records.index', { date: row.date, billing_month: yearMonth, child_id: row.child_id })+'#usage-'+row.child_id" class="text-primary-700 underline">日別の実績を開く</Link>
           <button v-if="row.editable && row.actions.length && active !== rowKey(row)" type="button" class="text-primary-700 underline" @click="edit(row)">確認を記録</button>
         </div>
-        <p v-if="!row.editable" class="mt-2 text-xs text-gray-600">確定済み・入金記録のある請求です。相違は既存の訂正手順で確認してください。</p>
+        <p v-if="!row.editable" class="mt-2 text-xs text-gray-600">確定済みまたは入金記録あり。相違は請求の訂正手順で確認します。</p>
         <p v-else-if="row.status === 'disputed' && !row.actions.length" class="mt-2 text-sm text-amber-900">先に日別画面で実績を修正してください。</p>
 
         <details v-if="row.history.length" class="mt-2 text-sm">

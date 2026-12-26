@@ -3,11 +3,11 @@
 header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; form-action 'self'; base-uri 'self'");
 if (!is_file('/data/ready')) { http_response_code(503); exit('Demo setup incomplete'); }
 $path=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH);
-if (preg_match('~^/(workspace\.css|input-clipboard\.js|absence-board/board\.(?:js|css)|transport-grid/grid\.(?:js|css)|build/assets/[A-Za-z0-9_.-]+\.(?:js|css)|(?:logo/)?[A-Za-z0-9_-]+\.(?:png|ico|svg))$~D', $path)) {
+if (preg_match('~^/(picturebook/(?:walk|tools|reading|title)\.webp|workspace\.css|input-clipboard\.js|absence-board/board\.(?:js|css)|transport-grid/grid\.(?:js|css)|build/assets/[A-Za-z0-9_.-]+\.(?:js|css)|(?:logo/)?[A-Za-z0-9_-]+\.(?:png|ico|svg))$~D', $path)) {
     $file='/app/public'.$path;
     if (is_file($file) && !is_link($file)) {
         header('Content-Type: '.match(pathinfo($file,PATHINFO_EXTENSION)) {
-            'js'=>'application/javascript','css'=>'text/css','png'=>'image/png','svg'=>'image/svg+xml',default=>'image/x-icon',
+            'js'=>'application/javascript','css'=>'text/css','webp'=>'image/webp', 'png'=>'image/png','svg'=>'image/svg+xml',default=>'image/x-icon',
         });
         readfile($file); return;
     }

@@ -39,9 +39,9 @@ final class ExtensionSupportController extends Controller
         }
 
         return Inertia::render('Billing/ExtensionSupport', [
-            'month'=>$month, 'focus'=>$focus, 'selected'=>$selected, 'staffing'=>$form,
+            'month'=>$month, 'focus'=>$request->boolean('overview') ? null : $focus, 'selected'=>$selected, 'staffing'=>$form,
             'children'=>$all->unique('child_id')->map(fn ($x) => ['id'=>$x['child_id'],'name'=>$x['name']])->values(),
-            'rows'=>$rows->map(fn ($x) => array_replace($x, ['issues'=>array_map(
+            'rows'=>($request->boolean('overview') ? $all : $rows)->map(fn ($x) => array_replace($x, ['issues'=>array_map(
                 fn ($code) => IssueCatalog::message($code, ['date'=>$x['date'] ?? $month]), $x['issues'])]))->values(),
             'qualifications'=>array_map(fn ($item) => $item['name'], StaffQualification::TYPES),
         ]);
@@ -61,7 +61,7 @@ final class ExtensionSupportController extends Controller
         ]);
         $record = $review->record($this->facilityId(), $usageRecord->id, $input, (int) $request->user()->id);
 
-        return to_route('billing.extension-support.index', ['month'=>$record->date->format('Y-m'), 'child_id'=>$record->child_id, 'usage_id'=>$record->id])
+        return to_route('billing.extension-support.index', ['month'=>$record->date->format('Y-m'), 'child_id'=>$record->child_id, 'usage_id'=>$record->id, 'overview'=>1])
             ->with(['message'=>'延長支援の実配置記録を保存しました。', 'status'=>'success']);
     }
 }

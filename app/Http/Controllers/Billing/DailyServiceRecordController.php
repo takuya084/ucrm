@@ -30,10 +30,25 @@ class DailyServiceRecordController extends Controller
         $validated = $request->validate([
             'child_id' => ['nullable', 'integer', Rule::exists('children', 'id')->where('facility_id', $facilityId)],
             'guardian' => ['nullable', 'in:pending'],
+            'review_day' => ['nullable', 'date_format:Y-m-d'],
             'guardian_date' => ['nullable', 'date_format:Y-m-d'],
             'transport' => ['nullable', 'in:alerts'],
         ]);
         $childId = isset($validated['child_id']) ? (int) $validated['child_id'] : null;
+
+        // A board link identifies the cell. An explicit filter in this screen still limits the query.
+        $context = empty($validated['guardian_date'])
+            && ($request->boolean('overview') || !empty($validated['review_day']));
+        $highlight = $context ? $childId : null;
+        if ($context) {
+            $childId = null;
+            unset($validated['transport']);
+            // A day editor must load its record even when it was already confirmed.
+            // The explicit pending queue below the full table has its own filter.
+            if (!empty($validated['review_day'])) {
+                unset($validated['guardian']);
+            }
+        }
 
         $query = UsageRecord::where('facility_id', $facilityId)
             ->where('date', 'like', $yearMonth . '%')
@@ -111,6 +126,11 @@ class DailyServiceRecordController extends Controller
             $id => $paidChildren->contains($id) || ($periodLocked && BillingClaimScope::locked($facilityId, $yearMonth, $id)),
         ]);
         $check = $date ? $confirmations->firstWhere('date', $date) : null;
+        // Keep confirmed cells in the month even when their histories are absent from the queue.
+        $confirmedCells = ($validated['guardian'] ?? null) === 'pending'
+            ? $confirmations->where('status', 'confirmed')
+                ->map(fn ($row) => collect($row)->only(['child_id', 'date', 'status', 'label'])->all())->values()
+            : [];
         $confirmations = $confirmations
             ->when(($validated['guardian'] ?? null) === 'pending', fn ($rows) => $rows->where('status', '!=', 'confirmed'))
             ->map(fn ($row) => collect($row)->except(['source_hash', 'reported_at'])->all() + [
@@ -140,10 +160,12 @@ class DailyServiceRecordController extends Controller
             'grouped'   => $grouped,
             'yearMonth' => $yearMonth,
             'childId'   => $childId,
+            'highlight' => $highlight,
             'children'  => $children,
             'locked'    => $locked,
             'actualIssues' => $issues,
             'guardianConfirmations' => $confirmations,
+            'confirmedCells' => $confirmedCells,
             'guardianFilter' => $validated['guardian'] ?? null,
             'transportRows' => $transportRows,
             'transportFilter' => $validated['transport'] ?? null,

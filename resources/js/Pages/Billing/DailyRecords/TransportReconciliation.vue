@@ -9,11 +9,11 @@ const plans = {
 }
 const actuals = { performed: '事業所送迎あり', none: '送迎なし（確認済み）', unknown: '未入力', absent: '出席実績なし', unlinked_record: '対応する利用実績なし' }
 const alerts = {
-  absent_conflict: '出席実績がない日に送迎の記録があります。出欠と運行記録を照合してください。',
-  guardian_conflict: '保護者送迎の予定と実績が食い違っています。P-YOYAKUの予約・運行記録を確認してください。',
+  absent_conflict: '出席なし・送迎あり。出欠と運行記録を照合',
+  guardian_conflict: '保護者送迎と実績が不一致。P-YOYAKUの予約と運行記録を照合',
   operation_conflict: '運行時刻と確認済みの送迎なしが食い違っています。実際に送迎したか確認してください。',
-  unconfirmed: '送迎実績が未入力です。実際に送迎したか確認して日別実績に記録してください。',
-  unplanned: '送迎予定がない方向に実績があります。予定外の運行か確認してください。',
+  unconfirmed: '送迎実績が未入力。送迎の有無を確認し、日別実績に記録',
+  unplanned: '予定にない方向の送迎実績。臨時運行か確認',
   unsupported_claim: '事業所送迎の実績と加算が一致しません。実績を確認して請求を再計算してください。',
   unmatched_usage: '加算をこの児童・利用月の実績に照合できません。請求ボードで実績と明細を確認してください。',
   transport_aggregate_mismatch: '提出明細のサービスコード・単位数・回数が日別の算定記録と一致しません。対象児童の明細を再計算してください。',

@@ -1,10 +1,18 @@
 <script setup>
+import {monthLink} from '@/billing/monthLink.mjs'
+import {onMounted,nextTick} from 'vue'
 import Layout from '@/Layouts/Authenticated.vue'
 import FlashMessage from '@/Components/FlashMessage.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 
 const props = defineProps({month: String, copy: Object, children: Array, selected: Object, common: Array, configured:Boolean, pendingHouseholds:Array, officeBlocked:Boolean, submissionIssues:[Object,Array]})
+function showSelected(){
+  if(!props.selected || location.hash)return
+  nextTick(()=>document.getElementById('selected-review')?.focus())
+}
+onMounted(showSelected)
+watch(()=>props.selected?.id,showSelected)
 const monthInput = ref(props.month)
 const href = (child = null, month = props.month) => route('billing.board.preflight', {month, child_id: child ?? undefined})
 const form = useForm({month: props.month, basis: props.selected?.basis})
@@ -60,7 +68,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label class="text-sm">{{ copy.month }} <input v-model="monthInput" type="month" class="ml-2 rounded border-slate-300" @change="monthInput && router.get(href(selected?.id, monthInput))" /></label>
         <Link v-if="selected" :href="href()" class="text-sm text-blue-800 underline">{{ copy.children }}</Link>
-        <strong v-if="selected">{{selected.name}}</strong>
+
       </div>
       <section v-if="officeBlocked" role="alert" class="border-l-4 border-red-700 bg-red-50 p-3">
         事業所の問題で提出保留
@@ -75,31 +83,31 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
           <div>
             <span class="mr-2 text-slate-600">{{g.system?'連携':g.service==='houday'?'放デイ':'児発'}}</span>
             <strong>{{g.system?(!configured?'P-YOYAKU 未連携':'予約の照合が未完了'):'減算の根拠 '+Object.keys(g.items).length+'件'}}</strong>
-            <p class="mt-1 text-slate-700">{{g.blocks?'提出保留':g.system?'予約と実績は未照合です。実績は変わりません。':'この月の事業所資料と、児童別の計算結果を確認します。'}}</p>
+            <p class="mt-1 text-slate-700">{{g.blocks?'提出保留':g.system?'未照合。実績は変更されません。':'当月の事業所資料と児童別の計算結果を照合'}}</p>
           </div>
-          <Link class="shrink-0 py-2 text-blue-800 underline" :href="g.href">{{g.system?'接続状況':'不足一覧'}}</Link>
+          <Link class="shrink-0 py-2 text-blue-800 underline" :href="monthLink(g.href)">{{g.system?'接続状況':'不足一覧'}}</Link>
         </div>
       </section>
       <div v-if="selected && issues(selected.id).length" class="border-l-4 border-red-700 bg-red-50 p-3">
         <div v-for="(issue,i) in issues(selected.id)" :key="i" class="flex flex-wrap justify-between gap-2">
           <strong><span class="chip mr-2" data-status="fix">{{status.fix}}</span>{{issue.label}}</strong>
-          <Link :href="issue.href" class="text-blue-900 underline">{{issue.direct?'入力欄へ':'確認する'}}</Link>
+          <Link :href="monthLink(issue.href)" class="text-blue-900 underline">{{issue.direct?'入力欄へ':'確認する'}}</Link>
         </div>
       </div>
-      <ul v-if="!selected && children.length" class="divide-y rounded-lg border bg-white">
-        <li v-for="child in individual" :key="child.id">
+      <ul v-if="children.length" data-testid="review-overview" class="divide-y rounded-lg border bg-white">
+        <li v-for="child in individual" :key="child.id" :class="{'bg-emerald-50 border-l-4 border-emerald-700':child.id===selected?.id}">
           <Link :href="href(child.id)" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-blue-50">
             <span class="font-medium text-blue-800">{{ child.name }}</span>
             <span v-if="issues(child.id).some(r=>r.direct)" class="text-red-800">提出保留 {{issues(child.id).length}}件</span>
-            <span v-else-if="issues(child.id).length" class="text-red-800">提出保留 · {{issues(child.id)[0].label}} {{issues(child.id).length>1?'ほか'+(issues(child.id).length-1)+'件':''}}</span>
+            <span v-else-if="issues(child.id).length" class="text-red-800">提出保留 {{issues(child.id).length}}件 · {{[...new Set(issues(child.id).map(i=>i.label))].join('・')}}</span>
             <span v-else class="rounded px-2 py-1 text-sm" :class="child.personal?statusClass[child.personalLevel]:'text-slate-600'">{{personalLabel(child)}}</span>
           </Link>
-          <Link v-for="(issue,i) in issues(child.id).filter(r=>r.direct)" :key="i" :href="issue.href" class="block pb-3 px-4 text-right text-blue-800 underline">{{issue.label}} · 入力欄へ</Link>
+          <Link v-for="(issue,i) in issues(child.id).filter(r=>r.direct)" :key="i" :href="monthLink(issue.href)" class="block pb-3 px-4 text-right text-blue-800 underline">{{issue.label}} · 入力欄へ</Link>
         </li>
       </ul>
       <p v-else-if="!selected" class="rounded-lg border bg-white p-4 text-sm text-slate-600">{{ copy.child_empty }}</p>
-      <template v-else>
-
+      <template v-if="selected">
+        <h2 id="selected-review" tabindex="-1" class="scroll-mt-32 font-semibold">{{selected.name}}</h2>
         <p v-if="selected.past" class="rounded-lg border bg-white p-4 text-sm text-slate-600">{{ selected.has_result ? copy.historical : copy.historical_missing }}</p>
         <template v-if="selected.has_result">
           <section class="space-y-3" aria-labelledby="preflight-daily">
@@ -115,7 +123,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
                       <div>
                         <p><strong class="mr-2">{{finding.area}}</strong>{{finding.reason||finding.message}}</p>
                         <dl v-if="finding.level==='unknown'" class="mt-1 grid grid-cols-[3.5rem_1fr] gap-x-2 text-slate-700">
-                          <dt class="text-slate-500">{{work.cause}}</dt><dd>{{finding.message}}</dd>
+                          <template v-if="finding.reason&&finding.reason!==finding.message"><dt class="text-slate-500">{{work.cause}}</dt><dd>{{finding.message}}</dd></template>
                           <dt class="text-slate-500">{{work.impact}}</dt><dd>{{finding.impact}}</dd>
                           <dt class="text-slate-500">{{work.todo}}</dt><dd>{{finding.fix}}</dd>
                         </dl>
@@ -123,7 +131,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
                           <p v-if="finding.reason&&finding.reason!==finding.message">{{finding.message}}</p><p>{{finding.impact}}</p><p>{{finding.fix}}</p>
                         </details>
                       </div>
-                      <Link v-if="finding.href" :href="finding.href" class="justify-self-start rounded-md border border-slate-300 px-3 py-2 font-medium text-blue-900 sm:justify-self-end">{{copy.open_source}}</Link>
+                      <Link v-if="finding.href" :href="monthLink(finding.href)" class="justify-self-start rounded-md border border-slate-300 px-3 py-2 font-medium text-blue-900 sm:justify-self-end">{{copy.open_source}}</Link>
                     </li>
                   </ul>
                 </details>
@@ -134,7 +142,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
             <h3 id="preflight-areas" class="font-medium">{{copy.areas_heading}}</h3>
             <ul class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
               <li v-for="area in selected.areas" :key="area.key" v-show="showAll || area.level!=='clear' || (area.key==='cap' && affected.length)" class="flex">
-                <Link v-if="area.level!=='clear'||showAll" :href="area.href" class="rounded border bg-white px-2 py-2 text-blue-800">
+                <Link v-if="area.level!=='clear'||showAll" :href="monthLink(area.href)" class="rounded border bg-white px-2 py-2 text-blue-800">
                   {{area.label}} · {{area.key==='cap' && affected.length?'世帯確認待ち':statusLabel(area.level)}}
                 </Link>
                 <span v-else class="text-sm text-slate-500">{{area.label}} · {{area.key==='cap'&&affected.length?'世帯確認待ち':'指摘なし'}}</span>

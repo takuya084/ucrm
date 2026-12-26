@@ -1693,6 +1693,8 @@ test('a guardian acknowledgement records the actual method and clears only its v
  await expect(first.getByText('架空の確認済み控え ／ 確認者 架空保護者',{exact:true})).toBeVisible();
  await review.getByRole('link',{name:'未確認・再確認が必要な日だけ表示',exact:true}).click();
  await expect(review.getByText('架空配布児童 01',{exact:true})).toHaveCount(0);
+ const confirmedRow=page.locator('.month-group').filter({hasText:'架空配布児童 01'})
+ await expect(confirmedRow.getByRole('link',{name:'確認済み',exact:true}).first()).toBeVisible()
  await expect(review.getByText('架空配布児童 02',{exact:true})).toBeVisible();
 });
 
@@ -1706,6 +1708,8 @@ test('a linked child opens its row and a linked lesson opens the related steps',
  expect(child).toMatch(/^\d+$/);
  await visit(page,`/billing/workflow?month=2026-11&child_id=${child}`,'請求ボード');
  await expect(page.getByText('架空配布児童 03の請求を表示しています。',{exact:true})).toBeVisible();
+  await expect(page.locator('article[data-progression] > .sheet-row:visible')).toHaveCount(3)
+  await expect(page.getByTestId('ledger-count')).toContainText('全3名')
  await expect(page.getByLabel('架空配布児童 01を選択',{exact:true})).toHaveCount(0);
  await page.getByRole('link',{name:'児童の絞り込みを解除',exact:true}).click();
  await enableBatch(page)
@@ -2129,6 +2133,10 @@ test('guided guardian check returns from the selected day with search and stage 
   await expect(page.locator('li[id^="guardian-confirmations-"]')).toHaveCount(1)
   await expect(day).toHaveCount(1)
   await expect(day).toContainText('架空配布児童 02')
+  await expect(page.locator('.month-group')).toHaveCount(3)
+  await expect(page.locator('tr[data-review-row]')).toHaveCount(1)
+  await expect(page.locator('.month-group').filter({has:day})).toContainText('架空配布児童 02')
+  await expect(page.getByRole('columnheader',{name:'計算結果'})).toHaveCount(3)
   await expect(day).toBeFocused()
   await day.getByRole('button',{name:'確認を記録',exact:true}).click()
   await day.getByLabel('記録する状態').selectOption('confirmed')
@@ -2282,6 +2290,8 @@ test('guided exception review preserves sibling cases through resubmission and c
   const target=page.locator('tr[id^="return-"]')
   await expect(target).toHaveCount(1)
   await expect(target).toContainText('架空の返戻Ｂ')
+  await expect(page.locator('tr[data-case]').filter({hasText:'架空の返戻Ａ'})).toBeVisible()
+  await expect(target).toHaveAttribute('aria-current','true')
   await expect(target).toBeFocused()
   page.once('dialog',dialog=>dialog.accept())
   await target.getByRole('button',{name:'準備',exact:true}).click()
@@ -2410,6 +2420,8 @@ test('agenda opens one exact field before closing day and rechecks without anoth
   const form=page.getByTestId('actual-review').locator('form')
   await expect(form).toContainText('【練習】普段の月 01')
   await expect(form.getByLabel('実際の来所',{exact:true})).toBeDisabled()
+  await expect(page.getByTestId('ledger-count')).toBeInViewport({ratio:1})
+  await expect(page.getByTestId('ledger-count')).toContainText('残り')
   const checkout=form.getByLabel('実際の退所',{exact:true})
   await expect(checkout).toBeFocused()
   await expect.poll(()=>checkout.evaluate(input=>{
@@ -3268,4 +3280,38 @@ test('coach leads from one child and day to an explicit choice, cancelling keeps
  await expect(exclusions.locator('li')).toHaveCount(0)
  await page.keyboard.press('Escape')
  await expect(boxes.nth(1)).toBeChecked()
+})
+
+test('stage summary keeps both affected children and drives one keyboard repair without changing the other',async({page})=>{
+  fixture('billing-workflow-issues')
+  await login(page)
+  await visit(page,'/billing/workflow?month=2026-07','請求ボード')
+  const list=page.getByTestId('billing-worklist')
+  const affected=list.getByRole('button',{name:/退所時刻が未入力.*2名・2件/})
+  await expect(affected).toHaveCount(1)
+  await affected.press('Enter')
+  await expect(affected).toHaveAttribute('aria-expanded','true')
+  const first=page.getByRole('article',{name:'架空配布児童 01の請求'})
+  const second=page.getByRole('article',{name:'架空配布児童 02の請求'})
+  await expect(first.locator('[data-column="1"] [data-sign=entered]')).toBeVisible()
+  await expect(first.locator('[data-column="2"] [data-sign=fix]')).toBeVisible()
+  await expect(first.locator('[data-column="1"] [data-sign=checked]')).toHaveCount(0)
+  await list.getByRole('button',{name:/架空配布児童 02/}).press('Enter')
+  const sheet=page.locator('article[data-progression] > .sheet-row:visible')
+  await expect(sheet).toHaveCount(2)
+  await expect(second.locator('[data-column="2"]')).toBeVisible()
+  await expect(second.locator('tr[data-day="2026-07-01"] + tr.day-editor')).toBeVisible()
+  const order=await sheet.evaluateAll(rows=>rows.map(r=>r.id))
+  const checkout=second.getByLabel('実際の退所',{exact:true})
+  await expect(checkout).toBeFocused()
+  await expect(second.getByLabel('実際の来所',{exact:true})).toHaveValue('15:05')
+  await checkout.fill('17:10')
+  await second.getByRole('button',{name:'この実績を保存'}).click()
+  await expect(second.locator('[data-column="2"] [data-sign=entered]')).toBeVisible()
+  await expect(second.getByRole('status')).toContainText('保存済み')
+  await expect(sheet).toHaveCount(2)
+  expect(await sheet.evaluateAll(rows=>rows.map(r=>r.id))).toEqual(order)
+  await expect(affected).toHaveCount(0)
+  await expect(first.locator('[data-column="2"] [data-sign=fix]')).toBeVisible()
+  await expect(list).toContainText('退所時刻が未入力')
 })

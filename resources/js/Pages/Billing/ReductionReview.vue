@@ -7,10 +7,11 @@ import NewDesignationRate from './NewDesignationRate.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import { computed, ref, watch, nextTick } from 'vue'
 
-const props = defineProps({month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object, designationHistory: Object})
+const props = defineProps({overview:Boolean, month: String, serviceType: String, labels: Object, children: Array, review: Object, impact: Object, evidence: Object, editable: Boolean, scopeEditable: Boolean, selected: Number, status: Object, monthlyOpen: Array, monthlyCopy: Object, designationOptions: Object, designationHistory: Object})
 const month = ref(props.month)
 const type = ref(props.serviceType)
-const child = ref(props.selected ?? '')
+const overview = props.overview
+const child = ref(overview?'':props.selected ?? '')
 const monthlyDifferences = computed(() => props.status?.editable
   ? props.status.decision?.missing?.[props.month]?.monthly_lines
   : null)
@@ -25,7 +26,7 @@ const finding = useForm({
   kind: '', child_id: null, state: 'unknown', first_month: '', resolved_month: '', reference: '',
   staff_kind: '', required_fte: '', actual_fte: '', staff_exception: 'unknown',
 })
-const ordered=computed(()=>props.review.findings.filter(r=>!props.selected||!r.scope_id||r.scope_id===props.selected)
+const ordered=computed(()=>props.review.findings.filter(r=>!props.selected||props.overview||!r.scope_id||r.scope_id===props.selected)
   .sort((a,b)=>Number(!!a.scope_id)-Number(!!b.scope_id)||Number(b.unknown)-Number(a.unknown)))
 const officeMissing=computed(()=>ordered.value.filter(r=>!r.scope_id&&r.unknown))
 // この利用月・サービス種別で不足している根拠を1か所にまとめる（各欄の判定値をそのまま数えるだけ）
@@ -143,7 +144,7 @@ const source = {
           <label class="block text-sm">確認結果<select v-model="confirmation.result" required :class="inputClass">
             <option value="" disabled>結果を選択</option><option value="no_additional_reduction">未判定の項目について、追加の減算は不要と資料で確認した</option>
           </select></label>
-          <p class="text-sm text-slate-700">資料で減算対象と分かった場合は、該当する項目に不足と発生月を登録してください。</p>
+          <p class="text-sm text-slate-700">資料で減算対象と確認できた項目に、不足と発生月を登録します。</p>
           <label class="block text-sm">判断根拠<textarea v-model="confirmation.reason" required minlength="12" maxlength="1000" :class="inputClass" /></label>
           <label class="block text-sm">参照資料（資料名・年月・照会記録など）<input v-model="confirmation.reference" required minlength="5" maxlength="500" :class="inputClass" /></label>
           <ul v-if="confirmation.hasErrors" role="alert" class="text-sm text-red-800"><li v-for="error in confirmation.errors" :key="error">{{ error }}</li></ul>
@@ -263,7 +264,7 @@ const source = {
 
       <section v-if="Object.keys(review.affected).length" class="space-y-3 rounded-lg border bg-white p-4">
         <h2 class="font-semibold">請求への影響</h2>
-        <p class="text-sm text-slate-600">確認済みの減算による基本報酬への概算です。正式な請求額は、対象月に適用されるサービスコードと明細で確認してください。</p>
+        <p class="text-sm text-slate-600">確認済みの減算による基本報酬の概算です。正式額は当月のサービスコードと明細で照合します。</p>
         <div v-for="(days, child) in review.affected" :key="child" class="border-t pt-3 text-sm">
           <h3 class="font-medium">{{ name(child) }}</h3>
           <p v-if="impact[child]">日別コード分の概算 {{ formatNumber(impact[child].units) }}単位減（約 {{ formatNumber(Math.floor(impact[child].yen)) }}円）</p>

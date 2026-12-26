@@ -15,7 +15,7 @@ final class BillingPreflightController extends Controller
         $facility = Facility::findOrFail($this->facilityId());
         $month = BillingMonth::resolve($request, true);
         $child = $request->integer('child_id') ?: null;
-        $rows = $review->assess($facility, $month, $child ? [$child] : null);
+        $rows = $review->assess($facility, $month, null);
         $selected = $child ? $rows->get($child) : null;
         abort_if($child && !$selected, 404);
         $history = $child ? $review->history($facility->id, $month, $child) : [];
@@ -54,7 +54,7 @@ final class BillingPreflightController extends Controller
             'common' => $common,
             'configured' => app(\App\Services\Billing\ReservationAttendanceReview::class)->scope($facility) !== null,
             'copy' => BillingGuide::all()['ui']['preflight'] + ['worklist' => BillingGuide::all()['ui']['worklist']],
-            'children' => $child ? [] : $rows->map(fn ($row) => [
+            'children' => $rows->map(fn ($row) => [
                 'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'count' => count($row['checks']),
                 'personal'=>count($individual($row)), 'personalLevel'=>BillingPreflight::level($individual($row)),
                 'level' => BillingPreflight::level($row['checks']),

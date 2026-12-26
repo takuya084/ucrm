@@ -8,11 +8,8 @@
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
         <!-- Favicon -->
-        <link rel="icon" href="{{ asset('hagukumu_favicon.ico') }}">
-        <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('hagukumu_favicon-32x32.png') }}">
-        <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('hagukumu_favicon-16x16.png') }}">
-        <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('hagukumu_apple-touch-icon.png') }}">
-        <link rel="icon" type="image/svg+xml" href="{{ asset('hagukumu.svg') }}" sizes="any">
+        <link rel="icon" type="image/png" href="{{ asset('picturebook-icon.png') }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('picturebook-icon.png') }}">
 
         @unless(request()->routeIs('billing.experience'))
         <!-- Fonts -->

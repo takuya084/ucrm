@@ -28,6 +28,9 @@ class ClaimReturnController extends Controller
         $query = ClaimReturn::where('facility_id', $facilityId)
             ->with(['child:id,name,name_kana', 'billingDetail:id,total_amount,billing_period_id']);
 
+        // Resolve the requested case inside its original scope before showing the month.
+        $target = null;
+        $monthly = clone $query;
         if ($request->filled('case_id')) {
             $query->whereKey($request->validate(['case_id'=>['required','integer','min:1']])['case_id']);
         }
@@ -44,7 +47,16 @@ class ClaimReturnController extends Controller
             $query->where('return_code', $code);
         }
 
-        $returns = $query->orderByDesc('received_at')->paginate(20)->withQueryString()
+        if ($request->boolean('overview') && $request->filled(['case_id', 'month'])) {
+            $request->validate(['month' => ['date_format:Y-m']]);
+            $target = (clone $query)->value('id');
+            if ($target) {
+                $query = $monthly->where('year_month', $month);
+            }
+        }
+        $allMonth = $request->filled('month') && ($target || !$request->filled('case_id'));
+        $returns = $query->orderByDesc('received_at')->orderByDesc('id')
+            ->paginate($allMonth ? max(1, (clone $query)->count()) : 20, ['*'], 'page', $allMonth ? 1 : null)->withQueryString()
             ->through(fn (ClaimReturn $record) => [
                 ...$record->toArray(),
                 'resubmission_date' => $record->resubmitted_at?->toDateString(),
@@ -72,9 +84,10 @@ class ClaimReturnController extends Controller
 
         return Inertia::render('Billing/Returns/Index', [
             'returns'      => $returns,
+            'targetCase'   => $target,
             'children'     => $children,
             'stats'        => $stats,
-            'filters'      => $request->only(['month', 'status', 'child_id', 'return_code']),
+            'filters'      => $target ? ['month' => $month] : $request->only(['month', 'status', 'child_id', 'return_code']),
             'statusLabels' => ClaimReturn::STATUS_LABELS,
             'codePresets'  => ClaimReturn::RETURN_CODE_PRESETS,
         ]);

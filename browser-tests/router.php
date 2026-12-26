@@ -28,12 +28,12 @@ if ($request->hasHeader('X-Fixture-Billing-Day')) {
 }
 $path = $request->getPathInfo();
 // Only built assets and fixed public image filenames; never return arbitrary files.
-if (preg_match('~^/(build/assets/[A-Za-z0-9_.-]+\.(?:js|css)|[A-Za-z0-9_-]+\.(?:png|ico|svg))$~D', $path)) {
+if (preg_match('~^/(picturebook/(?:walk|tools|reading|title)\.webp|build/assets/[A-Za-z0-9_.-]+\.(?:js|css)|[A-Za-z0-9_-]+\.(?:png|ico|svg))$~D', $path)) {
     $file = __DIR__.'/../public'.$path;
     if (is_file($file) && !is_link($file)) {
         header('Content-Type: '.match (pathinfo($file, PATHINFO_EXTENSION)) {
             'js'=>'application/javascript', 'css'=>'text/css',
-            'png'=>'image/png', 'svg'=>'image/svg+xml', default=>'image/x-icon',
+            'webp'=>'image/webp', 'png'=>'image/png', 'svg'=>'image/svg+xml', default=>'image/x-icon',
         });
         readfile($file);
         return;

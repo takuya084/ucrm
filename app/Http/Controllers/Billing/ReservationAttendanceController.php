@@ -21,10 +21,10 @@ final class ReservationAttendanceController extends Controller
         $children = $rows->unique('child_id')->sortBy(['name_kana', 'child_id'])->map(fn ($row) => [
             'id' => $row['child_id'], 'name' => $row['name'], 'kana' => $row['name_kana'],
         ])->values();
-        $result['rows'] = $rows->when($child !== null, fn ($rows) => $rows->where('child_id', $child))->values();
+        $result['rows'] = $rows->when($child !== null && !$request->boolean('overview'), fn ($rows) => $rows->where('child_id', $child))->values();
 
         return Inertia::render('Billing/ReservationAttendanceReview', [
-            'month' => $month, 'child' => $child,
+            'month' => $month, 'child' => $child, 'overview' => $request->boolean('overview'),
             'children' => $children, 'review' => $result,
         ]);
     }
@@ -39,7 +39,7 @@ final class ReservationAttendanceController extends Controller
         ]);
         $review->recordReason($facility, $input['month'], $input, (int) $request->user()->id);
 
-        return to_route('billing.reservation-review.index', ['month' => $input['month'], 'child_id' => $input['child_id']])
+        return to_route('billing.reservation-review.index', ['month' => $input['month'], 'child_id' => $input['child_id'], 'overview' => $request->boolean('overview') ? 1 : null])
             ->with(['message' => '予約との差の理由を記録しました。', 'status' => 'success']);
     }
 
@@ -47,7 +47,7 @@ final class ReservationAttendanceController extends Controller
     {
         $input = $request->validate(['month' => ['required', 'date_format:Y-m'], 'child_id' => ['nullable', 'integer', 'min:1']]);
         $review->refresh(Facility::findOrFail($this->facilityId()), $input['month'], $api);
-        return to_route('billing.reservation-review.index', $input)
+        return to_route('billing.reservation-review.index', $input + ['overview' => $request->boolean('overview') ? 1 : null])
             ->with(['message' => '予約の取得結果を更新しました。', 'status' => 'success']);
     }
 }

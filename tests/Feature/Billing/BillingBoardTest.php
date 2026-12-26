@@ -259,6 +259,11 @@ class BillingBoardTest extends TestCase {
    ->where('guardianConfirmations.0.date','2026-07-01')
    ->where('guardianConfirmations.0.label','未確認')
    ->where('guardianConfirmations.1.child_id',$third));
+  $this->get('/billing/daily-records?month=2026-07&guardian=pending&overview=1&child_id='.$second)
+   ->assertInertia(fn($page)=>$page->where('childId',null)->where('highlight',$second)
+    ->where('guardianFilter','pending')->has('guardianConfirmations',2)->has('confirmedCells',1)
+    ->where('confirmedCells.0.child_id',$first)->where('confirmedCells.0.label','確認済み')
+    ->missing('confirmedCells.0.history')->missing('confirmedCells.0.token'));
   $this->get('/billing/daily-records?month=2026-07&child_id='.$first)->assertInertia(fn($page)=>$page
    ->has('guardianConfirmations',1)
    ->where('guardianConfirmations.0.label','確認済み')
@@ -796,6 +801,11 @@ class BillingBoardTest extends TestCase {
   $this->get($items['return:'.$open->id]['href'])->assertOk()->assertInertia(fn($p)=>$p->has('returns.data',1)->where('returns.data.0.id',$open->id));
   $this->get($items['claim:'.$claim->id]['href'])->assertOk()->assertInertia(fn($p)=>$p->has('claims.data',1)->where('claims.data.0.id',$claim->id));
   $this->get('/billing/returns?month=2026-07&child_id='.$other.'&case_id='.$return->id)->assertInertia(fn($p)=>$p->has('returns.data',0));
+  $this->get('/billing/returns?overview=1&month=2026-07&child_id='.$other.'&case_id='.$return->id)
+   ->assertInertia(fn($p)=>$p->has('returns.data',0)->where('targetCase',null));
+  $this->get('/billing/returns?overview=1&month=2026-07&child_id='.$id.'&case_id='.$return->id)
+   ->assertInertia(fn($p)=>$p->where('targetCase',$return->id)
+     ->where('returns.data',fn($rows)=>collect($rows)->pluck('id')->contains($open->id)));
  }
 
  public function test_guided_review_preserves_all_export_reasons_and_never_sends_grant_to_parent_history():void {

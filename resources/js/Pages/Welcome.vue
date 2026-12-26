@@ -1,7 +1,6 @@
 <script setup>
 import HugWordmark from '@/Components/HugWordmark.vue'
 import SchoolDino from '@/Components/SchoolDino.vue'
-import DinoWalk from '@/Components/DinoWalk.vue'
 import TaskArt from '@/Components/TaskArt.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import { ref } from 'vue'
@@ -157,7 +156,7 @@ const faqs = [
     <section class="hug-sky">
       <div class="hug-cover">
         <div class="hug-copy">
-          <p class="font-bold">放課後等デイサービスの業務管理</p>
+          <p class="edition font-bold"><TaskArt kind="sprout" />放課後等デイサービスの業務管理</p>
           <h1>子どもと向き合う<br><em>時間を、もっと。</em></h1>
           <p>出欠をつける。連絡帳を書く。月末に請求する。<br>いつもの仕事が、ひとつの画面から始まります。</p>
           <div class="flex flex-wrap gap-3 mt-7">
@@ -165,7 +164,7 @@ const faqs = [
             <a href="#pricing">料金プランを見る</a>
           </div>
         </div>
-        <div class="hug-field"><DinoWalk /></div>
+        <div class="hug-field"><SchoolDino /></div>
       </div>
     </section>
 
@@ -206,7 +205,7 @@ const faqs = [
               <img v-if="f.image" :src="f.image" :alt="f.title" class="w-full h-full object-cover"
                 @error="(e) => e.target.style.display='none'">
               <div v-else class="w-full h-full bg-primary-50 flex items-center justify-center select-none">
-                <TaskArt kind="notes" class="w-1/3 h-auto"/>
+                <TaskArt kind="notes" class="showcase-note"/>
               </div>
             </div>
             <!-- テキストエリア -->
@@ -234,12 +233,12 @@ const faqs = [
     <!-- AI機能ハイライト -->
     <section class="py-20 px-6">
       <div class="max-w-4xl mx-auto">
-        <div class="relative bg-primary-700 rounded-lg p-10 sm:p-16 text-white overflow-hidden">
+        <div class="hug-story rounded-lg overflow-hidden">
           <div class="relative">
             <h2 class="text-2xl sm:text-3xl font-extrabold mb-4 leading-tight">
               毎日の記録を、<br>次の支援計画に。
             </h2>
-            <p class="text-primary-100 leading-relaxed text-sm sm:text-base max-w-xl">
+            <p class="leading-relaxed max-w-xl">
               個別支援計画・モニタリングは、日々の支援記録と前回の記録をもとにAIが次回分の下書きを自動作成。
               連絡帳は、その日の内部記録から保護者向けの温かい文章をワンクリックで生成します。
               いずれも編集して保存するだけ。児童の実名は外部に送信せず、
@@ -247,11 +246,12 @@ const faqs = [
             </p>
             <div class="mt-8 flex flex-wrap gap-3">
               <span v-for="tag in ['個別支援計画', 'モニタリング記録', '連絡帳の文章生成', '支援方針の提案']" :key="tag"
-                class="text-xs bg-white/10 border border-white/20 text-white px-4 py-2 rounded-md">
+                class="text-sm font-semibold text-primary-800">
                 {{ tag }}
               </span>
             </div>
           </div>
+          <SchoolDino reading loading="lazy" />
         </div>
       </div>
     </section>

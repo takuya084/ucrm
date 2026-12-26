@@ -1,15 +1,16 @@
-/* ハグくむ | 若葉と赤いリュック */
+/* ハグくむ | 色鉛筆とペン */
 @media screen {
   .workspace-shell {
-    --leaf:#7fbe94;
-    --forest:#116749;
-    --ink:#193f34;
-    --line:#d6e5dc;
-    --mint:#e3f3e6;
-    --paper:#fffdf5;
+    --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
+    --leaf:#78b493;
+    --forest:#176049;
+    --ink:#223d36;
+    --line:#d8dfd4;
+    --mint:#dfeee0;
+    --paper:#fffdf4;
     font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic Medium",Meiryo,sans-serif;
     color:var(--ink);
-    background:#f6f9f4;
+    background:#f9f8f1 var(--grain);
   }
   .workspace-shell :is(button,a,summary,input,textarea,select):focus-visible {
     outline:3px solid #174f3a;
@@ -17,14 +18,14 @@
     box-shadow:0 0 0 3px white;
   }
   .hug-wordmark {display:inline-block;width:126px;vertical-align:middle}
-  .hug-wordmark svg {width:100%}
+  .hug-wordmark img {width:100%}
   .workspace-shell .workspace-brand {display:flex;align-items:center;justify-content:center;gap:10px;padding:22px 8px;border:0}
   .hug-logo {width:54px}
-  .workspace-shell .workspace-sidebar {border-color:var(--line);box-shadow:none}
+  .workspace-shell .workspace-sidebar {border-color:var(--line);box-shadow:none;background:var(--paper) var(--grain)}
   .workspace-shell .hug-nav {padding:0 14px 24px}
   .workspace-shell .hug-nav details {margin-top:9px}
   .workspace-shell .workspace-nav-heading {color:var(--ink);font-size:.94rem;letter-spacing:0;padding:7px 6px;margin:0;gap:10px}
-  .workspace-shell .workspace-nav-heading svg {width:27px;height:27px}
+  .workspace-shell .workspace-nav-heading .task-art {width:29px;height:29px}
   .workspace-nav-heading::after,.hug-profile::after,.workspace-steps a::after {
     content:"";display:inline-block;width:8px;height:8px;flex:none;transform:rotate(-45deg);
     border:solid currentColor;border-width:0 2px 2px 0;margin:0 6px 0 auto;
@@ -39,7 +40,7 @@
   .workspace-accountbar .hug-role {padding:2px 8px;color:var(--forest);background:var(--mint);flex:none;border-radius:20px;font-weight:bold}
   .workspace-shell .workspace-accountbar .hug-profile {border:1px solid #bcd6c9;border-radius:28px;padding-inline:14px;font-weight:600}
   .hug-profile::after {transform:rotate(45deg);margin:0 0 3px 13px}
-  .workspace-shell .workspace-page-header {background:#fff;box-shadow:none;border-color:var(--line);color:var(--ink)}
+  .workspace-shell .workspace-page-header {background:var(--paper) var(--grain);box-shadow:none;border-color:var(--line);color:var(--ink)}
   .workspace-shell .workspace-page-header :is(h1,h2) {color:var(--ink);font-weight:800;letter-spacing:.035em}
   .hug-heading-art,.hug-guide {display:inline-block;width:39px;height:39px;margin-right:12px;vertical-align:middle}
   .hug-guide {float:left;margin-top:5px;width:46px;height:46px}
@@ -57,9 +58,9 @@
   .workspace-shell[data-page=Dashboard] .workspace-page-header {position:relative;padding:0;border:0}
   .hug-hero {
     position:relative;isolation:isolate;overflow:hidden;
-    background:#d5efd7;padding:26px 4%;min-height:183px;
+    background:var(--grain),linear-gradient(108deg,#d1e9d9,#f7f2d8);padding:26px 4%;min-height:183px;
   }
-  .hug-hero .reading-dino {position:absolute;right:4%;bottom:0;width:min(36%,345px);z-index:-1}
+  .hug-hero .reading-dino {position:absolute;right:6%;bottom:0;width:min(36%,270px);z-index:-1}
   .hug-hero time {color:#285943;font-size:.96rem;font-weight:700;letter-spacing:.05em}
   .workspace-shell .workspace-page-header .hug-hero h2 {font-size:clamp(1.9rem,2.6vw,2.45rem);margin:2px 0 18px;letter-spacing:.06em}
   .hug-hero nav {gap:8px;max-width:64%;font-size:.85rem}
@@ -71,8 +72,8 @@
   }
   .workspace-shell .workspace-steps a:hover {border-color:var(--leaf);background:#fcfff7}
   .workspace-shell .workspace-steps strong {font-size:1.03rem;text-wrap:balance;color:var(--ink)}
-  .workspace-steps svg {width:48px;height:auto;flex:none}
-  .workspace-shell .workspace-role-staff {--workspace-section-accent:#116749;--workspace-role-border:#c6e1cd;--workspace-role-heading:#def1de;--workspace-role-surface:#f9fdf8}
+  .workspace-steps .task-art {width:58px;height:auto;align-self:center;flex:none}
+  .workspace-shell .workspace-role-staff {--workspace-section-accent:#176049;--workspace-role-border:#c6e1cd;--workspace-role-heading:#def1de;--workspace-role-surface:#f9fdf8}
   .workspace-shell .workspace-role-management {--workspace-section-accent:#943d2d;--workspace-role-border:#f3d6c8;--workspace-role-heading:#ffe8da;--workspace-role-surface:#fffaf7}
   .workspace-shell .workspace-role-area {border-radius:22px}
   .workspace-shell .workspace-role-header {padding-inline:22px}
@@ -91,7 +92,7 @@
 
   /* Billing stays compact. Red and amber retain their business meanings. */
   .workspace-shell.billing-ui[data-page],.workspace-shell.billing-ui.lab {
-    --bill-action:#116749;--bill-ink:var(--ink);--bill-radius:12px;
+    --bill-action:#176049;--bill-ink:var(--ink);--bill-radius:12px;
     --bill-line:var(--line);--bill-soft:#f0f6f1;--bill-muted:#4e635a;
   }
   .billing-ui .billing-flow .stage-list {border:0;background:transparent;overflow:visible;gap:5px}
@@ -113,11 +114,11 @@
 @media screen {
   .workspace-shell.workspace-auth {
     display:flex;align-items:center;justify-content:center;gap:clamp(28px,6vw,96px);
-    background:#e1f3df;padding:4vw;
+    background:var(--grain),radial-gradient(ellipse at 33% 50%,#fff9de 5%,#deefdd 68%,#cde6d5);padding:4vw;
   }
-  .hug-welcome {width:min(45%,510px);text-align:center}
+  .hug-welcome {width:min(45%,430px);text-align:center}
   .hug-welcome .hug-wordmark {width:min(70%,245px)}
-  .hug-welcome .dino-walk {margin-top:16px}
+  .hug-welcome .dino-walk {margin:12px auto 0;width:min(86%,360px)}
   .workspace-auth .hug-panel {width:min(100%,430px);margin:0;padding:36px;border:0;border-radius:30px;box-shadow:0 7px 0 #c4dfc6}
   .workspace-auth form>div:last-child {flex-wrap:wrap;gap:18px}
   .workspace-auth form>div:last-child button[type=submit] {margin:0;width:100%;min-height:48px;justify-content:center;font-size:1.05rem}
@@ -129,12 +130,17 @@
   .hug-front>header>div {height:78px}
   .hug-front>header a {color:var(--ink);font-weight:700}
   .hug-front>header a[href$="/login"] {color:white;background:var(--forest);border-radius:25px;padding:11px 26px}
-  .hug-front>header .text-\[10px\] {background:#def1da;color:#24543c}
-  .hug-sky {background:#e1f3df;position:relative}
-  .hug-cover {display:grid;grid-template-columns:47% 53%;align-items:center;max-width:1200px;margin:auto;padding:clamp(48px,5.5vw,84px) 40px}
+  .hug-front>header .text-\[10px\] {background:var(--mint);color:#24543c}
+  .hug-sky {background:var(--grain),radial-gradient(ellipse at 70% 56%,#fffadf,#e5f1db 55%,#d2e9d7);position:relative}
+  .hug-cover {display:grid;grid-template-columns:47% 53%;align-items:center;max-width:1200px;margin:auto;padding:clamp(36px,3.6vw,56px) 40px}
+  .hug-field {width:min(100%,460px);margin:auto}
+  .hug-field .dino-walk {width:100%}
+  .hug-front .edition .task-art {width:36px;margin-right:9px}
+  .hug-front .hug-topic .task-art {width:68px}
+  .hug-front .showcase-note {width:34%}
   .hug-copy h1 {margin:12px 0 24px;font-weight:900;letter-spacing:.02em;font-size:clamp(2.2rem,4.15vw,3.5rem);line-height:1.44}
   .hug-copy em {font-style:normal;position:relative;isolation:isolate}
-  .hug-copy em::after {content:"";background:#ffd572;height:.31em;position:absolute;inset:auto 1em .06em -.05em;z-index:-1;transform:rotate(-1deg);border-radius:24% 39% 27% 48%}
+  .hug-copy em::after {content:"";background:#ffd572 var(--grain);height:.31em;position:absolute;inset:auto 1em .06em -.05em;z-index:-1;transform:rotate(-1deg);border-radius:24% 39% 27% 48%}
   .hug-copy p {color:#315e47;line-height:1.95;font-weight:600}
   .hug-copy p:first-child {letter-spacing:.065em;font-size:.95rem}
   .hug-copy a {padding:14px 22px;border-radius:28px;background:white;color:var(--forest);box-shadow:0 3px #b6d7b9;font-weight:800}
@@ -152,19 +158,27 @@
   .hug-front .grid h3 {font-size:1.04rem}
   .hug-front .hug-topic::after {content:"↗";position:absolute;right:24px;top:24px;color:#186548;font-size:1.4rem}
   .hug-front h2 {letter-spacing:.035em}
+  .hug-front .hug-story {
+    display:grid;grid-template-columns:minmax(0,1fr) 34%;align-items:end;
+    color:var(--ink);background:var(--grain),linear-gradient(120deg,#deefdc,#fcf3d8)
+  }
+  .hug-story>div {padding:clamp(24px,4vw,44px) 0 clamp(24px,4vw,44px) clamp(24px,4vw,44px)}
+  .hug-story .reading-dino {width:100%}
+  .hug-story p {line-height:1.85}
+  .hug-story span+span {border-left:1px solid #8fb4a0;padding-left:12px}
   @media(max-width:900px) {
     .hug-cover {display:flex;flex-direction:column;text-align:center;padding:36px 16px 20px;gap:24px}
     .hug-copy h1 {font-size:clamp(1.85rem,8.7vw,3rem)}
     .hug-copy p,.hug-copy p:first-child {font-size:.88rem}
     .hug-copy div {justify-content:center}
     .hug-copy a {padding:12px;font-size:.9rem}
-    .hug-field {width:min(100%,450px)}
+    .hug-field {width:min(84%,345px)}
     .hug-hero nav {max-width:59%}
     .workspace-shell .workspace-steps a {padding:10px 14px}
     .workspace-shell.workspace-auth {flex-direction:column;padding:28px 16px;gap:0}
     .hug-welcome {width:min(86%,292px)}
     .hug-welcome .hug-wordmark {width:172px}
-    .hug-welcome .dino-walk {margin:10px auto;width:86%}
+    .hug-welcome .dino-walk {margin:10px auto;width:65%}
   }
   @media(max-width:640px) {
     .workspace-shell .workspace-accountbar>div:first-child {display:block}
@@ -172,23 +186,27 @@
     .hug-hero {padding:16px;min-height:134px}
     .hug-hero nav {display:grid;justify-items:start;gap:7px;font-size:.77rem}
     .hug-hero a.workspace-jump {padding:6px 10px}
-    .hug-hero .reading-dino {width:48%;right:0}
+    .hug-hero .reading-dino {width:min(44%,205px);right:2%}
     .workspace-shell .workspace-page-header .hug-hero h2 {font-size:1.65rem;margin-bottom:12px}
     .workspace-shell .workspace-page-header h2.hug-illustrated {font-size:1.12rem}
-    .workspace-steps svg {width:38px}
+    .workspace-steps .task-art {width:46px}
     .hug-heading-art {width:32px;height:32px;margin-right:6px}
     .hug-guide {display:none}
     .hug-totals>div {padding:.6rem .25rem}
     .hug-totals {gap:6px}
     .workspace-auth .hug-panel {padding:24px}
+    .hug-front .hug-story {grid-template-columns:100%}
+    .hug-story>div {padding:24px}
+    .hug-story .reading-dino {width:min(75%,244px);margin:auto}
+    .hug-story span+span {padding:0;border:0}
     .hug-front>header>div {padding-inline:12px;height:64px}
     .hug-front>header .school-dino {width:34px}
     .hug-front>header .hug-wordmark {width:92px}
     .hug-front>header a[href$="/login"] {padding:10px 14px}
   }
   @media(prefers-reduced-motion:no-preference) and (hover:hover) {
-    .workspace-steps svg,.hug-logo {transition:transform .18s ease-out}
-    .workspace-steps a:hover svg,.workspace-brand:hover .hug-logo {transform:rotate(-6deg) translateY(-3px)}
+    .workspace-steps .task-art,.hug-logo {transition:transform .18s ease-out}
+    .workspace-steps a:hover .task-art,.workspace-brand:hover .hug-logo {transform:rotate(-6deg) translateY(-3px)}
   }
 }
 @media print {
