@@ -3355,6 +3355,11 @@ test('nine stages share the roster and a monthly single-field repair keeps both 
  await time.getByRole('button',{name:/退所時刻を入力/}).press('Enter')
  const input=time.locator('input[type=time]')
  await expect(input).toBeFocused()
+ await expect(input).toHaveAccessibleName(/架空配布児童 02 2026-07-01 原簿の退所時刻/)
+ if(page.viewportSize().width<600){
+  await expect(time.locator('.clock-subject')).toBeInViewport()
+  await expect(time.locator('.clock-subject')).toHaveText('架空配布児童 02 · 07/01')
+ }
  await input.fill('17:15')
  expect(await keys()).toEqual(ids)
  await time.getByRole('button',{name:'保存',exact:true}).click()

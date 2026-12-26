@@ -114,12 +114,14 @@ function saveTime(child,rec){
      <tr :data-record="rec.id" :data-review-row="current(group.child.id,rec.date)||undefined" :class="current(group.child.id,rec.date)?'bg-blue-50 text-blue-950':''">
       <th scope="row" class="name text-left">{{group.child.name}}<span v-if="group.child.name_kana" class="block font-normal text-slate-600">{{group.child.name_kana}}</span></th>
       <td class="whitespace-nowrap px-3 py-3"><Link :href="route('usage-records.index',{date:rec.date,child_id:group.child.id,billing_month:yearMonth})+'#usage-'+group.child.id" class="text-primary-700 underline">{{rec.date}}<strong v-if="current(group.child.id,rec.date)" class="block">確認する日</strong></Link></td><td class="whitespace-nowrap px-3 py-3">{{rec.status_label}}</td><td v-for="field in ['check_in_time','check_out_time']" :key="field" :id="clockId(rec.id,field)" tabindex="-1" class="text-center" :class="{'clock-error':rec.status==='attended'&&!rec[field]}">
+       <span v-if="rec.status==='attended'&&!rec[field]" class="clock-subject" aria-hidden="true">{{group.child.name}} · {{rec.date.slice(5).replace('-','/')}}</span>
        <form v-if="draft?.id===rec.id&&draft.field===field" @submit.prevent="saveTime(group.child,rec)" @keydown.esc.prevent="closeTime()">
         <label for="missing-clock">原簿の{{field==='check_in_time'?'来所':'退所'}}時刻</label>
-        <input id="missing-clock" v-model="draft.value" type="time" required :disabled="saving" class="block rounded border-slate-400"/>
+        <input id="missing-clock" :aria-label="group.child.name+' '+rec.date+' 原簿の'+(field==='check_in_time'?'来所':'退所')+'時刻'"
+               :aria-invalid="!!failure" :aria-describedby="failure?'clock-failure':undefined" v-model="draft.value" type="time" required :disabled="saving" class="block rounded border-slate-400"/>
         <button type="submit" class="rounded bg-blue-800 px-3 py-2 text-white" :disabled="saving">保存</button>
         <button type="button" class="px-2 py-2 underline" :disabled="saving" @click="closeTime()">取消</button>
-        <p v-if="failure" role="alert" class="max-w-52 whitespace-normal">{{failure}}</p>
+        <p v-if="failure" id="clock-failure" role="alert" class="max-w-52 whitespace-normal">{{failure}}</p>
        </form>
        <button v-else-if="quick(rec,field)" type="button" class="min-h-[44px] font-semibold underline" :disabled="!!draft" :aria-label="group.child.name+' '+rec.date+(field==='check_in_time'?' 来所':' 退所')+'時刻を入力'" @click="editTime(rec,field)">未入力</button>
        <Link v-else-if="rec.status==='attended'&&!rec[field]" class="text-red-900 underline" :href="route('usage-records.index',{date:rec.date,child_id:group.child.id,billing_month:yearMonth})+'#usage-'+group.child.id" :aria-label="group.child.name+' '+rec.date+(field==='check_in_time'?' 来所':' 退所')+'時刻を確認'">未入力</Link>
@@ -165,6 +167,12 @@ function saveTime(child,rec){
 .month-scroll thead th:first-child {z-index:4;background:var(--bill-soft)}
 .month-scroll [data-review-row]>.name {background:var(--bill-soft);box-shadow:inset 3px 0 var(--bill-action)}
 .month-scroll .clock-error {background:#fff4e9;color:#882c1b}
+.clock-subject {display:none}
+@container(max-width:740px){
+ .month-scroll .clock-subject {display:block;white-space:normal;overflow-wrap:anywhere;max-width:10rem;min-width:8rem}
+ .month-scroll .clock-error form {width:10rem}
+ .month-scroll .clock-error input {width:100%}
+}
 .month-scroll td:has(.month-editor){padding:0}
 .month-editor{position:sticky;left:0;width:100cqi;overflow-wrap:anywhere;border-left:3px solid var(--bill-action)}
 .month-editor :deep(input),.month-editor :deep(select){max-width:100%}
