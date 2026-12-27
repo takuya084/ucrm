@@ -25,6 +25,33 @@ class BillingBoardTest extends TestCase {
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
  private function state():array {return app(BillingBoard::class)->state($this->facility->id,'2026-07');}
+ public function test_overview_loads_guardians_in_batches_and_refreshes_only_affected_invoice_evidence(): void
+ {
+  $read = function () {
+   $overview = app(BillingWorkflow::class)->overview($this->facility->id, '2026-07', false);
+   return collect($overview['steps'][4]['tasks'])->pluck('token', 'child_id')->all();
+  };
+  DB::enableQueryLog();
+  try {
+   $before = $read();
+   $queries = collect(DB::getQueryLog())->filter(fn ($q) => preg_match('/\bfrom\s+["`]?guardians\b/i', $q['query']));
+  } finally {
+   DB::disableQueryLog();
+   DB::flushQueryLog();
+  }
+  $this->assertCount(3, $before);
+  // The month roster and the details each load their own relationship once.
+  $this->assertLessThanOrEqual(2, $queries->count());
+  $id = array_key_first($before);
+  $guardian = Child::findOrFail($id)->guardians()->firstOrFail();
+  $guardian->name = '架空配布保護者 更新後';
+  $guardian->save();
+  $after = $read();
+  $this->assertNotSame($before[$id], $after[$id]);
+  unset($before[$id], $after[$id]);
+  $this->assertSame($before, $after);
+ }
+
  public function test_next_work_distinguishes_time_gaps_from_opening_date_and_keeps_parallel_checks(): void
  {
   $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));

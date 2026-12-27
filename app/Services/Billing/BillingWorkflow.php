@@ -75,7 +75,7 @@ final class BillingWorkflow
   $details=$period?$period->billingDetails()->with(['recipientCertificate.externalFacilities','child.guardians','billingDetailLines','dailyServiceRecords'])->get()->keyBy('child_id'):collect();
   $invoices=GuardianInvoice::where('facility_id',$facilityId)->where('year_month',$month)->get()->keyBy('child_id');
   $ids=$records->pluck('child_id')->merge($assignments->pluck('child_id'))->merge($cases->keys())->merge($details->keys())->merge($invoices->keys())->unique();
-  $children=Child::where('facility_id',$facilityId)->whereIn('id',$ids)->with('recipientCertificates.externalFacilities')->get()
+  $children=Child::where('facility_id',$facilityId)->whereIn('id',$ids)->with(['recipientCertificates.externalFacilities','guardians'])->get()
    ->sortBy(fn($c)=>[$c->name_kana?:$c->name,$c->id])->values();
   $external=ExternalFacility::where('facility_id',$facilityId)->orderBy('id')->get()->keyBy('id');
   $actual=$this->task($events,'actual',\App\Services\Billing\BillingGuide::text('php_1f5dc294fb'),$actualHash,['action'=>'actual','child_id'=>null],$legacyActualHash);
