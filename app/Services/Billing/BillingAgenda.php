@@ -104,7 +104,7 @@ final class BillingAgenda
                 };
             }
             if (!empty($row['household_pending']) && $row['flow_stage']==='cap') {
-                $row['label']='世帯確認待ち';
+                $row['label']=($row['household_status'] ?? null) === 'managed' ? '世帯の調整待ち' : '世帯確認待ち';
             }
             foreach ($row['work'] as $item) {
                 $key = $item['key'];

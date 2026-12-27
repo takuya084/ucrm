@@ -8,6 +8,8 @@ export const signs = {
   outside: '対象外',
 }
 
+export const legend={...signs,human:'要確認',system:'連携異常'}
+
 export function presentation(text, stage, index) {
   if (text === '入力済') return {sign:'entered', label:text}
   if (text === '対象外' || text === '対象なし') return { sign:'outside', label:text }
@@ -18,6 +20,8 @@ export function presentation(text, stage, index) {
   if (text === '済') {
     return { label:({calculation:'検査済', acceptance:'提出済', guardian_invoice:'配布済'})[stage] ?? text }
   }
+  if (/接続異常|取得失敗|同期不備/.test(text)) return {sign:'system',label:text}
+  if (/未確認|要確認|未照合/.test(text)) return {sign:'human',label:text}
   if (/待ち$/.test(text)) return { sign:'waiting', label:text }
   if (/要修正|未入力|相違|判定不能|再確認/.test(text)) return { sign:'fix', label:text }
   return { label:text }
@@ -61,3 +65,5 @@ export function scopeLabel(row,stage){
   }
   return {kind:'outside',text:'対象外'}
 }
+
+export const phrases=title=>title.split(/(?=の確認|の計算|への請求|の入金|・締め|・提出|通知)/)

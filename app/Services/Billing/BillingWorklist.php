@@ -201,14 +201,17 @@ final class BillingWorklist
         $items = [];
         foreach ($groups as $group => $members) {
             $names = array_column($members, 'name');
+            $managed = count(array_filter($members, fn ($m) => $m['status'] === 'managed'));
+            $allManaged = $managed === count($members);
             foreach (['cap', 'submission'] as $stage) {
                 $items[] = [
                     'key' => $stage.'|household:'.$group, 'group' => 'household:'.$group, 'stage' => $stage, 'scope' => 'household',
-                    'status' => 'confirm', 'blocks' => true, 'rank' => 6, 'title' => 'きょうだいの上限管理が対象か未確認',
+                    'status' => 'confirm', 'blocks' => true, 'rank' => 6, 'title' => $allManaged ? '世帯管理の対象・調整と提出方法の確認待ち'
+                        : ($managed ? '世帯管理の対象と未確認の候補あり' : 'きょうだいの上限管理が対象か未確認'),
                     'subject' => implode('・', $names), 'count' => 1,
                     'children' => array_combine(array_column($members, 'child_id'), array_map(fn ($m) => ['id' => $m['child_id'], 'name' => $m['name'], 'count' => 1], $members)),
                     'why' => null, 'due' => null,
-                    'action' => ['label' => '世帯を確認', 'household' => $group],
+                    'action' => ['label' => $allManaged ? '登録内容を確認' : '世帯を確認', 'household' => $group],
                 ];
             }
         }

@@ -66,14 +66,15 @@ class DailyServiceRecordController extends Controller
         }
         $records = $query->get();
 
+        $calendar = SchoolDayCalendar::forRecords($facilityId, $records);
         // 児童別にグルーピング
-        $grouped = $records->groupBy('child_id')->map(function ($childRecords) use ($facilityId) {
+        $grouped = $records->groupBy('child_id')->map(function ($childRecords) use ($calendar) {
             $child = $childRecords->first()->child;
             return [
                 'child'   => $child,
-                'records' => $childRecords->map(function ($record) use ($facilityId) {
+                'records' => $childRecords->map(function ($record) use ($calendar) {
                     $date = $record->date->format('Y-m-d');
-                    $metadata = SchoolDayCalendar::metadata($facilityId, $record->child_id, $date);
+                    $metadata = $calendar[$record->id];
                     return $metadata + [
                         'id'                   => $record->id,
                         'date'                 => $record->date->format('Y-m-d'),

@@ -57,6 +57,22 @@ class BillingWorklistTest extends TestCase
         $this->assertSame('fix', $stage['blocking'][0]['status']);
     }
 
+    public function test_registered_household_is_pending_allocation_not_an_unknown_candidate(): void
+    {
+        $board = $this->board([$this->row(3, []), $this->row(4, [])], ['households' => [
+            ['child_id'=>3, 'name'=>'架空児童Ｃ', 'group'=>3, 'status'=>'managed'],
+            ['child_id'=>4, 'name'=>'架空児童Ｄ', 'group'=>3, 'status'=>'managed'],
+        ]]);
+        $stages = BillingWorklist::project($board)['stages'];
+        foreach (['cap', 'submission'] as $key) {
+            $this->assertCount(1, $stages[$key]['blocking']);
+            $item = $stages[$key]['blocking'][0];
+            $this->assertSame('世帯管理の対象・調整と提出方法の確認待ち', $item['title']);
+            $this->assertTrue($item['blocks']);
+            $this->assertSame([3, 4], array_column($item['children'], 'id'));
+        }
+    }
+
     public function test_household_is_one_item_per_household_in_cap_and_submission_and_blocks(): void
     {
         $board = $this->board([$this->row(3, []), $this->row(4, [])], ['households' => [

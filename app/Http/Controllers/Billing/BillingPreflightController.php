@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Child, Facility};
-use App\Services\Billing\{BillingBoard, BillingGuide, BillingFocus, BillingMonth, BillingPreflight, BillingPreflightPresentation};
+use App\Services\Billing\{BillingAcknowledgement, BillingBoard, BillingGuide, BillingFocus, BillingMonth, BillingPreflight, BillingPreflightPresentation};
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -56,6 +56,7 @@ final class BillingPreflightController extends Controller
             'copy' => BillingGuide::all()['ui']['preflight'] + ['worklist' => BillingGuide::all()['ui']['worklist']],
             'children' => $rows->map(fn ($row) => [
                 'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'count' => count($row['checks']),
+                'unverified' => $row['past'] ? null : count(BillingAcknowledgement::items($row)),
                 'personal'=>count($individual($row)), 'personalLevel'=>BillingPreflight::level($individual($row)),
                 'level' => BillingPreflight::level($row['checks']),
             ])->values(),

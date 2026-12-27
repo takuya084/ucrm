@@ -32,12 +32,12 @@ const officeMissing=computed(()=>ordered.value.filter(r=>!r.scope_id&&r.unknown)
 // この利用月・サービス種別で不足している根拠を1か所にまとめる（各欄の判定値をそのまま数えるだけ）
 const childMissing=computed(()=>ordered.value.filter(r=>r.scope_id&&r.unknown))
 const gaps=computed(()=>[
-  !props.review.supported&&{key:'scope',label:'指定内容',href:'#reduction-scope'},
-  !props.review.rolling&&{key:'capacity',label:'前3か月の定員・開所日・出席数',href:'#reduction-capacity'},
-  officeMissing.value.length&&{key:'office',label:'事業所共通 '+officeMissing.value.length+'件',href:'#reduction-office'},
+  props.review.gaps?.scope&&{key:'scope',label:'当月の指定・実績 1件',href:'#reduction-scope'},
+  props.review.gaps?.rolling&&{key:'capacity',label:'前3か月 '+missingMonths.value.length+'か月分＋期間判定 1件',href:'#reduction-capacity'},
+  officeMissing.value.length&&{key:'office',label:'事業所の項目 '+officeMissing.value.length+'件',href:'#reduction-office'},
   childMissing.value.length&&{key:'children',label:'児童別 '+childMissing.value.length+'件',href:'#reduction-office'},
 ].filter(Boolean))
-const missingMonths=computed(()=>Object.keys(props.review.gaps??{}).filter(k=>/^\d{4}-\d{2}/.test(k)))
+const missingMonths=computed(()=>Object.keys(props.review.gaps??{}).filter(k=>/^rolling_\d{4}-\d{2}$/.test(k)).map(k=>k.slice(8)))
 const name = id => props.children.find(child => child.id === Number(id))?.name ?? '対象児童'
 const formatNumber = number => new Intl.NumberFormat('ja-JP').format(number)
 const save = (form, operation, onSuccess) => form
@@ -163,7 +163,7 @@ const source = {
       </section>
 
       <nav v-if="gaps.length" aria-label="未登録の根拠" data-testid="reduction-gaps" class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-        <strong>未登録の根拠</strong>
+        <strong>未登録の根拠 · 共通 {{Object.keys(review.gaps??{}).length+officeMissing.length}}件</strong>
         <a v-for="gap in gaps" :key="gap.key" :href="gap.href" class="py-1 underline underline-offset-4">{{gap.label}}</a>
       </nav>
       <section id="reduction-scope" class="scroll-mt-24 space-y-3 rounded-lg border bg-white p-4">

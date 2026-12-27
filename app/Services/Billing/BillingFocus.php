@@ -26,6 +26,8 @@ final class BillingFocus
             unset($state['signature'], $state['linked']);
             $board['households'][] = $state + ['name' => $row['display_name'], 'group' => $group];
             $row['household_pending'] = $pending;
+            // A recorded decision is distinct from a completed household allocation.
+            $row['household_status'] = $state['status'];
             if ($pending && $row['flow_stage'] === 'submission') {
                 $row['flow_stage'] = 'cap';
             }

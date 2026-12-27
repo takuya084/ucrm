@@ -181,6 +181,10 @@ if ($command === 'reset') {
         $external=\App\Models\ExternalFacility::create(['facility_id'=>$self->facility_id,'name'=>'架空一覧表提出先','facility_number'=>'9876543210','service_type'=>'after_school']);
         $cert->externalFacilities()->attach($external->id);
     }
+ } elseif ($command === 'billing-household-candidates') {
+    $family = Child::where('facility_id', Facility::where('name','架空事業所a')->sole()->id)
+        ->whereIn('name', ['架空配布児童 01','架空配布児童 02'])->orderBy('id')->get();
+    $family[1]->guardians()->attach($family[0]->guardians()->firstOrFail()->id, ['is_primary'=>false]);
  } elseif ($command === 'billing-recalculate-change-paid') {
     $invoice=\App\Models\GuardianInvoice::where('payment_status','partial')->firstOrFail();
     $record=UsageRecord::where('child_id',$invoice->child_id)->firstOrFail()->replicate();$record->date='2026-07-02';$record->save();

@@ -50,7 +50,7 @@ const sections=computed(()=>ORDER.map(key=>{
 const issues=id=>props.submissionIssues?.[id]??[]
 const priority=c=>issues(c.id).length||c.personalLevel==='blocked'?2:affected.value.includes(c.id)?1:0
 const individual = computed(()=>props.children.slice().sort((a,b)=>priority(b)-priority(a)||b.personal-a.personal))
-const personalLabel=child=>child.past?props.copy.historical:affected.value.includes(child.id)?'上限管理待ち':child.personal?
+const personalLabel=child=>child.past?props.copy.historical:affected.value.includes(child.id)?'上限管理待ち':child.unverified&&child.personalLevel!=='blocked'?'未確認 '+child.unverified+'件':child.personal?
  (child.personalLevel==='blocked'?'提出保留':'要確認')+' '+child.personal+'件':child.count?'共通項目のみ':'個別の指摘なし'
 const affected=computed(()=>props.pendingHouseholds??[])
 const capHref=computed(()=>route('billing.workflow.index',{month:props.month,resume_stage:'cap'})+'#households')

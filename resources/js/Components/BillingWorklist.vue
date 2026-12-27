@@ -4,7 +4,7 @@ import {findingCount,matchingGroup,stageTotal} from '@/billing/coach.mjs'
 import BillingSign from './BillingSign.vue'
 import {groupTitle,listedAtSource} from '@/billing/indicators.mjs'
 import {computed,ref} from 'vue'
-const props=defineProps({tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean,visiblePartnerTasks:Map})
+const props=defineProps({deadline:String,tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean,visiblePartnerTasks:Map})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
@@ -49,13 +49,13 @@ const subject=item=>findingCount(item)
     <span v-else>{{child.name}}</span>
    </li>
   </ul>
-  <p v-if="showGroup&&groupTask?.due" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
+  <p v-if="showGroup&&groupTask?.due&&groupTask.due!==deadline" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
    <h3 :class="key==='blocking'?'blockers':'sr-only'">{{w(key)}}</h3>
    <ul>
     <li v-for="item in list" :key="item.key" :data-scope="item.scope">
-     <span class="chip" :data-status="item.status"><BillingSign v-if="['fix','waiting'].includes(item.status)" :kind="item.status"/><span :class="{'sr-only':item.status==='fix'}">{{w('status.'+item.status)}}</span></span>
-     <span class="title">{{groupTitle(item)}}<span v-if="item.due" class="ml-2 text-red-900">{{guide.ui.plan_due}} {{item.due}}</span></span>
+     <span class="chip" :data-status="item.status"><BillingSign v-if="['fix','confirm','system','waiting'].includes(item.status)" :kind="item.status==='confirm'?'human':item.status"/><span :class="{'sr-only':item.status==='fix'}">{{w('status.'+item.status)}}</span></span>
+     <span class="title">{{groupTitle(item)}}<span v-if="item.due&&item.due!==deadline" class="ml-2 text-red-900">{{guide.ui.plan_due}} {{item.due}}</span></span>
      <span class="subject">
       <button v-if="item.children.length>3 || (item.children.length>1 && item.children.some(c=>c.task))" :aria-label="item.title+'　'+subject(item)" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
       <template v-else>{{item.subject}}<span v-if="item.children.length&&item.count>1">{{findingCount(item)}}</span></template>
