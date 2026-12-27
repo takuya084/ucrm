@@ -783,7 +783,8 @@ const afterReview=computed(()=>{
       </div>
       <StageCells :active-cell="originCell?.id" :saved-cell="lastSave?.cell" @inspect="editRecord(row,$event)" :stage="keyNow" :board="board" :row="row" :current="current" :disabled="busy||isEditing||!board.available" @begin="begin" />
      </div>
-     <Transition name="ledger-slide" @before-leave="el=>el.inert=true">
+     <!-- A direct field repair measures the input on the first frame. Animate disclosures only. -->
+     <Transition name="ledger-slide" :css="!editing[row.child_id]" @before-leave="el=>el.inert=true">
      <div v-if="expanded===row.child_id" class="billing-editor space-y-3 py-3">
       <nav :id="'work-'+row.child_id" tabindex="-1" data-testid="work-path"  class="text-sm font-semibold text-slate-700" :aria-label="t('sheet_back')">
        <button class="text-blue-900 underline" type="button" @click="returnToRow(row)">{{t('sheet_back')}}　{{board.month}}　{{board.flow.indexOf(stage)+1}}.　{{stage.title}}</button><span v-if="!editing[row.child_id]"> ／ {{row.display_name}}</span>

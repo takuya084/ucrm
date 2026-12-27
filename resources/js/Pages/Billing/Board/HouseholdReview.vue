@@ -72,7 +72,7 @@ function save(){
     form.setError('status',page.props.billingIssue?.what||t('hh_retry'))
     return
    }
-   receipt.value={status,names:updated.map(r=>r.name).join('・')}
+   receipt.value={status,names:updated.map(r=>r.name).join(' / ')}
    active.value=null
    opened.value=false
    panel.value.open=false
