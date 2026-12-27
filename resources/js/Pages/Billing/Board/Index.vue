@@ -1016,7 +1016,7 @@ dialog :is(input,textarea,select) {scroll-margin-block-end:6rem}
 }
 .ledger-tools nav {display:flex;align-items:center;flex-wrap:wrap}
 .ledger-tools :is(button,input[type=search]) {min-height:var(--bill-control)}
-.ledger-tools input[type=search] {max-width:100%}
+.ledger-tools input[type=search] {max-width:100%;height:var(--bill-control)}
 .ledger-tools label {min-width:0}
 .row-inspect[aria-expanded=true]::after {transform:rotate(135deg)}
 .billing-sheet {overflow-anchor:none}

@@ -3382,6 +3382,8 @@ test('the register keeps its spacing, motion preferences, and household decision
   const tools=page.locator('.ledger-tools')
   expect(await tools.evaluate(e=>e.nextElementSibling.getBoundingClientRect().top-
     Math.max(...[...e.children].map(child=>child.getBoundingClientRect().bottom)))).toBeGreaterThanOrEqual(15)
+  const heights=await tools.locator('input[type=search],button').evaluateAll(els=>els.map(e=>e.offsetHeight))
+  expect(new Set(heights)).toEqual(new Set([44]))
   const toggle=rows.first().locator('.row-inspect')
   await page.emulateMedia({reducedMotion:'no-preference'})
   await expect(toggle).toBeVisible()
