@@ -81,9 +81,9 @@ class BillingCompletenessGuard
     {
         $workflow=app(BillingWorkflow::class);
         if(config('billing_workflow.required',true)){
-            $state=$workflow->overview($period->facility_id,$period->year_month,false);
+            $actualChildren = $workflow->actualChildren($period->facility_id, $period->year_month);
             $held=BillingClaimScope::cases($period->facility_id,$period->year_month)->where('on_hold',true)->keys()->all();
-            foreach($state['actual_children'] as $row){
+            foreach($actualChildren as $row){
                 if(in_array($row['child_id'],$held,true)||($period->claimChildIds!==null&&!in_array($row['child_id'],$period->claimChildIds,true)))continue;
                 if(!$row['done'])IssueCatalog::raise('actual_not_closed',['value1'=>$row['name']]);
             }

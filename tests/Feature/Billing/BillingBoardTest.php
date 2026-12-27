@@ -52,6 +52,26 @@ class BillingBoardTest extends TestCase {
   $this->assertSame($before, $after);
  }
 
+ public function test_calculation_reads_the_same_closing_evidence_as_the_board_even_after_an_edit(): void
+ {
+  $workflow = app(BillingWorkflow::class);
+  $read = function () use ($workflow) {
+   $rows = $workflow->actualChildren($this->facility->id, '2026-07');
+   $this->assertSame($workflow->overview($this->facility->id, '2026-07', false)['actual_children'], $rows);
+   return collect($rows)->keyBy('child_id');
+  };
+  $ids = $this->ids();
+  $this->assertCount(3, $read());
+  $this->act('close', $ids)->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame(3, $read()->where('done', true)->count());
+  $record = UsageRecord::where('child_id', $ids[0])->sole();
+  $record->update(['check_out_time'=>null]);
+  $changed = $read();
+  $this->assertFalse($changed[$ids[0]]['done']);
+  $this->assertTrue($changed[$ids[0]]['changed']);
+  $this->assertNotEmpty($changed[$ids[0]]['issues']);
+  $this->assertSame(2, $changed->where('done', true)->count());
+ }
  public function test_next_work_distinguishes_time_gaps_from_opening_date_and_keeps_parallel_checks(): void
  {
   $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));

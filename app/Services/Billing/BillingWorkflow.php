@@ -49,6 +49,15 @@ final class BillingWorkflow
   ];
  }
  public function overview(int $facilityId,string $month,bool $checkBilling=true):array {
+  return $this->projectMonth($facilityId, $month, $checkBilling, false);
+ }
+
+ /** Read fresh closing evidence inside the calculation transaction, without building later tasks. */
+ public function actualChildren(int $facilityId, string $month): array {
+  return $this->projectMonth($facilityId, $month, false, true)['actual_children'];
+ }
+
+ private function projectMonth(int $facilityId, string $month, bool $checkBilling, bool $actualOnly): array {
   $start=Carbon::createFromFormat('!Y-m',$month,'Asia/Tokyo');$end=$start->copy()->endOfMonth();$next=$start->copy()->addMonth();
   $events=$this->latest($facilityId,$month);$revision=(int)($events->max('id')??0);
   $facility=Facility::findOrFail($facilityId);
@@ -93,6 +102,7 @@ final class BillingWorkflow
     'done'=>$childActual['done'],'issues'=>$childIssues,'case_revision'=>$case?->revision??0,
     'changed'=>$case?->closed_hash!==null&&!$closed,'closed_at'=>$case?->closed_at?->toIso8601String(),
     'reason'=>$this->changeReason($case?->closed_snapshot,$childSource)];
+   if ($actualOnly) continue;
    $detail=$details->get($child->id);$invoice=$invoices->get($child->id);
    $serviceDate=$records->filter(fn($r)=>$r->child_id===$child->id&&$r->billing_target&&in_array($r->status,['attended','absent_notice'],true))->map(fn($r)=>$r->date->format('Y-m-d'))->min();
    $cert=\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$month,$detail?->recipient_certificate_id,$serviceDate);
@@ -174,6 +184,7 @@ final class BillingWorkflow
    if($detail||$invoice)$invoiceTasks[]=$delivered;
    if($detail||$invoice)$proxyTasks[]=$this->task($events,'proxy:'.$child->id,\App\Services\Billing\BillingGuide::text('php_7ea6f578a2'),($case?->grant_date?[$invoiceSource,$case->only(['grant_amount','grant_date'])]:[$invoiceSource,$events->get('grant')?->source_hash,$events->get('grant')?->payload]),$extra+['action'=>'proxy_delivered'],[$legacyInvoiceSource,$events->get('grant')?->source_hash,$events->get('grant')?->payload]);
   }
+  if ($actualOnly) return ['actual_children'=>array_values($actualChildren)];
   $exports=$period?BillingExport::where('billing_period_id',$period->id)->where('facility_id',$facilityId)->where('kind','bundle')->orderByDesc('id')->get():collect();
   $submitted=$exports->firstWhere('is_submitted',true);
   $claimSource=[$actualHash,$details->map(fn($d)=>$d->getRawOriginal())->all(),$submitted?->only(['id','file_name','file_size','submitted_at']),array_map(fn($t)=>[$t['key'],$t['done'],$t['token']],array_merge($listTasks,$resultTasks))];
