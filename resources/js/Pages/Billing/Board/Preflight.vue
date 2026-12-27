@@ -48,8 +48,6 @@ const sections=computed(()=>ORDER.map(key=>{
   return {status:key,days,findings:days.flatMap(d=>d.findings)}
 }).filter(section=>section.findings.length))
 const issues=id=>props.submissionIssues?.[id]??[]
-const priority=c=>issues(c.id).length||c.personalLevel==='blocked'?2:affected.value.includes(c.id)?1:0
-const individual = computed(()=>props.children.slice().sort((a,b)=>priority(b)-priority(a)||b.personal-a.personal))
 const personalLabel=child=>child.past?props.copy.historical:affected.value.includes(child.id)?'上限管理待ち':child.unverified&&child.personalLevel!=='blocked'?'未確認 '+child.unverified+'件':child.personal?
  (child.personalLevel==='blocked'?'提出保留':'要確認')+' '+child.personal+'件':child.count?'共通項目のみ':'個別の指摘なし'
 const affected=computed(()=>props.pendingHouseholds??[])
@@ -95,7 +93,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
         </div>
       </div>
       <ul v-if="children.length" data-testid="review-overview" class="divide-y rounded-lg border bg-white">
-        <li v-for="child in individual" :key="child.id" :class="{'bg-emerald-50 border-l-4 border-emerald-700':child.id===selected?.id}">
+        <li v-for="child in children" :key="child.id" :class="{'bg-emerald-50 border-l-4 border-emerald-700':child.id===selected?.id}">
           <Link :href="href(child.id)" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-blue-50">
             <span class="font-medium text-blue-800">{{ child.name }}</span>
             <span v-if="issues(child.id).some(r=>r.direct)" class="text-red-800">提出保留 {{issues(child.id).length}}件</span>

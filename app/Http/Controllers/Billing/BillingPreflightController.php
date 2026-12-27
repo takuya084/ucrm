@@ -24,9 +24,11 @@ final class BillingPreflightController extends Controller
         // diagnostics for unresolved cases, never overlay today's checks on archives.
         $pending = $issues = [];
         $officeBlocked = false;
+        $order = [];
         $current = $rows->reject(fn ($row) => $row['past'])->keyBy('id');
         if ($current->isNotEmpty()) {
             $board = app(BillingBoard::class)->state($facility->id, $month);
+            $order = array_flip(array_column($board['rows'], 'child_id'));
             $officeBlocked = !empty($board['office_issues']) || collect($board['office_notices'])->contains('blocks_submission', true);
             $board['rows'] = array_values(array_filter($board['rows'], fn ($r) => $current->has($r['child_id'])));
             foreach (BillingFocus::board($board, $facility->id)['rows'] as $row) {
@@ -54,7 +56,7 @@ final class BillingPreflightController extends Controller
             'common' => $common,
             'configured' => app(\App\Services\Billing\ReservationAttendanceReview::class)->scope($facility) !== null,
             'copy' => BillingGuide::all()['ui']['preflight'] + ['worklist' => BillingGuide::all()['ui']['worklist']],
-            'children' => $rows->map(fn ($row) => [
+            'children' => $rows->sortBy(fn ($row) => $order[$row['id']] ?? PHP_INT_MAX)->map(fn ($row) => [
                 'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'count' => count($row['checks']),
                 'unverified' => $row['past'] ? null : count(BillingAcknowledgement::items($row)),
                 'personal'=>count($individual($row)), 'personalLevel'=>BillingPreflight::level($individual($row)),

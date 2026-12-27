@@ -342,19 +342,13 @@ const transportHref=(childId)=>route('billing.daily-records.index',{overview:1,m
 const w=(key,values={})=>String(props.board.guide.ui.worklist?.[key]??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
 const acknowledged=ref(false)
 const outcomeUnknown=ref(false)
-const one=()=>targets.value.length===1?targets.value[0].child_id:null
 const batchReview=computed(()=>acknowledgement(targets.value))
-const selectedFindings=computed(()=>batchReview.value.items)
 const pendingOutside=computed(()=>props.board.rows.filter(r=>!r.finalized&&!r.on_hold&&r.state!=='no_claim'&&!targets.value.some(t=>t.child_id===r.child_id)&&!omitted.value.includes(r)))
 const targetUnverified=computed(()=>batchReview.value.total)
-const prepareChecks=computed(()=>{
- const counts={}
- for(const area of Object.values(selectedFindings.value))counts[area]=(counts[area]??0)+1
- return Object.entries(counts).map(([key,count])=>({
-  key,count,text:props.board.guide.ui.preflight.areas[key]+' '+count+w('unit'),
-  href:route('billing.board.preflight',{month:props.board.month,child_id:one()})
- }))
-})
+const prepareChecks=computed(()=>Object.entries(batchReview.value.areas).map(([key,{total,shared}])=>{
+ const split=shared&&shared<total?t('mixed_parts',{shared,local:total-shared}):''
+ return {key,text:props.board.guide.ui.preflight.areas[key]+' '+total+w('unit')+split}
+}))
 const omittedBlocked=computed(()=>omitted.value.some(row=>!row.can_hold&&!row.invoice_correction?.open&&!row.invoice_correction?.closed))
 const matchingExports=computed(()=>pendingExports.value.filter(file=>
  file.child_ids?.length===targets.value.length&&targets.value.every(row=>file.child_ids.includes(row.child_id))))

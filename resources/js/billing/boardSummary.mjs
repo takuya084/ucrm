@@ -3,12 +3,17 @@
 export function acknowledgement(rows) {
   const items=Object.assign({},...rows.map(row=>row.preflight?.items??{}))
   const parts={local:0,office:0,system:0}
+  const areas={}
   for(const key of Object.keys(items)){
+    const area=items[key]
+    areas[area]??={total:0,shared:0}
+    areas[area].total++
+    if(!key.startsWith('child:'))areas[area].shared++
     if(key==='reservation')parts.system++
     else if(key.startsWith('reduction:'))parts.office++
     else parts.local++
   }
-  return {items,parts,total:Object.keys(items).length}
+  return {items,parts,areas,total:Object.keys(items).length}
 }
 
 export function monthTasks(cell) {

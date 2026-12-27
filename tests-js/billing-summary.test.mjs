@@ -6,12 +6,14 @@ import { legend, presentation } from '../resources/js/billing/indicators.mjs'
 test('3 individual plus 14 shared findings give 17 per child and 20 per pair',()=>{
   const row=id=>({preflight:{unverified:3,items:{
     ...Object.fromEntries(Array.from({length:13},(_,i)=>['reduction:houday:'+i,'reduction'])),
-    reservation:'reservation',...Object.fromEntries([0,1,2].map(i=>['child:'+id+':'+i,'actual']))
+    reservation:'reservation',...Object.fromEntries([0,1,2].map(i=>['child:'+id+':'+i,i===2?'reduction':'actual']))
   }}})
   assert.equal(acknowledgement([row(4)]).total,17)
   const review=acknowledgement([row(4),row(7)])
   assert.deepEqual(review.parts,{local:6,office:13,system:1})
   assert.equal(review.total,20)
+  assert.deepEqual(review.areas.reduction,{total:15,shared:13})
+  assert.deepEqual(acknowledgement([row(4)]).areas.reduction,{total:14,shared:13})
 })
 
 test('registration and a human review are different from a broken connection',()=>{

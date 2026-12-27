@@ -45,6 +45,7 @@ final class BillingGuide
         'work_origin'=>'原簿と照合して保存すると、日別の利用実績が変わります。締めや計算の再確認が必要になる場合があります。',
         'work_exception'=>'例外処理','work_returned'=>'再判定した行（絞り込み対象外）',
         'work_also_hold'=>'次の児童は同時に保留になります。再開は工程1から行います。',
+        'mixed_parts'=>'（共通{shared}＋児童別{local}）',
         'scope_parts'=>'児童別 {local}・事業所と月 {office}・連携 {system}',
         'batch_scope'=>'実行対象 {count}名 / 全{total}名',
         'work_hold_impact'=>'理由を記録し、この月の請求対象から保留にします。再開するときは工程1の「保留」から対象児童の保留を解除し、内容を再確認してください。',
