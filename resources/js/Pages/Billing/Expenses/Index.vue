@@ -12,7 +12,6 @@ const props = defineProps({
   trend:     Array,
 })
 
-const selectedMonth = ref(props.yearMonth)
 const items = ref(props.rows.map(r => ({ ...r })))
 
 const saving = ref(false)
@@ -22,9 +21,9 @@ const totalAmount = computed(() =>
   items.value.reduce((sum, row) => sum + Math.round(Number(row.amount || 0) * 100), 0) / 100
 )
 
-const changeMonth = () => {
-  const month = selectedMonth.value
-  selectedMonth.value = props.yearMonth
+const changeMonth = ({ target }) => {
+  const month = target.value
+  target.value = props.yearMonth
   if (month) router.get(route('billing.expenses.index'), { month }, { preserveState: false })
 }
 
@@ -80,7 +79,7 @@ const spark = computed(() => {
         <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-wrap items-end gap-3">
           <div>
             <label for="expense-month" class="block text-xs text-gray-500 mb-1">対象年月</label>
-            <input id="expense-month" :disabled="saving" v-model="selectedMonth" type="month" @change="changeMonth"
+            <input id="expense-month" :disabled="saving" :value="yearMonth" type="month" @change="changeMonth"
               class="border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
           </div>
           <div class="ml-auto text-right">

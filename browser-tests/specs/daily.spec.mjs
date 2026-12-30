@@ -1038,6 +1038,7 @@ test('rapid attendance edits wait for the preceding save and persist the latest 
   } finally { release(); }
   await expect.poll(()=>writes.length).toBe(2);
   await expect(page.getByText('✓ 保存完了',{exact:true}).first()).toBeVisible();
+  expect(writes[1].records).toEqual([{child_id:ownChild().id,status:'absent_notice'}]);
   expect(writes[1].records.find(r=>r.child_id===ownChild().id).status).toBe('absent_notice');
   await page.reload();await expect(row).toHaveAttribute('data-attendance-status','absent_notice');
   expect(snapshot().usage.filter(r=>r.status!=='attended').map(r=>r.child_id)).toEqual([ownChild().id]);
@@ -3592,3 +3593,35 @@ test('attendance autosave sends only changed fields and preserves another child�
  expect(snapshot().usage.filter(r=>r.child_id!==child.id)).toEqual(untouched)
  await other.close()
 })
+
+test('declining a month change preserves the expense month, amount and note', async ({page}) => {
+  await login(page);
+  await visit(page,'/billing/expenses?month=2026-07');
+  const amount = page.locator('input[type=number]').first();
+  const note = page.getByLabel(/の備考/).first();
+  await amount.fill('100.75');
+  await note.fill('メモ');
+  const month = page.locator('#expense-month');
+  const dialog = page.waitForEvent('dialog').then(async d => {
+    await d.dismiss();
+    expect(d.type()).toBe('confirm');
+  });
+  await month.evaluate(el => {
+    el.value = '2026-06';
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await dialog;
+  await expect(month).toHaveValue('2026-07');
+  await expect(amount).toHaveValue('100.75');
+  await expect(note).toHaveValue('メモ');
+});
+
+test('inquiry controls and service code file have accessible names', async ({page}) => {
+  await login(page);
+  await visit(page,'/inquiries/create');
+  for (const label of ['対象児童','連絡手段','カテゴリ','対応者','件名','問い合わせ内容','回答・対応内容','ステータス']) {
+    await expect(page.getByLabel(label).first()).toBeVisible();
+  }
+  await visit(page,'/billing/settings/service-codes');
+  await expect(page.getByLabel('サービスコードの取込ファイル')).toBeAttached();
+});

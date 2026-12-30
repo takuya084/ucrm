@@ -55,7 +55,11 @@ function reviewSamplesVerify(string $kind,array $spec,bool $exact=true): array
         if(($exact && $table!=='audit_logs' && $count!==$minimum)||$count<$minimum)throw new RuntimeException('Sample row count mismatch: '.$table);
         $counts[$table]=$count;
     }
-    if(DB::connection()->getPdo()->query('PRAGMA foreign_key_check')->fetchAll())throw new RuntimeException('Sample foreign key check failed');
+    $db = DB::connection();
+    $violations = $db->getDriverName() === 'sqlite'
+        ? $db->getPdo()->query('PRAGMA foreign_key_check')->fetchAll()
+        : \Tests\Support\MySqlForeignKeys::violations($db);
+    if($violations)throw new RuntimeException('Sample foreign key check failed');
     if(Artisan::call('privacy:verify')!==0)throw new RuntimeException('Sample encryption check failed');
     $raw=DB::connection()->getPdo()->query('SELECT name FROM users WHERE id=1001')->fetchColumn();
     if($kind==='u')$raw=DB::connection()->getPdo()->query('SELECT name FROM children WHERE id=1001')->fetchColumn();

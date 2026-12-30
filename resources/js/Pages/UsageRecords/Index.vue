@@ -52,6 +52,7 @@ watch(() => props.serverTs, () => {
   hasSaved.value = props.hasRecords
   savedValues.value = inputValues()
   persisted = persistedRows()
+  statusSelections.clear()
   saveStatus.value = ''
   conflict.value = false
   failedRemoval.value = null
@@ -99,6 +100,9 @@ useBillingDraft(() => dirty.value || ['saving', 'error'].includes(saveStatus.val
 let saveTimer = null
 let saveInFlight = false
 let saveRequested = false
+// A → B → A during a write still needs to confirm the last selection
+// against the new revision, without sending any other child's data.
+const statusSelections = new Set()
 
 const setTransport = (row, direction) => {
   row.transport_edits = { ...row.transport_edits, [direction]: row.transport_review[direction] }
@@ -122,6 +126,8 @@ const autoSave = async (removedId = null) => {
   try {
     while (saveRequested) {
       saveRequested = false
+      const selected = new Set(statusSelections)
+      statusSelections.clear()
       const transportEdits = new Map(records.value.map(r => [r.child_id, { ...r.transport_edits }]))
       const snapshot = inputValues(removal)
       const next = new Map()
@@ -136,7 +142,7 @@ const autoSave = async (removedId = null) => {
           !before || JSON.stringify(value) !== JSON.stringify(before[key])))
         const transport = transportEdits.get(id)
         if (Object.keys(transport).length) changed.transport_review = transport
-        if (Object.keys(changed).length) updates.push({child_id:id, status:row.status, ...changed})
+        if (selected.has(id) || Object.keys(changed).length) updates.push({child_id:id, status:row.status, ...changed})
       }
       if (!updates.length && !removal) continue
       const res = await axios.post(route('usage-records.bulk-store'), {
@@ -271,6 +277,7 @@ const changeStatus = (row, newStatus) => {
       return
     }
   }
+  statusSelections.add(row.child_id)
   row.status = newStatus
   autoSave()
 }

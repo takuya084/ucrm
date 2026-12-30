@@ -58,8 +58,8 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
           <form @submit.prevent="store" class="space-y-5">
 
             <div>
-              <label :class="labelClass">対象児童 <span class="text-red-500">*</span></label>
-              <select v-model="form.child_id" :class="inputClass" required>
+              <label for="inquiry-child_id" :class="labelClass">対象児童 <span class="text-red-500">*</span></label>
+              <select id="inquiry-child_id" v-model="form.child_id" :class="inputClass" required>
                 <option value="">選択してください</option>
                 <option v-for="c in children" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
@@ -67,22 +67,22 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label :class="labelClass">連絡手段</label>
-                <select v-model="form.contact_method" :class="inputClass">
+                <label for="inquiry-contact_method" :class="labelClass">連絡手段</label>
+                <select id="inquiry-contact_method" v-model="form.contact_method" :class="inputClass">
                   <option v-for="(label, val) in contactMethodLabels" :key="val" :value="val">{{ label }}</option>
                 </select>
               </div>
               <div>
-                <label :class="labelClass">カテゴリ</label>
-                <select v-model="form.category" :class="inputClass">
+                <label for="inquiry-category" :class="labelClass">カテゴリ</label>
+                <select id="inquiry-category" v-model="form.category" :class="inputClass">
                   <option v-for="(label, val) in categoryLabels" :key="val" :value="val">{{ label }}</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <label :class="labelClass">対応者</label>
-              <select v-model="form.staff_id" :class="inputClass">
+              <label for="inquiry-staff_id" :class="labelClass">対応者</label>
+              <select id="inquiry-staff_id" v-model="form.staff_id" :class="inputClass">
                 <option value="">選択してください</option>
                 <option v-for="s in staffList" :key="s.id" :value="s.id">{{ s.name }}</option>
               </select>
@@ -94,24 +94,24 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
             </div>
 
             <div>
-              <label :class="labelClass">件名</label>
-              <input v-model="form.subject" type="text" :class="inputClass" placeholder="件名（省略可）" />
+              <label for="inquiry-subject" :class="labelClass">件名</label>
+              <input id="inquiry-subject" v-model="form.subject" type="text" :class="inputClass" placeholder="件名（省略可）" />
             </div>
 
             <div>
-              <label :class="labelClass">問い合わせ内容 <span class="text-red-500">*</span></label>
-              <textarea v-model="form.content" :class="inputClass" rows="4" required placeholder="問い合わせの詳細を記入してください" />
+              <label for="inquiry-content" :class="labelClass">問い合わせ内容 <span class="text-red-500">*</span></label>
+              <textarea id="inquiry-content" v-model="form.content" :class="inputClass" rows="4" required placeholder="問い合わせの詳細を記入してください" />
             </div>
 
             <div>
-              <label :class="labelClass">回答・対応内容</label>
-              <textarea v-model="form.response" :class="inputClass" rows="3" placeholder="対応した内容、回答した内容など" />
+              <label for="inquiry-response" :class="labelClass">回答・対応内容</label>
+              <textarea id="inquiry-response" v-model="form.response" :class="inputClass" rows="3" placeholder="対応した内容、回答した内容など" />
             </div>
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label :class="labelClass">ステータス</label>
-                <select v-model="form.status" :class="inputClass">
+                <label for="inquiry-status" :class="labelClass">ステータス</label>
+                <select id="inquiry-status" v-model="form.status" :class="inputClass">
                   <option value="open">未対応</option>
                   <option value="in_progress">対応中</option>
                   <option value="closed">完了</option>
