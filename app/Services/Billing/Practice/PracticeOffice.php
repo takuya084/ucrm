@@ -2,10 +2,12 @@
 
 namespace App\Services\Billing\Practice;
 
+use App\Services\Billing\BillingGuide;
+
 /** Fictional event log. Only action keys are saved, never field values or business identifiers. */
 final class PracticeOffice
 {
-    public const GROUPS = ['month_team'=>'通常業務', 'mixed_team'=>'総合演習'];
+    public const GROUPS = [BoardMonth::KEY=>'請求ボード','month_team'=>'通常業務', 'mixed_team'=>'総合演習'];
     private const PEOPLE = ['青木 そら','白井 ひなた','森 なぎ','川上 あお','岡 かえで','石野 ゆう','林 れん','谷 いと'];
     private const DATES = ['8月5日','8月6日','8月8日','9月1日','9月15日','9月16日'];
     // Each row in the office can progress independently. Deposits are two separate branches.
@@ -27,7 +29,7 @@ final class PracticeOffice
         'fix'=>[2,'証番号を訂正','原本の証番号','text'],
         'recalc'=>[2,'再計算'],
         'recheck'=>[4,'再請求分を照合','明細の利用日数','number'],
-        'refinal'=>[4,'再請求を確定'],
+        'refinal'=>[4,'再請求を確定してZIPを作る'],
         'refile'=>[4,'再提出ファイルを作成'],
         'resend'=>[4,'再送を記録','再送したファイル名','text'],
         'again'=>[5,'再受付を記録','再受付日','date'],
@@ -43,6 +45,12 @@ final class PracticeOffice
         $items=[];
         foreach (self::GROUPS as $key=>$group) {
             $run=$runs[$key]??[];
+            if ($key===BoardMonth::KEY) {
+                $items[$key]=['group'=>$group,'month'=>BoardMonth::MONTH,'title'=>'請求ボードで1か月を練習',
+                    'goal'=>'4名の実績を締め、きょうだい2名を保留。残る2名の通知まで進めます。',
+                    'completed'=>$run['completed']??false,'active'=>isset($run['done']) && !$run['finished']];
+                continue;
+            }
             $mixed=$key==='mixed_team';
             $items[$key]=[
                 'group'=>$group, 'month'=>'2026-07',
@@ -117,8 +125,8 @@ final class PracticeOffice
                 if (!$wrong && ($type!=='cap'||$has('cap'))) $paper['請求内訳']="負担 {$share}円 ／ 給付 {$grant}円";
             }
             if ($has('track')&&!$has('cap')) $status=$day<1?'星の家に照会中':'管理結果票が到着';
-            foreach (['inspect'=>'明細確認済み','finalize'=>'確定済み','file'=>'ファイル作成済み','send'=>'送信記録あり','accept'=>'受付済み',
-                'back'=>'返戻・証番号相違','fix'=>'証番号訂正済み','recheck'=>'再照合済み','refinal'=>'再確定済み','refile'=>'再提出用ファイル作成済み',
+            foreach (['inspect'=>'明細確認済み','finalize'=>'確定済み','file'=>'ZIP作成済み・送信前','send'=>'送信記録あり','accept'=>'受付済み',
+                'back'=>'返戻・証番号相違','fix'=>'証番号訂正済み','recheck'=>'再照合済み','refinal'=>'再確定済み','refile'=>'再提出用ZIP作成済み・送信前',
                 'resend'=>'再送信記録あり','again'=>'再受付済み','hold'=>'保留中・自治体に支給量を照会'] as $action=>$text) {
                 if ($has($action)) $status=$text;
             }
@@ -161,6 +169,9 @@ final class PracticeOffice
                 default=>['invoice','deliver','paid','grant','notify'],
             };
             $choices=array_values(array_diff($choices,$done));
+            if (!$has('finalize')) $choices=array_diff($choices,['file']);
+            if (!$has('refinal')) $choices=array_diff($choices,['refile']);
+            $choices=array_values($choices);
             if ($wait) $choices=[];
             $settled=!$ready && !$wait;
             $held=$has('hold');
@@ -192,6 +203,7 @@ final class PracticeOffice
 
     public static function apply(array &$runs,string $key,array $cmd): ?string
     {
+        if ($key===BoardMonth::KEY) return BoardMonth::apply($runs,$cmd);
         $run=$runs[$key]??['completed'=>false];
         $op=$cmd['op'];
         if ($op==='restart'||($op==='start'&&!isset($run['day']))) {
@@ -224,6 +236,9 @@ final class PracticeOffice
                 return '資料と入力が一致しません。'.self::hint($row);
             }
             $run['log'][$id][]=$action;
+            // Keep both legacy history keys so a run paused between them can still resume.
+            if ($action==='finalize') $run['log'][$id][]='file';
+            if ($action==='refinal') $run['log'][$id][]='refile';
         }
         if (!in_array(false,array_column(self::rows($key,$run),'settled'),true)) {
             $run['completed']=true;
@@ -241,7 +256,7 @@ final class PracticeOffice
             'renew','hold'=>'証の有効期間と支給量を確認します。原本自体の上限を超えたら実績を減らさず照会します。',
             'track','cap'=>'管理先の結果票が届くまで確定できません。届いたら青空教室の行を照合します。',
             'days','calc','recalc','inspect','recheck'=>'原簿の日付と明細の算定日数を照合してください。訂正後には再計算が必要です。',
-            'finalize','file','send','refinal','refile','resend'=>'明細を確認してから確定・ファイル作成。送信控えは作成したファイルと照合します。',
+            'finalize','file','send','refinal','refile','resend'=>'明細を確認してから確定してZIPを作成。送信控えは作成したファイルと照合します。',
             'accept','again','back','fix'=>'受付票と審査の通知を区別し、返戻なら理由と証番号の原本を見直します。',
             default=>'保護者の台帳と国保連の支払通知を区別します。代理受領の通知は給付入金後です。',
         };
@@ -249,6 +264,7 @@ final class PracticeOffice
 
     public static function view(string $key,array $run): array
     {
+        if ($key===BoardMonth::KEY) return BoardMonth::view($run);
         $finished=!isset($run['day']);
         $day=$run['day']??$run['lastDay'];
         $rows=self::rows($key,$run+['day'=>$day]);
@@ -258,8 +274,12 @@ final class PracticeOffice
             unset($row['ready'],$row['answers']);
         }
         unset($row);
-        return compact('rows','finished','key','canAdvance')+[
-            'date'=>self::DATES[$day],'actions'=>self::ACTIONS,
+        $actions=self::ACTIONS;
+        foreach (BoardMonth::LABELS as $action=>$label) {
+            if (isset($actions[$action])) $actions[$action][1]=BillingGuide::text($label);
+        }
+        return compact('rows','finished','key','canAdvance','actions')+[
+            'date'=>self::DATES[$day],
             'event'=>$canAdvance?self::DATES[$day+1]:null,
         ];
     }

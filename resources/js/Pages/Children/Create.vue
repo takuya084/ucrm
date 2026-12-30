@@ -2,6 +2,7 @@
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
+import { useBillingDraft } from '@/billing/useBillingDraft'
 import { reactive } from 'vue'
 import { router } from '@inertiajs/vue3'
 
@@ -27,6 +28,9 @@ const form = reactive({
   ai_draft_consent: false,
   schedule_days: [],
 })
+
+const initial = JSON.stringify(form)
+useBillingDraft(() => JSON.stringify(form) !== initial)
 
 const DAY_OPTIONS = [
   { value: 'mon', label: '月' },
@@ -68,12 +72,12 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mb-4">基本情報</h3>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label :class="labelClass">児童名 <span class="text-red-500">*</span></label>
-                  <input v-model="form.name" type="text" :class="inputClass" placeholder="例：山田 太郎" />
+                  <label for="child-name" :class="labelClass">児童名 <span class="text-red-500">*</span></label>
+                  <input id="child-name" v-model="form.name" type="text" :class="inputClass" placeholder="例：山田 太郎" />
                 </div>
                 <div>
-                  <label :class="labelClass">児童名カナ</label>
-                  <input v-model="form.name_kana" type="text" :class="inputClass" placeholder="例：ヤマダ タロウ" />
+                  <label for="child-name_kana" :class="labelClass">児童名カナ</label>
+                  <input id="child-name_kana" v-model="form.name_kana" type="text" :class="inputClass" placeholder="例：ヤマダ タロウ" />
                 </div>
                 <div>
                   <label :class="labelClass">性別</label>
@@ -90,26 +94,26 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
                   </div>
                 </div>
                 <div>
-                  <label :class="labelClass">生年月日</label>
-                  <input v-model="form.birthdate" type="date" :class="inputClass" />
+                  <label for="child-birthdate" :class="labelClass">生年月日</label>
+                  <input id="child-birthdate" v-model="form.birthdate" type="date" :class="inputClass" />
                 </div>
                 <div>
-                  <label :class="labelClass">学年</label>
-                  <select v-model="form.grade" :class="inputClass">
+                  <label for="child-grade" :class="labelClass">学年</label>
+                  <select id="child-grade" v-model="form.grade" :class="inputClass">
                     <option value="">選択してください</option>
                     <option v-for="g in ['小1','小2','小3','小4','小5','小6','中1','中2','中3','高1','高2','高3','特支']" :key="g" :value="g">{{ g }}</option>
                   </select>
                 </div>
                 <div>
-                  <label :class="labelClass">学校</label>
-                  <select v-model="form.school_id" :class="inputClass">
+                  <label for="child-school_id" :class="labelClass">学校</label>
+                  <select id="child-school_id" v-model="form.school_id" :class="inputClass">
                     <option value="">選択してください</option>
                     <option v-for="school in schools" :key="school.id" :value="school.id">{{ school.name }}</option>
                   </select>
                 </div>
                 <div class="md:col-span-2">
-                  <label :class="labelClass">送迎先住所</label>
-                  <input v-model="form.pickup_address" type="text" :class="inputClass" placeholder="例：〇〇市△△町1-2-3" />
+                  <label for="child-pickup_address" :class="labelClass">送迎先住所</label>
+                  <input id="child-pickup_address" v-model="form.pickup_address" type="text" :class="inputClass" placeholder="例：〇〇市△△町1-2-3" />
                 </div>
               </div>
             </section>
@@ -119,20 +123,20 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mb-4">支援・配慮情報</h3>
               <div class="space-y-4">
                 <div>
-                  <label :class="labelClass">障がい種別</label>
-                  <input v-model="form.disability_type" type="text" :class="inputClass" placeholder="例：自閉スペクトラム症、ADHD" />
+                  <label for="child-disability_type" :class="labelClass">障がい種別</label>
+                  <input id="child-disability_type" v-model="form.disability_type" type="text" :class="inputClass" placeholder="例：自閉スペクトラム症、ADHD" />
                 </div>
                 <div>
-                  <label :class="labelClass">障がい備考</label>
-                  <textarea v-model="form.disability_note" :class="inputClass" rows="2" placeholder="特性や注意事項など" />
+                  <label for="child-disability_note" :class="labelClass">障がい備考</label>
+                  <textarea id="child-disability_note" v-model="form.disability_note" :class="inputClass" rows="2" placeholder="特性や注意事項など" />
                 </div>
                 <div>
-                  <label :class="labelClass">アレルギー</label>
-                  <textarea v-model="form.allergy_note" :class="inputClass" rows="2" placeholder="食物アレルギー・薬物アレルギーなど" />
+                  <label for="child-allergy_note" :class="labelClass">アレルギー</label>
+                  <textarea id="child-allergy_note" v-model="form.allergy_note" :class="inputClass" rows="2" placeholder="食物アレルギー・薬物アレルギーなど" />
                 </div>
                 <div>
-                  <label :class="labelClass">配慮事項</label>
-                  <textarea v-model="form.care_note" :class="inputClass" rows="2" placeholder="環境調整・感覚過敏・コミュニケーションなど" />
+                  <label for="child-care_note" :class="labelClass">配慮事項</label>
+                  <textarea id="child-care_note" v-model="form.care_note" :class="inputClass" rows="2" placeholder="環境調整・感覚過敏・コミュニケーションなど" />
                 </div>
               </div>
             </section>
@@ -142,12 +146,12 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mb-4">契約情報</h3>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label :class="labelClass">契約開始日</label>
-                  <input v-model="form.contract_start_date" type="date" :class="inputClass" />
+                  <label for="child-contract_start_date" :class="labelClass">契約開始日</label>
+                  <input id="child-contract_start_date" v-model="form.contract_start_date" type="date" :class="inputClass" />
                 </div>
                 <div>
-                  <label :class="labelClass">契約状況 <span class="text-red-500">*</span></label>
-                  <select v-model="form.contract_status" :class="inputClass">
+                  <label for="child-contract_status" :class="labelClass">契約状況 <span class="text-red-500">*</span></label>
+                  <select id="child-contract_status" v-model="form.contract_status" :class="inputClass">
                     <option value="active">契約中</option>
                     <option value="suspended">一時停止</option>
                     <option value="ended">契約終了</option>
@@ -184,8 +188,8 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
 
             <!-- メモ -->
             <section>
-              <label :class="labelClass">メモ</label>
-              <textarea v-model="form.memo" :class="inputClass" rows="3" placeholder="その他の連絡事項など" />
+              <label for="child-memo" :class="labelClass">メモ</label>
+              <textarea id="child-memo" v-model="form.memo" :class="inputClass" rows="3" placeholder="その他の連絡事項など" />
             </section>
 
             <!-- AI利用同意 -->

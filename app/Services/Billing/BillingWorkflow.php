@@ -49,6 +49,33 @@ final class BillingWorkflow
   ];
  }
  public function overview(int $facilityId,string $month,bool $checkBilling=true):array {
+  return $this->projectMonth($facilityId, $month, $checkBilling, false);
+ }
+
+ /** Read fresh closing evidence inside the calculation transaction, without building later tasks. */
+ public function actualChildren(int $facilityId, string $month): array {
+  return $this->projectMonth($facilityId, $month, false, true)['actual_children'];
+ }
+
+ /** Both inputs are scoped to the same facility, month and optional child. */
+ public static function actualIssues(iterable $records, \Illuminate\Support\Collection $assignments): array {
+  $issues=[];
+  $recorded=[];
+  foreach($records as $record){
+   $recorded[$record->child_id][$record->date->format('Y-m-d')]=true;
+   if($record->status==='attended'){
+    if(self::timeProblems($record->only(['check_in_time','check_out_time'])))
+     $issues[]=['record_id'=>$record->id,'child_id'=>$record->child_id,'date'=>$record->date->format('Y-m-d'),'code'=>'actual_time_unconfirmed','values'=>['date'=>$record->date->format('Y-m-d')],'message'=>IssueCatalog::message('actual_time_unconfirmed',['date'=>$record->date->format('Y-m-d')])];
+   }
+  }
+  foreach($assignments->unique(fn($a)=>$a->child_id.'|'.$a->service_date) as $assignment){
+   if(!isset($recorded[$assignment->child_id][substr($assignment->service_date,0,10)]))
+    $issues[]=['child_id'=>$assignment->child_id,'date'=>substr($assignment->service_date,0,10),'code'=>'attendance_missing','values'=>['date'=>substr($assignment->service_date,0,10)],'message'=>IssueCatalog::message('attendance_missing',['date'=>substr($assignment->service_date,0,10)])];
+  }
+  return $issues;
+ }
+
+ private function projectMonth(int $facilityId, string $month, bool $checkBilling, bool $actualOnly): array {
   $start=Carbon::createFromFormat('!Y-m',$month,'Asia/Tokyo');$end=$start->copy()->endOfMonth();$next=$start->copy()->addMonth();
   $events=$this->latest($facilityId,$month);$revision=(int)($events->max('id')??0);
   $facility=Facility::findOrFail($facilityId);
@@ -60,22 +87,12 @@ final class BillingWorkflow
   $legacyActualHash=$this->hash([$legacyActualData,$assignments->map(fn($a)=>[(int)$a->child_id,$a->service_date])->all()]);
   $actualData=$records->map(fn($r)=>$r->only(['id','child_id','date','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','billing_context','is_school_day','service_type']))->all();
   $actualHash=$this->hash([$actualData,$assignments->map(fn($a)=>[(int)$a->child_id,$a->service_date])->all()]);
-  $issues=[];
-  foreach($records as $record){
-   if($record->status==='attended'){
-    if(self::timeProblems($record->only(['check_in_time','check_out_time'])))
-     $issues[]=['record_id'=>$record->id,'child_id'=>$record->child_id,'date'=>$record->date->format('Y-m-d'),'code'=>'actual_time_unconfirmed','values'=>['date'=>$record->date->format('Y-m-d')],'message'=>IssueCatalog::message('actual_time_unconfirmed',['date'=>$record->date->format('Y-m-d')])];
-   }
-  }
-  foreach($assignments->unique(fn($a)=>$a->child_id.'|'.$a->service_date) as $assignment){
-   if(!$records->contains(fn($r)=>$r->child_id===$assignment->child_id&&$r->date->format('Y-m-d')===substr($assignment->service_date,0,10)))
-    $issues[]=['child_id'=>$assignment->child_id,'date'=>substr($assignment->service_date,0,10),'code'=>'attendance_missing','values'=>['date'=>substr($assignment->service_date,0,10)],'message'=>IssueCatalog::message('attendance_missing',['date'=>substr($assignment->service_date,0,10)])];
-  }
+  $issues=self::actualIssues($records,$assignments);
   $period=BillingPeriod::where('facility_id',$facilityId)->where('year_month',$month)->first();
   $details=$period?$period->billingDetails()->with(['recipientCertificate.externalFacilities','child.guardians','billingDetailLines','dailyServiceRecords'])->get()->keyBy('child_id'):collect();
   $invoices=GuardianInvoice::where('facility_id',$facilityId)->where('year_month',$month)->get()->keyBy('child_id');
   $ids=$records->pluck('child_id')->merge($assignments->pluck('child_id'))->merge($cases->keys())->merge($details->keys())->merge($invoices->keys())->unique();
-  $children=Child::where('facility_id',$facilityId)->whereIn('id',$ids)->with('recipientCertificates.externalFacilities')->get()
+  $children=Child::where('facility_id',$facilityId)->whereIn('id',$ids)->with(['recipientCertificates.externalFacilities','guardians'])->get()
    ->sortBy(fn($c)=>[$c->name_kana?:$c->name,$c->id])->values();
   $external=ExternalFacility::where('facility_id',$facilityId)->orderBy('id')->get()->keyBy('id');
   $actual=$this->task($events,'actual',\App\Services\Billing\BillingGuide::text('php_1f5dc294fb'),$actualHash,['action'=>'actual','child_id'=>null],$legacyActualHash);
@@ -83,18 +100,23 @@ final class BillingWorkflow
   $actual['reason']=$records->isEmpty()?\App\Services\Billing\BillingGuide::text('php_57c51e9bab'):($issues?\App\Services\Billing\BillingGuide::text('php_62994cdd41'):(!$actual['can_record']?\App\Services\Billing\BillingGuide::text('php_d5726675e7'):null));
   $actual['done']=$actual['done']&&$actual['can_record'];
   $listTasks=[];$resultTasks=[];$invoiceTasks=[];$roles=[];$proxyTasks=[];$actualChildren=[];
+  $recordsByChild=$records->groupBy('child_id');
+  $assignmentsByChild=$assignments->groupBy('child_id');
+  $issuesByChild=collect($issues)->groupBy('child_id');
   foreach($children as $child){
-   $childSource=$this->childSource($records,$assignments,$child->id,$calendar);
+   $childRecords=$recordsByChild->get($child->id,collect());
+   $childSource=$this->childSource($childRecords,$assignmentsByChild->get($child->id,collect()),$child->id,$calendar);
    $childHash=$this->hash($childSource);$case=$cases->get($child->id);
-   $childIssues=array_values(array_filter($issues,fn($issue)=>(int)$issue['child_id']===$child->id));
+   $childIssues=$issuesByChild->get($child->id,collect())->all();
    $closed=$case?->closed_hash!==null?hash_equals($case->closed_hash,$childHash):$actual['done'];
    $childActual=$actual;$childActual['done']=$closed&&!$childIssues;
    $actualChildren[$child->id]=['child_id'=>$child->id,'name'=>$child->name,'name_kana'=>$child->name_kana,'hash'=>$childHash,'snapshot'=>$childSource,
     'done'=>$childActual['done'],'issues'=>$childIssues,'case_revision'=>$case?->revision??0,
     'changed'=>$case?->closed_hash!==null&&!$closed,'closed_at'=>$case?->closed_at?->toIso8601String(),
     'reason'=>$this->changeReason($case?->closed_snapshot,$childSource)];
+   if ($actualOnly) continue;
    $detail=$details->get($child->id);$invoice=$invoices->get($child->id);
-   $serviceDate=$records->filter(fn($r)=>$r->child_id===$child->id&&$r->billing_target&&in_array($r->status,['attended','absent_notice'],true))->map(fn($r)=>$r->date->format('Y-m-d'))->min();
+   $serviceDate=$childRecords->filter(fn($r)=>$r->child_id===$child->id&&$r->billing_target&&in_array($r->status,['attended','absent_notice'],true))->map(fn($r)=>$r->date->format('Y-m-d'))->min();
    $cert=\App\Services\RecipientCertificateSelection::forMonth($child->recipientCertificates,$month,$detail?->recipient_certificate_id,$serviceDate);
    $partiesSource=$cert?->externalFacilities->map(fn($e)=>[(int)$e->id,(string)$e->facility_number])->sortBy(fn($row)=>$row[0])->values()->all();
    $roleSource=[$cert?->only(['id','is_cap_management_target','is_free_of_charge','copayment_cap_monthly','cap_managing_facility_id','cap_managing_external_facility_id']),$partiesSource];
@@ -174,6 +196,7 @@ final class BillingWorkflow
    if($detail||$invoice)$invoiceTasks[]=$delivered;
    if($detail||$invoice)$proxyTasks[]=$this->task($events,'proxy:'.$child->id,\App\Services\Billing\BillingGuide::text('php_7ea6f578a2'),($case?->grant_date?[$invoiceSource,$case->only(['grant_amount','grant_date'])]:[$invoiceSource,$events->get('grant')?->source_hash,$events->get('grant')?->payload]),$extra+['action'=>'proxy_delivered'],[$legacyInvoiceSource,$events->get('grant')?->source_hash,$events->get('grant')?->payload]);
   }
+  if ($actualOnly) return ['actual_children'=>array_values($actualChildren)];
   $exports=$period?BillingExport::where('billing_period_id',$period->id)->where('facility_id',$facilityId)->where('kind','bundle')->orderByDesc('id')->get():collect();
   $submitted=$exports->firstWhere('is_submitted',true);
   $claimSource=[$actualHash,$details->map(fn($d)=>$d->getRawOriginal())->all(),$submitted?->only(['id','file_name','file_size','submitted_at']),array_map(fn($t)=>[$t['key'],$t['done'],$t['token']],array_merge($listTasks,$resultTasks))];

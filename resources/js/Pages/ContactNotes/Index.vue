@@ -101,11 +101,11 @@ const fmtTime = (v) => v ? v.replace('T', ' ').slice(11, 16) : ''
         <p class="text-sm text-gray-600">家庭の連絡を確認 → 記録を入力 → 保護者に公開。</p>
 
         <!-- 日付ナビ -->
-        <div class="bg-white border border-gray-200 rounded-lg p-4 flex items-center gap-3 flex-wrap">
-          <button @click="moveDay(-1)" class="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50">← 前日</button>
-          <input v-model="selectedDate" type="date" @change="changeDate"
-            class="border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
-          <button @click="moveDay(1)" class="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50">翌日 →</button>
+        <div class="bg-white border border-gray-200 rounded-lg p-2 sm:p-4 grid grid-cols-[auto_minmax(0,1fr)_auto] sm:flex items-center gap-1 sm:gap-3">
+          <button @click="moveDay(-1)" class="px-1 sm:px-3 min-h-[44px] text-sm border border-gray-300 rounded-md hover:bg-gray-50">← 前日</button>
+          <input aria-label="連絡帳の日付" v-model="selectedDate" type="date" @change="changeDate"
+            class="min-w-0 w-full sm:w-auto border border-gray-300 rounded-md px-1 sm:px-3 py-1.5 text-sm" />
+          <button @click="moveDay(1)" class="px-1 sm:px-3 min-h-[44px] text-sm border border-gray-300 rounded-md hover:bg-gray-50">翌日 →</button>
 
         </div>
 

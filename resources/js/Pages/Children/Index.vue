@@ -62,14 +62,14 @@ const certExpiryClass = (dateStr) => {
             <!-- 検索バー -->
             <div class="flex flex-wrap gap-2 mb-6 items-center">
               <input
-                v-model="search"
+                v-model="search" aria-label="名前・カナで検索"
                 type="text"
                 placeholder="名前・カナで検索"
                 class="border border-gray-300 rounded-md px-3 py-2 text-sm w-56"
                 @keyup.enter="searchChildren"
               />
               <select
-                v-model="status"
+                v-model="status" aria-label="契約状況"
                 class="border border-gray-300 rounded-md px-3 py-2 text-sm"
                 @change="searchChildren"
               >
@@ -105,7 +105,7 @@ const certExpiryClass = (dateStr) => {
 
             <!-- テーブル -->
             <div class="overflow-x-auto">
-              <table class="w-full text-sm text-left">
+              <table class="people-list w-full text-sm text-left">
                 <thead class="bg-gray-50 text-gray-600 uppercase text-xs">
                   <tr>
                     <th class="px-4 py-3">児童名</th>
@@ -131,10 +131,10 @@ const certExpiryClass = (dateStr) => {
                       </Link>
                     </td>
                     <td class="px-4 py-3 text-gray-500">{{ child.name_kana ?? '―' }}</td>
-                    <td class="px-4 py-3">{{ GENDER[child.gender] ?? '―' }}</td>
-                    <td class="px-4 py-3">{{ child.grade ?? '―' }}</td>
-                    <td class="px-4 py-3">{{ child.school?.name ?? '―' }}</td>
-                    <td class="px-4 py-3">
+                    <td data-label="性別" class="px-4 py-3">{{ GENDER[child.gender] ?? '―' }}</td>
+                    <td data-label="学年" class="px-4 py-3">{{ child.grade ?? '―' }}</td>
+                    <td data-label="学校" class="px-4 py-3">{{ child.school?.name ?? '―' }}</td>
+                    <td data-label="受給者証期限" class="px-4 py-3">
                       <span
                         v-if="child.active_recipient_certificate?.valid_to"
                         :class="['px-2 py-0.5 rounded-md text-xs whitespace-nowrap', certExpiryClass(child.active_recipient_certificate.valid_to)]"
@@ -145,10 +145,10 @@ const certExpiryClass = (dateStr) => {
                       <span v-else-if="child.contract_status === 'active'" class="px-2 py-0.5 rounded-md text-xs bg-red-100 text-red-700">未登録</span>
                       <span v-else class="text-gray-300 text-xs">―</span>
                     </td>
-                    <td class="px-4 py-3 text-right text-xs">
+                    <td data-label="支給量" class="px-4 py-3 text-right text-xs">
                       {{ child.active_recipient_certificate?.monthly_limit ? `${child.active_recipient_certificate.monthly_limit}日/月` : '―' }}
                     </td>
-                    <td class="px-4 py-3">
+                    <td data-label="契約状況" class="px-4 py-3">
                       <span
                         v-if="CONTRACT_STATUS[child.contract_status]"
                         :class="['px-2 py-1 rounded-full text-xs font-medium', CONTRACT_STATUS[child.contract_status].class]"

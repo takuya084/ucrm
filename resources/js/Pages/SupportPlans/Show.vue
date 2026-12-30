@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
@@ -28,7 +29,7 @@ const approve = () => {
 // ── 担当者会議 ─────────────────────────────
 const showMeetingForm = ref(false)
 const meetingForm = reactive({
-  held_at: new Date().toISOString().slice(0, 10),
+  held_at: japanDate(),
   attendees: '',
   minutes: '',
 })
@@ -50,9 +51,9 @@ const destroyMeeting = (m) => {
 const showConsentForm = ref(false)
 const consentForm = reactive({
   guardian_id:  props.guardians[0]?.id ?? '',
-  consented_at: new Date().toISOString().slice(0, 10),
+  consented_at: japanDate(),
   method:       'paper',
-  delivered_at: new Date().toISOString().slice(0, 10),
+  delivered_at: japanDate(),
 })
 const storeConsent = () => {
   router.post(route('children.support-plans.consents.store', [props.child.id, props.plan.id]), {

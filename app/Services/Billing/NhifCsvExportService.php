@@ -617,7 +617,7 @@ class NhifCsvExportService
      */
     private function processingYm(string $yearMonth): string
     {
-        return Carbon::createFromFormat('Y-m', $yearMonth)->addMonth()->format('Ym');
+        return Carbon::createFromFormat('!Y-m', $yearMonth)->addMonth()->format('Ym');
     }
 
     /**

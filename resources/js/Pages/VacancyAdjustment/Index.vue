@@ -81,25 +81,25 @@ const nextDay = () => {
       <div class="max-w-5xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
         <!-- サマリーバー -->
-        <div class="grid grid-cols-5 gap-3">
-          <div class="bg-white rounded-lg border border-gray-200 p-4 text-center">
+        <div class="grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-3">
+          <div class="bg-white rounded-lg border border-gray-200 p-2 sm:p-4 text-center whitespace-nowrap">
             <div class="text-2xl font-bold text-gray-700">{{ stats.capacity }}</div>
             <div class="text-xs text-gray-400 mt-1">定員</div>
           </div>
-          <div class="bg-white rounded-lg border border-gray-200 p-4 text-center">
+          <div class="bg-white rounded-lg border border-gray-200 p-2 sm:p-4 text-center whitespace-nowrap">
             <div class="text-2xl font-bold text-gray-700">{{ stats.scheduled }}</div>
             <div class="text-xs text-gray-400 mt-1">本日予定</div>
           </div>
-          <div class="bg-green-50 rounded-lg shadow-sm p-4 text-center">
+          <div class="bg-green-50 rounded-lg shadow-sm p-2 sm:p-4 text-center whitespace-nowrap">
             <div class="text-2xl font-bold text-green-700">{{ stats.attended }}</div>
             <div class="text-xs text-gray-400 mt-1">出席</div>
           </div>
-          <div class="bg-red-50 rounded-lg shadow-sm p-4 text-center">
+          <div class="bg-red-50 rounded-lg shadow-sm p-2 sm:p-4 text-center whitespace-nowrap">
             <div class="text-2xl font-bold text-red-600">{{ stats.absent }}</div>
             <div class="text-xs text-gray-400 mt-1">欠席</div>
           </div>
           <div :class="[
-            'rounded-lg shadow-sm p-4 text-center',
+            'rounded-lg shadow-sm p-2 sm:p-4 text-center whitespace-nowrap',
             stats.availableSlots > 0 ? 'bg-primary-50' : 'bg-gray-50'
           ]">
             <div :class="['text-2xl font-bold', stats.availableSlots > 0 ? 'text-primary-700' : 'text-gray-400']">

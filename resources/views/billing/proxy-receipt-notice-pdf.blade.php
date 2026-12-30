@@ -17,7 +17,7 @@
         }
         body {
             font-family: 'ipag', sans-serif;
-            font-size: 11px;
+            font-size: 13px;
             color: #333;
             margin: 0;
             padding: 30px;
@@ -27,7 +27,7 @@
             margin-bottom: 30px;
         }
         .header h1 {
-            font-size: 18px;
+            font-size: 20px;
             margin: 0;
             border-bottom: 2px solid #333;
             display: inline-block;
@@ -44,12 +44,12 @@
         .info-left { width: 55%; }
         .info-right { width: 45%; text-align: right; }
         .guardian-name {
-            font-size: 14px;
+            font-size: 17px;
             font-weight: bold;
             margin-bottom: 10px;
         }
         .facility-info {
-            font-size: 10px;
+            font-size: 12px;
             line-height: 1.6;
         }
         .body-text {
@@ -64,8 +64,9 @@
         table.detail th,
         table.detail td {
             border: 1px solid #999;
-            padding: 6px 8px;
-            font-size: 11px;
+            padding: 10px 4px;
+            line-height: 1.5;
+            font-size: 13px;
         }
         table.detail th {
             background: #f0f0f0;
@@ -78,14 +79,15 @@
             padding: 10px 15px;
             margin: 20px 0;
             text-align: center;
-            width: 60%;
+            width: auto;
         }
         .amount-box .label { font-size: 12px; margin-bottom: 5px; }
-        .amount-box .amount { font-size: 22px; font-weight: bold; }
+        .amount-box .amount { font-size: 26px; font-weight: bold; }
         .footer {
             margin-top: 30px;
-            font-size: 10px;
-            color: #666;
+            font-size: 12px;
+            color: #555;
+            line-height: 1.7;
         }
     </style>
 </head>
@@ -98,7 +100,7 @@
         <tr>
             <td class="info-left">
                 <div class="guardian-name">{{ $guardian?->name ?? '保護者' }} 様</div>
-                <div style="font-size: 10px; color: #666;">
+                <div style="font-size: 12px; color: #666;">
                     ご利用児童：{{ $child->name }}<br>
                     受給者証番号：{{ $certificate?->certificate_number ?? '―' }}<br>
                     サービス提供年月：{{ $yearMonthLabel }}
@@ -118,7 +120,7 @@
 
     <div class="body-text">
         児童福祉法第21条の5の7第11項の規定に基づき、下記のとおり障害児通所給付費を
-        {{ $guardian?->name ?? '保護者' }} 様に代わり当事業所が受領いたしましたので、通知します。
+        <span style="white-space: nowrap;">{{ $guardian?->name ?? '保護者' }} 様</span>に代わり当事業所が受領いたしましたので、通知します。
     </div>
 
     <table class="detail">
@@ -144,7 +146,7 @@
     </div>
 
     <div class="footer">
-        ※ 本通知書は、事業者が市町村（国民健康保険団体連合会経由）から障害児通所給付費を代理受領したことをお知らせするものです。<br>
+        ※ 当事業所が市町村から国民健康保険団体連合会を通じて障害児通所給付費を代理受領しました。<br>
         ※ お支払いいただく利用者負担額は、別途お送りする利用料請求書をご確認ください。
     </div>
 </body>

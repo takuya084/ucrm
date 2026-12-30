@@ -39,6 +39,29 @@ class BillingPracticeTest extends TestCase
         return app(BillingPracticeData::class)->create('2026-11', str_repeat('p', 24));
     }
 
+    public function test_unfinished_months_cannot_create_or_retire_a_practice_facility(): void
+    {
+        $service = app(BillingPracticeData::class);
+        foreach (['2026-12', '2027-01'] as $month) {
+            try {
+                $service->create($month, str_repeat('p', 24));
+                $this->fail('Unfinished practice month accepted');
+            } catch (\RuntimeException $e) {
+                $this->assertSame('practice_month_not_ended', $e->getMessage());
+            }
+        }
+        $this->practice();
+        $before = Facility::where('name', BillingPractice::FACILITY)->sole()->getRawOriginal();
+        $admin = User::where('email', BillingPracticeData::EMAIL)->sole()->getRawOriginal();
+        $this->expectExceptionMessage('practice_month_not_ended');
+        try {
+            $service->reset('2026-12', str_repeat('r', 24));
+        } finally {
+            $this->assertSame($before, Facility::where('name', BillingPractice::FACILITY)->sole()->getRawOriginal());
+            $this->assertSame($admin, User::where('email', BillingPracticeData::EMAIL)->sole()->getRawOriginal());
+        }
+    }
+
     private function member(Facility $facility, string $role = 'admin'): User
     {
         $user = User::factory()->create();

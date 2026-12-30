@@ -56,24 +56,24 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mb-4">基本情報</h3>
               <div class="space-y-4">
                 <div>
-                  <label :class="labelClass">事業所名 <span class="text-red-500">*</span></label>
-                  <input v-model="form.name" type="text" :class="inputClass" />
+                  <label for="facility-name" :class="labelClass">事業所名 <span class="text-red-500">*</span></label>
+                  <input id="facility-name" v-model="form.name" type="text" :class="inputClass" />
                 </div>
                 <div>
-                  <label :class="labelClass">住所</label>
-                  <input v-model="form.address" type="text" :class="inputClass" />
+                  <label for="facility-address" :class="labelClass">住所</label>
+                  <input id="facility-address" v-model="form.address" type="text" :class="inputClass" />
                 </div>
                 <div>
-                  <label :class="labelClass">電話番号</label>
-                  <input v-model="form.tel" type="text" :class="inputClass" />
+                  <label for="facility-tel" :class="labelClass">電話番号</label>
+                  <input id="facility-tel" v-model="form.tel" type="text" :class="inputClass" />
                 </div>
                 <div>
-                  <label :class="labelClass">FAX番号</label>
-                  <input v-model="form.fax" type="text" :class="inputClass" />
+                  <label for="facility-fax" :class="labelClass">FAX番号</label>
+                  <input id="facility-fax" v-model="form.fax" type="text" :class="inputClass" />
                 </div>
                 <div>
-                  <label :class="labelClass">1日の定員</label>
-                  <input v-model.number="form.capacity_per_day" type="number" min="1" max="100" :class="inputClass" />
+                  <label for="facility-capacity-per-day" :class="labelClass">1日の定員</label>
+                  <input id="facility-capacity-per-day" v-model.number="form.capacity_per_day" type="number" min="1" max="100" :class="inputClass" />
                 </div>
               </div>
             </section>
@@ -83,25 +83,25 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               <h3 class="text-base font-semibold text-gray-800 border-b pb-2 mb-4">請求設定</h3>
               <div class="space-y-4">
                 <div>
-                  <label :class="labelClass">事業所番号（10桁）</label>
+                  <label for="facility-code" :class="labelClass">事業所番号（10桁）</label>
                   <input id="facility-code" v-model="form.facility_code" type="text" maxlength="10" :class="inputClass" placeholder="例: 1350000001" />
                   <p class="text-xs text-gray-400 mt-1">国保連請求に使用する事業所番号を入力してください。</p>
                 </div>
                 <div>
-                  <label :class="labelClass">サービス種別</label>
-                  <select v-model="form.service_type" :class="inputClass">
+                  <label for="facility-service-type" :class="labelClass">サービス種別</label>
+                  <select id="facility-service-type" v-model="form.service_type" :class="inputClass">
                     <option value="houday">放課後等デイサービス</option>
                     <option value="jidou">児童発達支援</option>
                     <option value="both">両方（多機能型）</option>
                   </select>
                 </div>
                 <div>
-                  <label :class="labelClass">地域区分単価（円）</label>
-                  <input v-model="form.area_unit_price" type="number" step="0.01" min="0" max="20" :class="inputClass" />
+                  <label for="facility-area-unit-price" :class="labelClass">地域区分単価（円）</label>
+                  <input id="facility-area-unit-price" v-model="form.area_unit_price" type="number" step="0.01" min="0" max="20" :class="inputClass" />
                   <p class="text-xs text-gray-400 mt-1">地域区分に応じた1単位あたりの単価。例: 1級地=11.40、6級地=10.00</p>
                 </div>
                 <div>
-                  <label :class="labelClass">地域区分コード</label>
+                  <label for="area-category" :class="labelClass">地域区分コード</label>
                   <select id="area-category" v-model="form.area_category_code" :class="inputClass">
                     <option value="">未設定</option>
                     <option v-for="n in 19" :key="n" :value="String(n).padStart(2, '0')">
@@ -112,12 +112,12 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
                   <p class="text-xs text-gray-400 mt-1">国保連CSV（明細書）の必須項目。指定通知書に記載の地域区分を選択してください。</p>
                 </div>
                 <div>
-                  <label :class="labelClass">管理者氏名</label>
-                  <input v-model="form.administrator_name" type="text" :class="inputClass" />
+                  <label for="facility-administrator-name" :class="labelClass">管理者氏名</label>
+                  <input id="facility-administrator-name" v-model="form.administrator_name" type="text" :class="inputClass" />
                 </div>
                 <div>
-                  <label :class="labelClass">指定日</label>
-                  <input v-model="form.designated_date" type="date" :class="inputClass" />
+                  <label for="facility-designated-date" :class="labelClass">指定日</label>
+                  <input id="facility-designated-date" v-model="form.designated_date" type="date" :class="inputClass" />
                 </div>
               </div>
             </section>
@@ -129,8 +129,8 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
               </h3>
               <div class="space-y-3">
                 <div>
-                  <label :class="labelClass">houkago-plus 事業所ID</label>
-                  <input
+                  <label for="facility-yoyaku-business-id" :class="labelClass">houkago-plus 事業所ID</label>
+                  <input id="facility-yoyaku-business-id"
                     v-model.number="form.yoyaku_business_id"
                     type="number"
                     min="1"
@@ -145,15 +145,15 @@ const labelClass = 'block text-sm font-medium text-gray-700 mb-1'
 
                 <details><summary class="cursor-pointer font-semibold">連携の詳細設定</summary>
                 <div>
-                  <label :class="labelClass">API トークン</label>
-                  <input v-model="form.yoyaku_api_token" type="text" :class="inputClass"
+                  <label for="facility-yoyaku-api-token" :class="labelClass">API トークン</label>
+                  <input id="facility-yoyaku-api-token" v-model="form.yoyaku_api_token" type="text" :class="inputClass"
                     placeholder="houkago-plus のマスター管理者が発行した Bearer トークン" />
                   <p class="text-xs text-gray-400 mt-1">未入力の場合は .env の HOUKAGO_PLUS_API_TOKEN を利用します。</p>
                 </div>
 
                 <div>
-                  <label :class="labelClass">Webhook 共通シークレット</label>
-                  <input v-model="form.yoyaku_webhook_secret" type="text" :class="inputClass"
+                  <label for="facility-yoyaku-webhook-secret" :class="labelClass">Webhook 共通シークレット</label>
+                  <input id="facility-yoyaku-webhook-secret" v-model="form.yoyaku_webhook_secret" type="text" :class="inputClass"
                     placeholder="任意の英数字文字列（HMAC署名検証用）" />
                   <p class="text-xs text-gray-400 mt-1">
                     p-yoyaku 側の Business.webhook_secret と同じ値を設定してください。

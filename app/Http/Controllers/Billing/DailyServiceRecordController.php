@@ -53,7 +53,7 @@ class DailyServiceRecordController extends Controller
         $query = UsageRecord::where('facility_id', $facilityId)
             ->where('date', 'like', $yearMonth . '%')
             ->with(['child:id,name,name_kana', 'dailyServiceRecords.serviceCodeMaster'])
-            ->orderBy('date');
+            ->orderBy('date')->orderBy('id');
 
         if ($childId) {
             $query->where('child_id', $childId);
@@ -66,14 +66,15 @@ class DailyServiceRecordController extends Controller
         }
         $records = $query->get();
 
+        $calendar = SchoolDayCalendar::forRecords($facilityId, $records);
         // 児童別にグルーピング
-        $grouped = $records->groupBy('child_id')->map(function ($childRecords) use ($facilityId) {
+        $grouped = $records->groupBy('child_id')->map(function ($childRecords) use ($calendar) {
             $child = $childRecords->first()->child;
             return [
                 'child'   => $child,
-                'records' => $childRecords->map(function ($record) use ($facilityId) {
+                'records' => $childRecords->map(function ($record) use ($calendar) {
                     $date = $record->date->format('Y-m-d');
-                    $metadata = SchoolDayCalendar::metadata($facilityId, $record->child_id, $date);
+                    $metadata = $calendar[$record->id];
                     return $metadata + [
                         'id'                   => $record->id,
                         'date'                 => $record->date->format('Y-m-d'),
@@ -95,7 +96,9 @@ class DailyServiceRecordController extends Controller
                     ];
                 })->values(),
             ];
-        })->values();
+        })->sortBy(fn ($group) => [
+            $group['child']->name_kana ?: $group['child']->name, $group['child']->id,
+        ])->values();
 
         if (!$date) {
             // 過去月の退所児童も選択できるよう、所属施設の全児童を表示する。
@@ -103,17 +106,19 @@ class DailyServiceRecordController extends Controller
                 ->orderBy('name_kana')
                 ->get(['id', 'name', 'name_kana']);
 
-            // 月別画面は閲覧専用。確定済み月は日別画面でも既存の変更防止を適用する。
+            // 月別の単一時刻補正も確定ロックの対象。
             $locked = \App\Models\BillingPeriod::where('facility_id', $facilityId)
                 ->where('year_month', $yearMonth)
                 ->whereIn('status', ['confirmed', 'submitted', 'completed'])
                 ->exists();
 
             if($childId)$locked=\App\Services\Billing\BillingClaimScope::locked($facilityId,$yearMonth,$childId);
-            $issues = app(BillingWorkflow::class)->overview($facilityId, $yearMonth, false)['actual_issues'];
-            if ($childId) {
-                $issues = array_values(array_filter($issues, fn ($issue) => $issue['child_id'] === $childId));
-            }
+            // Reuse this page's records. No need to calculate later billing stages.
+            $assignments = \Illuminate\Support\Facades\DB::table('daily_transport_assignments')
+                ->where('facility_id', $facilityId)->where('service_date', 'like', $yearMonth.'%')
+                ->when($childId, fn ($query) => $query->where('child_id', $childId))
+                ->orderBy('id')->get(['child_id', 'service_date']);
+            $issues = BillingWorkflow::actualIssues($records->sortBy('id'), $assignments);
 
         }
 
@@ -158,6 +163,9 @@ class DailyServiceRecordController extends Controller
 
         return Inertia::render('Billing/DailyRecords/Index', [
             'grouped'   => $grouped,
+            'timeRepairs' => fn () => $locked || $childId || !empty($validated['review_day'])
+                || !empty($validated['guardian']) || !empty($validated['transport'])
+                ? [] : $this->timeRepairs($facilityId, $yearMonth, $records, $paidChildren),
             'yearMonth' => $yearMonth,
             'childId'   => $childId,
             'highlight' => $highlight,
@@ -243,5 +251,38 @@ class DailyServiceRecordController extends Controller
         }
 
         return back();
+    }
+
+    // Offer the existing board repair only for one missing time. Never issue a
+    // fresh token for an older view if a record changed between the two reads.
+    private function timeRepairs(int $facility, string $month, iterable $records, $paidChildren): array
+    {
+        $missing = [];
+        foreach ($records as $record) {
+            if ($record->status !== 'attended' || $paidChildren->contains($record->child_id)) continue;
+            $times = $record->only(['check_in_time', 'check_out_time']);
+            $issues = BillingWorkflow::timeProblems($times);
+            if (count($issues) === 1 && !$times[array_key_first($issues)]) {
+                $missing[$record->id] = [$record, array_key_first($issues)];
+            }
+        }
+        if (!$missing) return [];
+
+        $board = app(\App\Services\Billing\BillingBoard::class)->state($facility, $month);
+        if (!$board['available']) return [];
+        $repairs = [];
+        foreach ($board['rows'] as $row) {
+            if ($row['finalized'] || $row['on_hold'] || $row['state'] === 'no_claim') continue;
+            foreach ($row['actual']['snapshot'][0] ?? [] as $snapshot) {
+                if (!isset($missing[$snapshot['id']])) continue;
+                [$record, $field] = $missing[$snapshot['id']];
+                if ($row['child_id'] !== $record->child_id || $snapshot['status'] !== 'attended'
+                    || $snapshot['date'] !== $record->date->format('Y-m-d')
+                    || $snapshot['check_in_time'] !== $record->check_in_time
+                    || $snapshot['check_out_time'] !== $record->check_out_time) continue;
+                $repairs[$record->id] = ['field' => $field, 'token' => $row['token']];
+            }
+        }
+        return $repairs;
     }
 }

@@ -15,19 +15,21 @@
             font-weight: bold;
             src: url({{ resource_path('fonts/ipaexg.ttf') }}) format('truetype');
         }
+        @page { margin: 16mm 17mm; }
         body {
             font-family: 'invoice-ipaex', sans-serif;
-            font-size: 11px;
+            font-size: 11pt;
             color: #333;
             margin: 0;
-            padding: 30px;
+            padding: 0;
+            line-height: 1.5;
         }
         .header {
             text-align: center;
             margin-bottom: 30px;
         }
         .header h1 {
-            font-size: 20px;
+            font-size: 18pt;
             margin: 0;
             border-bottom: 2px solid #333;
             display: inline-block;
@@ -44,12 +46,12 @@
         .info-left { width: 55%; }
         .info-right { width: 45%; text-align: right; }
         .guardian-name {
-            font-size: 14px;
+            font-size: 14pt;
             font-weight: bold;
             margin-bottom: 10px;
         }
         .facility-info {
-            font-size: 10px;
+            font-size: 10pt;
             line-height: 1.6;
         }
         .amount-box {
@@ -59,11 +61,11 @@
             text-align: center;
         }
         .amount-box .label {
-            font-size: 12px;
+            font-size: 11pt;
             margin-bottom: 5px;
         }
         .amount-box .amount {
-            font-size: 24px;
+            font-size: 21pt;
             font-weight: bold;
         }
         table.detail {
@@ -74,8 +76,8 @@
         table.detail th,
         table.detail td {
             border: 1px solid #999;
-            padding: 5px 8px;
-            font-size: 10px;
+            padding: 7px 9px;
+            font-size: 10pt;
         }
         table.detail th {
             background: #f0f0f0;
@@ -86,15 +88,16 @@
             text-align: right;
         }
         .summary-table {
-            width: 50%;
+            width: 58%;
+            page-break-inside: avoid;
             margin-left: auto;
             margin-top: 15px;
             border-collapse: collapse;
         }
         .summary-table td {
             border: 1px solid #999;
-            padding: 5px 8px;
-            font-size: 11px;
+            padding: 7px 9px;
+            font-size: 11pt;
         }
         .summary-table .label-cell {
             background: #f0f0f0;
@@ -104,9 +107,10 @@
         .summary-table .value-cell {
             text-align: right;
         }
+        tr { page-break-inside: avoid; }
         .footer {
             margin-top: 30px;
-            font-size: 10px;
+            font-size: 10pt;
             color: #666;
         }
     </style>
@@ -120,7 +124,7 @@
         <tr>
             <td class="info-left">
                 <div class="guardian-name">{{ $guardian->name }} 様</div>
-                <div style="font-size: 10px; color: #666;">
+                <div style="font-size: 10pt; color: #666;">
                     ご利用児童：{{ $child->name }}<br>
                     対象期間：{{ $invoice->year_month }}
                 </div>
@@ -146,12 +150,12 @@
     </div>
 
     @if($invoice->due_date)
-    <div style="text-align: center; font-size: 11px; margin-bottom: 15px;">
+    <div style="text-align: center; font-size: 11pt; margin-bottom: 15px;">
         お支払期限：{{ $invoice->due_date->format('Y年n月j日') }}
     </div>
     @endif
 
-    <div style="font-size: 11px; font-weight: bold; margin-top: 20px;">サービス利用明細</div>
+    <div style="font-size: 11pt; font-weight: bold; margin-top: 20px;">サービス利用明細</div>
     <table class="detail">
         <thead>
             <tr>
@@ -203,8 +207,8 @@
         </tr>
         @endif
         <tr>
-            <td class="label-cell" style="font-size: 12px;">ご請求金額</td>
-            <td class="value-cell" style="font-size: 14px;"><strong>{{ number_format($invoice->total_amount) }} 円</strong></td>
+            <td class="label-cell" style="font-size: 11pt;">ご請求金額</td>
+            <td class="value-cell" style="font-size: 14pt;"><strong>{{ number_format($invoice->total_amount) }} 円</strong></td>
         </tr>
     </table>
 

@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Shared visual language for every authenticated screen. Keep UCRM's blue palette. */
+/* Shared visual language for every authenticated screen. */
 @layer components {
   .workspace-shell { font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif; line-height: 1.65; background: #f5f7fb; color: #1e293b; }
   .workspace-sidebar { box-shadow: 3px 0 18px rgb(15 23 42 / .025); }
@@ -77,11 +77,6 @@
   .workspace-role-area { border: 1px solid var(--workspace-role-border); border-radius: 1rem; background: var(--workspace-role-surface); overflow: hidden; }
   .workspace-role-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: 1rem; border-bottom: 1px solid var(--workspace-role-border); color: var(--workspace-section-accent); background: var(--workspace-role-heading); }
   .workspace-role-header .workspace-section-title { margin: 0; }
-  .workspace-role-staff { --workspace-section-accent: #126649; --workspace-role-border: #bfdbfe; --workspace-role-surface: #f5faff; --workspace-role-heading: #e8f2ff; }
-  .workspace-role-management { --workspace-section-accent: #6d28d9; --workspace-role-border: #ddd6fe; --workspace-role-surface: #faf8ff; --workspace-role-heading: #f0eaff; }
-  .workspace-role-office { --workspace-section-accent: #92400e; --workspace-role-border: #fde68a; --workspace-role-surface: #fffdf5; --workspace-role-heading: #fef3c7; }
-  .workspace-jump-management { background: #f0eaff; color: #6d28d9; }
-  .workspace-jump-office { background: #fef3c7; color: #92400e; }
   .workspace-menu-destination { font-size: .75rem; color: #64748b; line-height: 1.8; }
   .workspace-task-card { display: block; border: 1px solid transparent; transition: border-color .15s, box-shadow .15s; }
   .workspace-task-card:hover { border-color: #93c5fd; box-shadow: 0 2px 8px rgb(0 102 204 / .08); }
@@ -126,3 +121,18 @@
 @media(max-width:767px){.workspace-shell #main-content .workspace-inline-action{min-height:44px}}
 
 .workspace-shell #main-content select.shift-clipboard-selected { background-color: #dbeafe; outline: 2px solid #126649; outline-offset: -2px; }
+
+/* Keep the name and actions together when the directory table gets narrow. */
+@media screen and (max-width: 900px) {
+  .people-list, .people-list tbody { display: block; width: 100% }
+  .people-list thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .people-list tr { display: grid; gap: .375rem; padding: 1rem .75rem }
+  .workspace-shell #main-content table.people-list > tbody > tr > td { padding: 0; min-width: 0; overflow-wrap: anywhere; text-align: left }
+  .people-list td:first-child { font-size: 1rem; font-weight: 600 }
+  .workspace-shell #main-content table.people-list > tbody > tr > td:nth-child(2) { font-size: .8125rem; padding-bottom: .375rem }
+  .people-list td[data-label] { display: grid; grid-template-columns: 6rem minmax(0,1fr); align-items: center; justify-items: start }
+  .people-list td[data-label]::before { content: attr(data-label); font-size: .8125rem; color: #51665f }
+  .people-list td:last-child:not([colspan]) { display: flex; justify-content: flex-end }
+  .people-list td:last-child :is(a,button) { color: #185840; display: inline-flex; align-items: center; min-height: 44px; padding-inline: .875rem }
+  .people-list td:last-child button { color: #992424 }
+}

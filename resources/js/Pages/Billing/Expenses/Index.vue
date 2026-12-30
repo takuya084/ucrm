@@ -2,6 +2,7 @@
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
+import { useBillingDraft } from '@/billing/useBillingDraft'
 import { ref, computed } from 'vue'
 import { router } from '@inertiajs/vue3'
 
@@ -11,16 +12,24 @@ const props = defineProps({
   trend:     Array,
 })
 
-const selectedMonth = ref(props.yearMonth)
 const items = ref(props.rows.map(r => ({ ...r })))
 
-const totalAmount = computed(() => items.value.reduce((s, r) => s + Number(r.amount || 0), 0))
+const saving = ref(false)
+const initial = ref(JSON.stringify(items.value))
+useBillingDraft(() => initial.value !== JSON.stringify(items.value), () => saving.value)
+const totalAmount = computed(() =>
+  items.value.reduce((sum, row) => sum + Math.round(Number(row.amount || 0) * 100), 0) / 100
+)
 
-const changeMonth = () => {
-  router.get(route('billing.expenses.index'), { month: selectedMonth.value }, { preserveState: false })
+const changeMonth = ({ target }) => {
+  const month = target.value
+  target.value = props.yearMonth
+  if (month) router.get(route('billing.expenses.index'), { month }, { preserveState: false })
 }
 
 const save = () => {
+  if (saving.value) return
+  saving.value = true
   router.post(route('billing.expenses.upsert'), {
     year_month: props.yearMonth,
     items: items.value.map(r => ({
@@ -28,7 +37,14 @@ const save = () => {
       amount:   Number(r.amount || 0),
       note:     r.note || null,
     })),
-  }, { preserveScroll: true })
+  }, {
+    preserveScroll: true,
+    onSuccess: page => {
+      items.value = page.props.rows.map(r => ({ ...r }))
+      initial.value = JSON.stringify(items.value)
+    },
+    onFinish: () => { saving.value = false },
+  })
 }
 
 const fmt = (n) => Number(n || 0).toLocaleString()
@@ -62,8 +78,8 @@ const spark = computed(() => {
         <!-- 月選択 -->
         <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-wrap items-end gap-3">
           <div>
-            <label class="block text-xs text-gray-500 mb-1">対象年月</label>
-            <input v-model="selectedMonth" type="month" @change="changeMonth"
+            <label for="expense-month" class="block text-xs text-gray-500 mb-1">対象年月</label>
+            <input id="expense-month" :disabled="saving" :value="yearMonth" type="month" @change="changeMonth"
               class="border border-gray-300 rounded-md px-3 py-1.5 text-sm" />
           </div>
           <div class="ml-auto text-right">
@@ -73,11 +89,11 @@ const spark = computed(() => {
         </div>
 
         <!-- カテゴリ別入力 -->
-        <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <form @submit.prevent="save" class="bg-white border border-gray-200 rounded-lg overflow-hidden">
           <div class="px-5 py-3 border-b bg-gray-50">
             <h3 class="text-sm font-semibold text-gray-700">{{ yearMonth }} の経費</h3>
           </div>
-          <div class="workspace-table-scroll overflow-x-auto" tabindex="0" role="region" aria-label="横スクロールできる一覧"><table class="w-full text-sm">
+          <div class="workspace-table-scroll overflow-x-auto" tabindex="0" role="region" aria-label="横スクロールできる一覧"><table class="expense-table w-full text-sm">
             <thead class="bg-gray-50 text-gray-500 text-xs">
               <tr>
                 <th class="px-4 py-2 text-left w-40">費目</th>
@@ -89,11 +105,11 @@ const spark = computed(() => {
               <tr v-for="r in items" :key="r.category">
                 <td class="px-4 py-2">{{ r.label }}</td>
                 <td class="px-4 py-2">
-                  <input v-model.number="r.amount" type="number" min="0" step="1"
+                  <input v-model.number="r.amount" type="number" min="0" max="9999999999.99" step="0.01" :disabled="saving" :aria-label="r.label + 'の金額（円）'"
                     class="w-full text-right border border-gray-300 rounded-md px-2 py-1 text-sm" />
                 </td>
                 <td class="px-4 py-2">
-                  <input v-model="r.note" type="text" maxlength="200"
+                  <input v-model="r.note" :disabled="saving" :aria-label="r.label + 'の備考'" type="text" maxlength="200"
                     class="w-full border border-gray-300 rounded-md px-2 py-1 text-sm"
                     placeholder="任意メモ" />
                 </td>
@@ -101,17 +117,17 @@ const spark = computed(() => {
             </tbody>
           </table></div>
           <div class="px-5 py-3 bg-gray-50 border-t flex justify-end">
-            <button @click="save"
+            <button type="submit" :disabled="saving"
               class="px-4 py-1.5 text-sm bg-primary-500 text-white rounded-md hover:bg-primary-600 transition">
               保存
             </button>
           </div>
-        </div>
+        </form>
 
         <!-- 6ヶ月推移 -->
         <div class="bg-white border border-gray-200 rounded-lg p-5">
           <h3 class="text-sm font-semibold text-gray-700 mb-3">経費6ヶ月推移</h3>
-          <svg :width="spark.w" :height="spark.h">
+          <svg class="max-w-full" viewBox="0 0 280 40" :width="spark.w" :height="spark.h">
             <polyline :points="spark.pts" fill="none" stroke="#f59e0b" stroke-width="1.5" />
             <circle v-for="(b, i) in spark.bars" :key="i" :cx="b.x" :cy="b.y" r="2.5"
               :fill="b.ym === yearMonth ? '#ef4444' : '#f59e0b'">
@@ -127,3 +143,14 @@ const spark = computed(() => {
     </div>
   </BreezeAuthenticatedLayout>
 </template>
+
+<style scoped>
+@media (max-width: 639px) {
+  .expense-table, .expense-table tbody { display: block }
+  .expense-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .expense-table tr { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: .5rem; padding: .75rem }
+  :global(.workspace-shell #main-content table.expense-table > tbody > tr > td) { padding: 0; min-width: 0 }
+  .expense-table td:last-child { grid-column: 1 / -1 }
+  .expense-table input { font-size: 1rem; min-height: 44px }
+}
+</style>

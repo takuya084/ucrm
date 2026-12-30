@@ -447,6 +447,9 @@ Route::get('/dashboard/transport-grid', [\App\Http\Controllers\TransportGridCont
 Route::get('/transport', [\App\Http\Controllers\TransportController::class, 'index'])
     ->middleware(['auth', 'verified'])->name('transport.index');
 
+Route::get('/manual', \App\Http\Controllers\ManualController::class)
+    ->middleware(['auth', 'verified'])->name('manual');
+
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])->name('dashboard');
 

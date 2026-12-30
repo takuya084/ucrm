@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {cells,columns,taskLabel,dailyRows,dayColumn} from '../resources/js/billing/stageSheet.mjs'
+import {cells,clockIndicator,columns,taskLabel,dailyRows,dayColumn} from '../resources/js/billing/stageSheet.mjs'
 
 const board={close_available:false,flow:Object.keys(columns).map(key=>({key,completed_ids:[]}))}
 const repair=field=>({
@@ -8,7 +8,7 @@ const repair=field=>({
   title:'2026-12-03 '+(field==='check_in_time'?'来所':'退所')+'時刻が未入力',
 })
 const row={
-  child_id:1,actual:{snapshot:[[{status:'attended'}]],issues:[{}]},
+  child_id:1,actual:{snapshot:[[{status:'attended',check_in_time:'15:30:00',check_out_time:null}]],issues:[{}]},
   confirmed_days:[],role:{role:'unknown'},lead:repair('check_out_time'),
   steps:[{stage:'acceptance',key:'return:10',mode:'work',item:{kind:'fix'}}],
 }
@@ -30,7 +30,7 @@ test('two times can need separate repairs, while a valid unclosed month only wai
   const sheet=cells({...row,steps:[arrival]},'actual',board)
   assert.deepEqual(sheet[1].tasks,[arrival])
   assert.deepEqual(sheet[2].tasks,[row.lead])
-  const clean=cells({...row,lead:null,actual:{...row.actual,issues:[]}},'actual',board)
+  const clean=cells({...row,lead:null,actual:{snapshot:[[{status:'attended',check_in_time:'15:30',check_out_time:'17:30'}]],issues:[]}},'actual',board)
   assert.equal(clean[5].text,'開始日待ち')
   assert.equal(clean[2].tone,'ok')
   assert.equal(clean[4].tone,undefined)
@@ -57,7 +57,7 @@ test('one chronological table retains both checks and every field, without inven
  assert.equal(days[3].missing,work[0])
  assert.equal(days[3].record,null)
  assert.deepEqual(work.slice(0,5).map(dayColumn),[0,1,2,4,3])
- assert.equal(cells(input,'actual',board)[1].text,'出欠登録後')
+ assert.equal(cells(input,'actual',board)[1].text,'未入力 1件')
  assert.deepEqual(input,original)
 })
 test('reference checks remain in exactly one stage, apart from submission and return cases',()=>{
@@ -117,4 +117,34 @@ test('unresolved shared checks, amounts and readiness are never completion',()=>
  assert.equal(cells({...clean,guardian_paid:0},'guardian_payment',board)[1].text,'0円')
  assert.notEqual(cells(clean,'proxy',board)[1].tone,'ok')
  assert.equal(cells(clean,'actual',{...board,close_available:true})[5].text,'未締め')
+})
+
+test('clock values use attendance only, and missing records never imply valid clocks',()=>{
+ const marks=(days,props={})=>cells({...row,lead:null,actual:{snapshot:[days],issues:[]},...props},'actual',board)
+   .slice(1,3).map(cell=>clockIndicator(cell).symbol)
+ const day={status:'attended',check_in_time:'15:30:00',check_out_time:'17:30'}
+ assert.deepEqual(marks([day,{status:'absent'}]),['○','○'])
+ assert.deepEqual(marks([day,{...day,check_in_time:'15:00',check_out_time:'17:45'}]),['○','○'])
+ assert.deepEqual(marks([day,{...day,check_out_time:null}]),['○','×'])
+ assert.deepEqual(marks([{...day,check_in_time:'99:00'}]),['×','○'])
+ assert.deepEqual(marks([{status:'absent'}]),['—','—'])
+ assert.deepEqual(marks([],{work:[{missing:true}]}),['—','—'])
+ const mixed=cells({...row,lead:null,actual:{snapshot:[[{...day,date:'2026-07-01'}]],issues:[]},
+   work:[{missing:'2026-07-02'},{missing:'2026-07-03'}]},'actual',board)
+ assert.equal(mixed[0].text,'1日・未登録2日')
+ for(const field of mixed.slice(1,3))assert.deepEqual(clockIndicator(field),{symbol:'○',label:'出席日すべて記録済み'})
+ assert.deepEqual(marks([{status:'cancel',check_in_time:'10:00'}]),['×','—'])
+ assert.deepEqual(marks([day],{lead:repair('check_out_time')}),['○','×'])
+ assert.deepEqual(marks([{...day,check_in_time:null}, {...day,check_out_time:null}]),['×','×'])
+})
+test('delivered notices no longer offer creation',()=>{
+ const after={flow:board.flow.map(stage=>({...stage,completed_ids:[1]}))}
+ assert.deepEqual(cells({...row,proxy_ready:false},'proxy',after).map(c=>c.text),['記録済','交付済','配布済'])
+})
+test('an unfinished reservation setup is distinct from no linked service and from an outage',()=>{
+ const label=review=>cells({...row,lead:null},'actual',{...board,reservation_review:review})[3].text
+ assert.equal(label({configured:false}),'未連携')
+ assert.equal(label({configured:false,setup_incomplete:true}),'設定要確認')
+ assert.equal(label({configured:true,offline:1}),'接続異常')
+ assert.equal(label({configured:true,failed:1}),'取得失敗')
 })

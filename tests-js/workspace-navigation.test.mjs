@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { workspaceNavigationState } from '../resources/js/Components/workspace-navigation-state.mjs'
+import { workspaceArea, workspaceNavigationState } from '../resources/js/Components/workspace-navigation-state.mjs'
 
 let serial = 0
 function fixture(saved = null) {
@@ -39,4 +39,15 @@ test('another user, facility or role receives independent state', () => {
   for (const scope of [[f.scope[0], 2, 'admin'], [f.scope[0] + 1000, 1, 'admin'], [f.scope[0], 1, 'staff']]) {
     assert.equal(workspaceNavigationState(scope, f.defaults).open['日々の業務'], true)
   }
+})
+
+test('dashboard areas follow each destination, including nested screens', () => {
+  for (const page of ['UsageRecords/Index', 'Transport/Index', 'ContactNotes/Edit'])
+    assert.equal(workspaceArea(page), 'staff')
+  for (const page of ['Children/Show', 'SchoolCalendar/Index', 'SupportPlans/Edit', 'Inquiries/Index'])
+    assert.equal(workspaceArea(page), 'management')
+  for (const page of ['Billing/Board/Index', 'Billing/Returns/Index', 'Billing/Expenses/Edit'])
+    assert.equal(workspaceArea(page), 'office')
+  for (const page of ['Dashboard', 'Manual', 'Facility/Edit'])
+    assert.equal(workspaceArea(page), undefined)
 })

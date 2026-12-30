@@ -48,7 +48,7 @@ class DailyBrowserRegressionTest extends TestCase
         $admin=$this->staff($facility,'admin','架空管理者');
         $child=Child::create(['facility_id'=>$facility->id,'name'=>'架空児童','contract_status'=>'active']);
         $payload=['date'=>'2026-07-01','records'=>[['child_id'=>$child->id,'status'=>'attended']]];
-        $id=$this->actingAs($admin)->postJson('/usage-records/bulk-store',$payload)
+        $id=$this->actingAs($admin)->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($facility->id,'2026-07-01')] + $payload)
             ->assertOk()->json('ids.'.$child->id);
         $this->assertNotNull($id);
         $this->get('/usage-records?date=2026-07-01',[
@@ -56,7 +56,7 @@ class DailyBrowserRegressionTest extends TestCase
         ])->assertOk()->assertJsonPath('props.hasRecords',true)
             ->assertJsonPath('props.rows.0.usage_record_id',$id);
         $payload['records'][0]['status']='absent';
-        $this->postJson('/usage-records/bulk-store',$payload)->assertOk()->assertJsonPath('ids.'.$child->id,$id);
+        $this->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($facility->id,'2026-07-01')] + $payload)->assertOk()->assertJsonPath('ids.'.$child->id,$id);
         $this->assertDatabaseCount('usage_records',1);
         $this->assertDatabaseHas('usage_records',['id'=>$id,'status'=>'absent']);
     }

@@ -68,7 +68,7 @@ class BillingRecalculationTest extends TestCase
         $this->assertSame($errorBefore,$error->fresh()->getRawOriginal());$this->assertSame($returnBefore,$return->fresh()->getRawOriginal());
         $this->assertSame($invoicesBefore,DB::table('guardian_invoices')->orderBy('id')->get()->toJson());
         $this->assertTrue($error->fresh()->billingDetail->is($detail));
-        $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+        $this->assertSame([],$this->foreignKeyViolations());
     }
 
     public function test_unpaid_invoice_keeps_its_id_payment_metadata_and_extra_charges_when_refreshed_explicitly(): void
@@ -138,7 +138,7 @@ class BillingRecalculationTest extends TestCase
         $audit=\App\Models\AuditLog::where('action','billing.recalculated')->latest('id')->firstOrFail();
         $this->assertCount(2,$audit->old_values['details']);$this->assertCount(2,$audit->new_values['details']);
         $this->assertArrayHasKey('daily_service_records_count',$audit->old_values['details'][0]);
-        $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+        $this->assertSame([],$this->foreignKeyViolations());
     }
 
     private function adjustedPaidFixture(bool $self=false): array
@@ -175,7 +175,7 @@ class BillingRecalculationTest extends TestCase
             $this->assertSame($before,DB::table('guardian_invoices')->orderBy('id')->get()->toJson());
         }
         $this->assertTrue(DB::table('audit_logs')->where('action','billing.cap_result_preserved')->exists());
-        $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+        $this->assertSame([],$this->foreignKeyViolations());
     }
 
     public function test_a_paid_adjusted_child_does_not_block_recalculation_of_another_child():void

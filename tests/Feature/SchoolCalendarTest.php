@@ -64,7 +64,7 @@ class SchoolCalendarTest extends TestCase
     {
         $this->save([$this->cell()])->assertOk()->assertJson(['revision'=>1]);
         $this->assertDatabaseCount('usage_records',0);
-        $this->actingAs($this->user('staff'))->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>[
+        $this->actingAs($this->user('staff'))->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($this->facility->id,'2026-07-01')] + ['date'=>'2026-07-01','records'=>[
             ['child_id'=>$this->child->id,'status'=>'attended','is_school_day'=>true,'service_type'=>'jidou']]])->assertOk();
         $record=UsageRecord::sole();$this->assertFalse($record->is_school_day);$this->assertSame('houday',$record->service_type);
         $this->get('/usage-records?date=2026-07-01')->assertInertia(fn(Assert $page)=>$page
@@ -76,7 +76,7 @@ class SchoolCalendarTest extends TestCase
         $record=UsageRecord::create(['facility_id'=>$this->facility->id,'child_id'=>$this->child->id,'date'=>'2026-07-01','status'=>'absent','memo'=>'retain me','is_school_day'=>true]);
         $this->save([$this->cell()])->assertOk();
         $this->assertSame('absent',$record->fresh()->status);$this->assertSame('retain me',$record->fresh()->memo);$this->assertFalse($record->fresh()->is_school_day);
-        $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>[
+        $this->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($this->facility->id,'2026-07-01')] + ['date'=>'2026-07-01','records'=>[
             ['child_id'=>$this->child->id,'status'=>'absent','memo'=>'retain me','is_school_day'=>true,'service_type'=>'jidou']]])->assertOk();
         $this->assertFalse($record->fresh()->is_school_day);$this->assertSame('houday',$record->fresh()->service_type);
         $this->save([$this->cell(null)],1)->assertOk();$this->assertNull(SchoolDayCalendar::value($this->facility->id,$this->child->id,'2026-07-01'));
@@ -101,7 +101,7 @@ class SchoolCalendarTest extends TestCase
     {
         BillingPeriod::create(['facility_id'=>$this->facility->id,'year_month'=>'2026-07','status'=>'confirmed']);
         $this->save([$this->cell()])->assertStatus(423);$this->assertDatabaseCount('child_school_days',0);
-        $this->get('/school-calendar?month=2026-07')->assertInertia(fn(Assert $page)=>$page->where('locked',true));
+        $this->get('/school-calendar?month=2026-07')->assertInertia(fn(Assert $page)=>$page->where('locked',true)->where('hasEditableChildren',false));
     }
 
     public function test_service_type_comes_from_effective_certificate_not_facility_age_or_attendance(): void
@@ -127,6 +127,8 @@ class SchoolCalendarTest extends TestCase
     public function test_legacy_attendance_flag_is_not_treated_as_confirmed_for_billing(): void
     {
         $record=UsageRecord::create(['facility_id'=>$this->facility->id,'child_id'=>$this->child->id,'date'=>'2026-07-01','status'=>'attended','is_school_day'=>true]);
+        $this->get('/school-calendar?month=2026-07')->assertInertia(fn(Assert $page) => $page
+            ->where('rows.0.visits', ['2026-07-01'])->where('rows.0.values.2026-07-01', null));
         try {app(\App\Services\Billing\BillingCompletenessGuard::class)->resolve($record,$this->facility,'houday','2026-07');$this->fail('Unconfirmed school day must block billing');}
         catch(\Illuminate\Validation\ValidationException $e){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);$this->assertSame('school_day_unconfirmed',$e->issueCode);$this->assertStringNotContainsString('school_day_unconfirmed',$e->getMessage());}
     }
@@ -142,7 +144,7 @@ class SchoolCalendarTest extends TestCase
         $this->child->recipientCertificates()->update(['service_type'=>'jidou']);
         $this->child->supportPlans()->create(['plan_date'=>'2026-01-01','planned_duration_minutes'=>120]);
         $record=UsageRecord::create(['facility_id'=>$this->facility->id,'child_id'=>$this->child->id,'date'=>'2026-07-01','status'=>'attended','is_school_day'=>true]);
-        $code=\App\Models\ServiceCodeMaster::create(['service_type'=>'jidou','service_code'=>'synthetic','service_name'=>'Synthetic child development','unit_count'=>100,'unit_type'=>'per_day','category'=>'base','valid_from'=>'2026-01-01','revision_date'=>'2026-01-01']);
+        $code=\App\Models\ServiceCodeMaster::create(['service_type'=>'jidou','service_code'=>'999905','service_name'=>'Synthetic child development','unit_count'=>100,'unit_type'=>'per_day','category'=>'base','valid_from'=>'2026-01-01','revision_date'=>'2026-01-01']);
         $this->mock(\App\Services\Billing\ServiceCodeResolver::class,fn($mock)=>$mock->shouldReceive('resolveBaseCode')->once()->with('jidou',true,null,null,'2026-07-01',10,120,config('billing_rules.defaults'))->andReturn($code));
         $this->assertSame($code,app(\App\Services\Billing\BillingCompletenessGuard::class)->resolve($record,$this->facility,'jidou','2026-07'));
     }

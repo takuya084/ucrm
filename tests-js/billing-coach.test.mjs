@@ -73,3 +73,22 @@ test('stage counts distinguish occurrences, sibling decisions, outages and uniqu
  assert.equal(matchingGroup(work,{task:{child:1,key:'guardian:2026-11-01'}}),day)
  assert.equal(matchingGroup(work,{task:{child:2,key:'guardian:2026-11-01'}}),undefined)
 })
+
+import {changedColumns} from '../resources/js/billing/stageSheet.mjs'
+test('save feedback compares the returned cells for just the requested children and month',()=>{
+ const board=(completed=[])=>({
+   month:'2026-11',
+   flow:Object.keys(columns).map(key=>({key,completed_ids:completed})),
+   rows:[1,2,3].map(child_id=>({...row,child_id,submitted:true,invoice_id:child_id,
+     guardian_paid:completed.includes(child_id)?604:0,
+     grant_amount:completed.includes(child_id)?5436:null,
+     proxy_ready:true,
+     steps:completed.includes(child_id)?[]:[{stage:'acceptance',key:'receipt',title:'受付結果が未記録'}]}))
+ })
+ const before=board(), after=board([1,2])
+ assert.deepEqual([...changedColumns(before,after,'acceptance',[2])],[[2,[1]]])
+ assert.deepEqual([...changedColumns(before,after,'grant',[1,3])],[[1,[1,2]]])
+ assert.deepEqual([...changedColumns(before,after,'guardian_payment',[2,3])],[[2,[1]]])
+ assert.deepEqual([...changedColumns(board([1,2]),after,'proxy',[1,2])],[])
+ assert.deepEqual([...changedColumns(before,{...after,month:'2026-12'},'grant',[1,2])],[])
+})

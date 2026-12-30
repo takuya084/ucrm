@@ -8,6 +8,8 @@ const emit = defineEmits(['navigate'])
 const page = usePage()
 const role = computed(() => page.props.auth.staff_role)
 const day = computed(() => page.props.date ?? page.props.recordDate ?? page.props.todayStats?.date)
+const calendarMonth = computed(() => page.props.board?.month ?? day.value?.slice(0, 7)
+  ?? (page.component === 'SchoolCalendar/Index' ? page.props.month : undefined))
 const item = (label, name, patterns, roles, params = {}) => ({ label, name, patterns, roles, params })
 const groups = computed(() => [
   { label: 'ホーム', items: [item('今日の業務', 'dashboard', ['dashboard'])] },
@@ -43,9 +45,10 @@ const groups = computed(() => [
     item('他社事業所', 'external-facilities.index', ['external-facilities.*'], ['admin','leader']),
     item('療育プログラム', 'programs.index', ['programs.*']),
     item('加算・減算設定', 'billing.settings.service-codes', ['billing.settings.*'], ['admin','leader']),
+    item('マニュアル', 'manual', ['manual']),
   ] },
 ].map(g => ({ ...g, items: g.items.filter(i => !i.roles || i.roles.includes(role.value)) })).filter(g => g.items.length))
-const params = i => ({ ...(i.name.startsWith('billing.') && page.props.billingMonth ? {month:page.props.billingMonth}:{}), ...(i.name === 'school-calendar.index' && day.value ? { month: day.value.slice(0,7) } : {}), ...(['dashboard','usage-records.index','absences.index','contact-notes.index','program-progress.index','transport.index','daily-activities.index'].includes(i.name) && day.value ? { date: day.value } : {}), ...i.params })
+const params = i => ({ ...(i.name.startsWith('billing.') && page.props.billingMonth ? {month:page.props.billingMonth}:{}), ...(i.name === 'school-calendar.index' && calendarMonth.value ? { month: calendarMonth.value } : {}), ...(['dashboard','usage-records.index','absences.index','contact-notes.index','program-progress.index','transport.index','daily-activities.index'].includes(i.name) && day.value ? { date: day.value } : {}), ...i.params })
 const active = i => {
   return i.patterns.some(p => route().current(p))
 }

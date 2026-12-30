@@ -13,17 +13,37 @@ class DailyAttendanceRoster
 {
     public function __construct(private YoyakuApiService $yoyakuApi) {}
 
+    // Include the actual values, since two edits can share an updated_at second.
+    public static function revision(iterable $records): string
+    {
+        $rows = [];
+        foreach ($records as $record) {
+            $attributes = $record->getRawOriginal();
+            ksort($attributes);
+            $rows[$record->id] = $attributes;
+        }
+        ksort($rows);
+        return hash('sha256', serialize($rows));
+    }
+
+    public static function currentRevision(int $facilityId, string $date): string
+    {
+        return self::revision(UsageRecord::withTrashed()->where('facility_id', $facilityId)
+            ->whereDate('date', $date)->get());
+    }
+
     public function forDate(int $facilityId, string $date): array
     {
         $dayOfWeek = strtolower(Carbon::parse($date)->format('D'));
 
         // 1. その日すでに出席記録が保存されているか確認
-        $savedRecords = UsageRecord::whereDate('date', $date)
+        $snapshot = UsageRecord::withTrashed()->whereDate('date', $date)
             ->where('facility_id', $facilityId)
             ->with(['child.school', 'supportRecord'])
             ->get();
 
-        $hasRecords = $savedRecords->isNotEmpty();
+        $savedRecords = $snapshot->reject(fn ($record) => $record->trashed());
+        $hasRecords = $snapshot->isNotEmpty();
 
         // 連絡帳の状態（児童ID => 連絡帳）。バッジ表示用
         $noteMap = ContactNote::where('facility_id', $facilityId)
@@ -88,7 +108,7 @@ class DailyAttendanceRoster
             return array_replace($row,$meta);
         })->sortBy('child_name_kana')->values();
 
-        return ['rows' => $rows, 'dataSource' => $dataSource, 'hasRecords' => $hasRecords, 'absenceAvailable'=>$absence['available'], 'absenceData'=>$absence];
+        return ['revision' => self::revision($snapshot), 'rows' => $rows, 'dataSource' => $dataSource, 'hasRecords' => $hasRecords, 'absenceAvailable'=>$absence['available'], 'absenceData'=>$absence];
     }
 
     /** usage_record モデルから行データを生成 */

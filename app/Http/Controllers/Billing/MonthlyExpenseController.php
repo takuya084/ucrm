@@ -25,7 +25,7 @@ class MonthlyExpenseController extends Controller
             $rows[] = [
                 'category' => $key,
                 'label'    => $label,
-                'amount'   => $rec ? (int) $rec->amount : 0,
+                'amount'   => $rec ? (float) $rec->amount : 0,
                 'note'     => $rec?->note,
             ];
         }
@@ -34,10 +34,10 @@ class MonthlyExpenseController extends Controller
         $trend = [];
         for ($i = 5; $i >= 0; $i--) {
             $ym = date('Y-m', strtotime("{$month}-01 -{$i} months"));
-            $sum = (int) MonthlyExpense::where('facility_id', $facilityId)
+            $sum = (float) MonthlyExpense::where('facility_id', $facilityId)
                 ->where('year_month', $ym)
                 ->sum('amount');
-            $trend[] = ['year_month' => $ym, 'total' => $sum];
+            $trend[] = ['year_month' => $ym, 'total' => round($sum, 2)];
         }
 
         return Inertia::render('Billing/Expenses/Index', [
@@ -53,7 +53,7 @@ class MonthlyExpenseController extends Controller
             'year_month'            => 'required|date_format:Y-m',
             'items'                 => 'required|array',
             'items.*.category'      => 'required|string',
-            'items.*.amount'        => 'required|numeric|min:0',
+            'items.*.amount'        => 'required|numeric|min:0|max:9999999999.99|decimal:0,2',
             'items.*.note'          => 'nullable|string|max:200',
         ]);
 

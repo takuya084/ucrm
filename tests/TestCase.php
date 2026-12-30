@@ -8,6 +8,16 @@ abstract class TestCase extends BaseTestCase
 {
     use CreatesApplication;
 
+    protected function foreignKeyViolations(): array
+    {
+        $db = $this->app['db']->connection();
+        if ($db->getDriverName() === 'sqlite') {
+            return $db->select('PRAGMA foreign_key_check');
+        }
+
+        return Support\MySqlForeignKeys::violations($db);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

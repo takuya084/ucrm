@@ -21,19 +21,29 @@ class SchoolCalendarController extends Controller
         $days=collect(range(1,Carbon::parse($first)->daysInMonth))->map(fn($n)=>[
             'date'=>sprintf('%s-%02d',$month,$n),'day'=>$n,'weekday'=>Carbon::parse(sprintf('%s-%02d',$month,$n))->dayOfWeek,
         ]);
+        $period = BillingPeriod::where('facility_id', $facilityId)->where('year_month', $month)->first();
+        $locked = $period?->isLocked() ?? false;
+        $editable = $locked ? \App\Services\Billing\BillingClaimScope::cases($facilityId, $month)
+            ->whereNull('finalized_at')->keys()
+            ->diff($period->billingDetails()->whereIn('status', ['confirmed', 'submitted', 'corrected'])->pluck('child_id')) : collect();
+        $visits = UsageRecord::where('facility_id', $facilityId)
+            ->whereDate('date', '>=', $first)->whereDate('date', '<=', $last)
+            ->where('billing_target', true)->whereIn('status', ['attended', 'absent_notice'])
+            ->get(['child_id', 'date'])->groupBy('child_id');
         $entries=DB::table('child_school_days')->where('facility_id',$facilityId)->whereBetween('date',[$first,$last])->get()->groupBy('child_id');
         $children=Child::where('facility_id',$facilityId)->where(fn($q)=>$q->where('contract_status','active')
             ->orWhereIn('id',UsageRecord::where('facility_id',$facilityId)->whereDate('date','>=',$first)->whereDate('date','<=',$last)->select('child_id'))
             ->orWhereIn('id',$entries->keys()))->with(['school:id,name','recipientCertificates'])->orderBy('name_kana')->orderBy('id')->get();
-        $rows=$children->map(function($child)use($days,$entries){
+        $rows=$children->map(function($child)use($days,$entries,$visits){
             $saved=($entries->get($child->id)??collect())->keyBy('date');
             return ['id'=>$child->id,'name'=>$child->name,'school'=>$child->school?->name,
+                'visits'=>($visits->get($child->id) ?? collect())->map(fn($record) => $record->date->toDateString())->values(),
                 'services'=>$days->mapWithKeys(fn($day)=>[$day['date']=>ChildServiceType::fromCertificates($child->recipientCertificates,$day['date'])]),
                 'values'=>$days->mapWithKeys(fn($day)=>[$day['date']=>$saved->has($day['date'])?(bool)$saved[$day['date']]->is_school_day:null])];
         });
         return Inertia::render('SchoolCalendar/Index',['month'=>$month,'days'=>$days,'rows'=>$rows,
             'revision'=>(int)(DB::table('school_calendar_months')->where('facility_id',$facilityId)->where('month',$month)->value('revision')??0),
-            'locked'=>BillingPeriod::where('facility_id',$facilityId)->where('year_month',$month)->first()?->isLocked()??false]);
+            'locked'=>$locked,'hasEditableChildren'=>$editable->isNotEmpty()]);
     }
 
     public function update(Request $request)

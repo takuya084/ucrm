@@ -25,6 +25,53 @@ class BillingBoardTest extends TestCase {
  }
  protected function tearDown():void {$this->travelBack();parent::tearDown();}
  private function state():array {return app(BillingBoard::class)->state($this->facility->id,'2026-07');}
+ public function test_overview_loads_guardians_in_batches_and_refreshes_only_affected_invoice_evidence(): void
+ {
+  $read = function () {
+   $overview = app(BillingWorkflow::class)->overview($this->facility->id, '2026-07', false);
+   return collect($overview['steps'][4]['tasks'])->pluck('token', 'child_id')->all();
+  };
+  DB::enableQueryLog();
+  try {
+   $before = $read();
+   $queries = collect(DB::getQueryLog())->filter(fn ($q) => preg_match('/\bfrom\s+["`]?guardians\b/i', $q['query']));
+  } finally {
+   DB::disableQueryLog();
+   DB::flushQueryLog();
+  }
+  $this->assertCount(3, $before);
+  // The month roster and the details each load their own relationship once.
+  $this->assertLessThanOrEqual(2, $queries->count());
+  $id = array_key_first($before);
+  $guardian = Child::findOrFail($id)->guardians()->firstOrFail();
+  $guardian->name = '架空配布保護者 更新後';
+  $guardian->save();
+  $after = $read();
+  $this->assertNotSame($before[$id], $after[$id]);
+  unset($before[$id], $after[$id]);
+  $this->assertSame($before, $after);
+ }
+
+ public function test_calculation_reads_the_same_closing_evidence_as_the_board_even_after_an_edit(): void
+ {
+  $workflow = app(BillingWorkflow::class);
+  $read = function () use ($workflow) {
+   $rows = $workflow->actualChildren($this->facility->id, '2026-07');
+   $this->assertSame($workflow->overview($this->facility->id, '2026-07', false)['actual_children'], $rows);
+   return collect($rows)->keyBy('child_id');
+  };
+  $ids = $this->ids();
+  $this->assertCount(3, $read());
+  $this->act('close', $ids)->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame(3, $read()->where('done', true)->count());
+  $record = UsageRecord::where('child_id', $ids[0])->sole();
+  $record->update(['check_out_time'=>null]);
+  $changed = $read();
+  $this->assertFalse($changed[$ids[0]]['done']);
+  $this->assertTrue($changed[$ids[0]]['changed']);
+  $this->assertNotEmpty($changed[$ids[0]]['issues']);
+  $this->assertSame(2, $changed->where('done', true)->count());
+ }
  public function test_next_work_distinguishes_time_gaps_from_opening_date_and_keeps_parallel_checks(): void
  {
   $this->travelTo(Carbon::parse('2026-07-31 18:00:00','Asia/Tokyo'));
@@ -403,7 +450,7 @@ class BillingBoardTest extends TestCase {
   $this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
   $paid=$invoice->fresh()->getRawOriginal();$reference=$correction->fresh()->getRawOriginal();
   foreach(range(1,2) as $attempt)$this->post('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id)->assertSessionHasNoErrors();
-  $this->assertSame($paid,$invoice->fresh()->getRawOriginal());$this->assertSame($reference,$correction->fresh()->getRawOriginal());$this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+  $this->assertSame($paid,$invoice->fresh()->getRawOriginal());$this->assertSame($reference,$correction->fresh()->getRawOriginal());$this->assertSame([],$this->foreignKeyViolations());
  }
  public function test_memo_does_not_reopen_anyone_and_a_time_change_reopens_only_its_child():void {
   $this->closeAll();$ids=$this->ids();UsageRecord::where('child_id',$ids[0])->first()->update(['memo'=>'架空の連絡メモだけを変更']);
@@ -424,7 +471,7 @@ class BillingBoardTest extends TestCase {
   $this->act('calculate',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();
   $this->assertSame($locked,BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal());$this->assertTrue(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[0]));$this->assertFalse(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[2]));
   $this->act('prepare',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();$this->assertDatabaseCount('billing_exports',2);
-  $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+  $this->assertSame([],$this->foreignKeyViolations());
  }
  public function test_hold_requires_reason_and_cannot_hide_paid_or_finalized_claims():void {
   $ids=$this->ids();$this->act('hold',[$ids[0]])->assertStatus(422);
@@ -586,6 +633,31 @@ class BillingBoardTest extends TestCase {
   try{app(\App\Services\Billing\NhifCsvExportService::class)->generateBillingCsv($this->fixture['period']);$this->fail('Omitted child was accepted.');}
   catch(\Illuminate\Validation\ValidationException $e){$this->assertInstanceOf(\App\Exceptions\BillingIssueException::class,$e);$this->assertSame('billing_detail_missing',$e->issueCode);$this->assertStringNotContainsString('billing_detail_missing',$e->getMessage());}
  }
+ public function test_monthly_clock_repair_uses_the_original_board_token_and_never_offers_paid_or_ambiguous_rows():void {
+  [$paid,$open,$both]=$this->ids();
+  $this->fixture['invoices'][0]->update(['paid_amount'=>10,'payment_status'=>'partial']);
+  UsageRecord::whereIn('child_id',[$paid,$open,$both])->update(['check_out_time'=>null]);
+  UsageRecord::where('child_id',$both)->update(['check_in_time'=>null]);
+  $record=UsageRecord::where('child_id',$open)->sole();
+  $token=collect($this->state()['rows'])->firstWhere('child_id',$open)['token'];
+  $month=route('billing.daily-records.index',['month'=>'2026-07']);
+  $this->get($month)->assertOk()->assertInertia(fn($page)=>$page->has('grouped',3)
+   ->has('timeRepairs',1)->where('timeRepairs.'.$record->id.'.field','check_out_time')
+   ->where('timeRepairs.'.$record->id.'.token',$token));
+  $url=route('billing.board.actual',$record);
+  $data=['month'=>'2026-07','child_id'=>$open,'token'=>$token,'status'=>'attended','check_in_time'=>'15:05',
+   'check_out_time'=>'17:15','shortening_reason'=>'none','billing_target'=>false,'pickup_done'=>false,
+   'dropoff_done'=>false,'repair_time'=>'check_out_time','return_to_month'=>true];
+  $record->update(['check_in_time'=>'14:15']);
+  $this->patchJson($url,$data)->assertUnprocessable();
+  $this->assertNull($record->fresh()->check_out_time);
+  $data['token']=collect($this->state()['rows'])->firstWhere('child_id',$open)['token'];
+  $this->patchJson($url,$data)->assertRedirect($month)->assertSessionHasNoErrors();
+  $this->assertSame('14:15',$record->fresh()->check_in_time);
+  $this->assertSame('17:15',$record->fresh()->check_out_time);
+  $this->get($month)->assertInertia(fn($page)=>$page->has('timeRepairs',0));
+ }
+
  public function test_single_time_repair_preserves_valid_seconds_and_ignores_unrelated_fields(): void
  {
   $child=$this->ids()[0];
@@ -660,12 +732,14 @@ class BillingBoardTest extends TestCase {
   $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
   $before=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();
   $records=UsageRecord::where('facility_id',$this->facility->id)->whereDate('date','2026-07-01')->orderBy('child_id')->get()->map(fn($r)=>$r->only(['child_id','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','memo','absent_reason','billing_context']))->all();$records[2]['check_out_time']='17:10';
-  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertOk();$this->assertSame($before,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
+  $this->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($this->facility->id,'2026-07-01')] + ['date'=>'2026-07-01','records'=>$records])->assertOk();$this->assertSame($before,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
   $after=UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal();$records[0]['check_out_time']='17:20';$records[2]['check_out_time']='17:25';
-  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertStatus(423);$this->assertSame($after,UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal());
+  $this->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($this->facility->id,'2026-07-01')] + ['date'=>'2026-07-01','records'=>$records])->assertStatus(423);$this->assertSame($after,UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal());
  }
  public function test_unfinalized_child_can_correct_its_calendar_in_a_partially_finalized_month():void {
   $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->get('/school-calendar?month=2026-07')->assertInertia(fn(\Inertia\Testing\AssertableInertia $page) => $page
+      ->where('locked', true)->where('hasEditableChildren', true));
   $other=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();$record=UsageRecord::where('child_id',$ids[2])->firstOrFail();$row=collect($this->state()['rows'])->firstWhere('child_id',$ids[2]);
   $this->patchJson('/billing/workflow/actual/'.$record->id,['month'=>'2026-07','child_id'=>$ids[2],'token'=>$row['token'],'status'=>'attended','check_in_time'=>'15:05','check_out_time'=>'17:05','pickup_done'=>true,'dropoff_done'=>true,'billing_target'=>true,'shortening_reason'=>'none','school_day'=>false])->assertRedirect()->assertSessionHasNoErrors();
   $this->assertFalse(\App\Services\SchoolDayCalendar::value($this->facility->id,$ids[2],'2026-07-01'));$this->assertSame($other,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());

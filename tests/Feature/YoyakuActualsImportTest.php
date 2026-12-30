@@ -121,7 +121,7 @@ class YoyakuActualsImportTest extends TestCase
     {
         $staff = \App\Models\User::factory()->create();
         \App\Models\Staff::create(['facility_id' => $this->facility->id, 'user_id' => $staff->id, 'name' => 'Synthetic staff', 'role' => 'admin', 'is_active' => true]);
-        $this->actingAs($staff)->postJson('/usage-records/bulk-store', ['date' => '2026-11-04', 'records' => [[
+        $this->actingAs($staff)->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($this->facility->id,'2026-11-04')] +  ['date' => '2026-11-04', 'records' => [[
             'child_id' => $this->child->id, 'status' => 'attended', 'transport_review' => ['dropoff' => 'none'],
         ]]])->assertOk();
         $this->fakeActuals([$this->row(['actual_dropoff_at' => '2026-11-04T08:00:00Z'])]);

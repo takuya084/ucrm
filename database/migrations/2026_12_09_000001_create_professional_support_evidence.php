@@ -22,7 +22,7 @@ return new class extends Migration {
         Schema::create('professional_support_sessions', function (Blueprint $table) {
             $table->id();
             $table->foreignId('usage_record_id')->unique()->constrained();
-            $table->foreignId('professional_support_plan_id')->constrained();
+            $table->foreignId('professional_support_plan_id')->constrained(indexName: 'pss_plan_fk');
             $table->foreignId('support_record_id')->constrained();
             $table->foreignId('staff_id')->nullable()->constrained()->nullOnDelete();
             $table->string('claim_choice', 8)->default('auto');

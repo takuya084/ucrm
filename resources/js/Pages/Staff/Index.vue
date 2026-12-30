@@ -50,7 +50,7 @@ const destroy = (staff) => {
             >＋ 職員追加</Link>
           </div>
 
-          <div v-if="staffMembers.length > 0" class="workspace-table-scroll overflow-x-auto" tabindex="0" role="region" aria-label="横スクロールできる一覧"><table class="w-full text-sm">
+          <div v-if="staffMembers.length > 0" class="workspace-table-scroll overflow-x-auto" tabindex="0" role="region" aria-label="職員一覧"><table class="people-list w-full text-sm">
             <thead>
               <tr class="border-b text-left text-gray-500">
                 <th class="pb-2 font-medium">氏名</th>
@@ -65,12 +65,12 @@ const destroy = (staff) => {
               <tr v-for="member in staffMembers" :key="member.id" class="hover:bg-gray-50">
                 <td class="py-3 pr-4 font-medium text-gray-900">{{ member.name }}</td>
                 <td class="py-3 pr-4 text-gray-500">{{ member.user?.email ?? '—' }}</td>
-                <td class="py-3 pr-4">
+                <td data-label="役割" class="py-3 pr-4">
                   <span :class="['px-2 py-1 rounded-full text-xs font-medium', ROLE_COLORS[member.role] ?? 'bg-gray-100 text-gray-600']">
                     {{ roleLabels[member.role] ?? member.role }}
                   </span>
                 </td>
-                <td class="py-3 pr-4">
+                <td data-label="保有資格" class="py-3 pr-4">
                   <div v-if="member.qualifications?.length" class="flex flex-wrap gap-1">
                     <span v-for="q in member.qualifications" :key="q.id"
                       :class="['px-1.5 py-0.5 rounded-md text-[10px] border font-medium',
@@ -80,7 +80,7 @@ const destroy = (staff) => {
                   </div>
                   <span v-else class="text-gray-300 text-xs">—</span>
                 </td>
-                <td class="py-3 pr-4">
+                <td data-label="ステータス" class="py-3 pr-4">
                   <span :class="['px-2 py-1 rounded-full text-xs font-medium', member.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400']">
                     {{ member.is_active ? '有効' : '無効' }}
                   </span>

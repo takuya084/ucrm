@@ -81,7 +81,7 @@ const submitImport = () => {
   <BreezeAuthenticatedLayout>
     <template #header>
       <div class="flex items-center gap-4">
-        <Link :href="route('billing.index')" class="text-gray-400 hover:text-gray-600 text-sm">
+        <Link :href="route('billing.index')" class="text-primary-900 underline underline-offset-4 hover:text-primary-800 text-sm font-medium">
           ← 請求管理
         </Link>
         <h2 class="font-semibold text-xl text-gray-800">加算・減算設定</h2>
@@ -109,7 +109,7 @@ const submitImport = () => {
             ※ (service_code, valid_from) が一致するレコードは上書き更新。それ以外は新規登録。
           </p>
           <div class="flex items-center gap-3">
-            <input type="file" accept=".csv,.txt" @change="onImportFile" class="text-sm" />
+            <input aria-label="サービスコードの取込ファイル" type="file" accept=".csv,.txt" @change="onImportFile" class="text-sm" />
             <button @click="submitImport" :disabled="importing || !importFile"
               class="px-4 py-1.5 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50">
               {{ importing ? '取込中...' : '取込実行' }}

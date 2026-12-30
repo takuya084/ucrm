@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -11,7 +12,7 @@ const props = defineProps({
   insights:   Object,  // 対象期間の支援記録・連絡帳の集計
 })
 
-const today = new Date().toISOString().slice(0, 10)
+const today = japanDate()
 
 const form = reactive({
   monitoring_date:     today,

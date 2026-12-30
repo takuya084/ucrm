@@ -4,13 +4,15 @@ import {findingCount,matchingGroup,stageTotal} from '@/billing/coach.mjs'
 import BillingSign from './BillingSign.vue'
 import {groupTitle,listedAtSource} from '@/billing/indicators.mjs'
 import {computed,ref} from 'vue'
-const props=defineProps({tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean,visiblePartnerTasks:Map})
+const props=defineProps({deadline:String,tip:Object,work:Object,guide:Object,disabled:Boolean,groupTask:Object,showGroup:Boolean,canReviewHousehold:Boolean,visiblePartnerTasks:Map})
 const emit=defineEmits(['begin','visit','household'])
 const copy=computed(()=>props.guide.ui.worklist)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
 const primary=computed(()=>matchingGroup(props.work,props.tip?.action))
 // The first action owns its whole group, including all other affected children.
-const covered=item=>item===primary.value || listedAtSource(item,props.visiblePartnerTasks)
+// Held records already have a dedicated filter and an individual reason in the ledger.
+const held=item=>item.stage==='actual'&&!item.blocks&&item.action?.task?.key==='held'
+const covered=item=>item===primary.value || held(item) || listedAtSource(item,props.visiblePartnerTasks)
 const summary=computed(()=>stageTotal(props.work))
 const sections=computed(()=>[
  ['blocking',props.work.blocking.filter(i=>!covered(i))],
@@ -34,7 +36,7 @@ const subject=item=>findingCount(item)
 </script>
 <template>
  <section v-if="work" id="stage-findings" tabindex="-1" class="worklist" data-testid="billing-worklist" :aria-label="w('advisory')">
-  <p v-if="summary" data-testid="finding-total" class="text-sm font-medium text-slate-700" role="status">{{summary}}</p>
+  <p v-if="summary" data-testid="finding-total" :class="{'sr-only':work.blocking.length+work.advisory.filter(item=>!held(item)).length+work.waiting.length<=1}" class="text-sm font-medium text-slate-700" role="status">{{summary}}</p>
   <div class="priority">
    <slot :primary="primary"/>
    <template v-if="primary && (primary.children.length>1||primary.count>1)">
@@ -49,13 +51,13 @@ const subject=item=>findingCount(item)
     <span v-else>{{child.name}}</span>
    </li>
   </ul>
-  <p v-if="showGroup&&groupTask?.due" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
+  <p v-if="showGroup&&groupTask?.due&&groupTask.due!==deadline" :class="groupTask.urgent?'font-semibold text-red-900':'text-sm'">{{guide.ui.plan_due}} {{groupTask.due}}</p>
   <div v-for="[key,list] in sections" :key="key" class="group" :data-section="key">
    <h3 :class="key==='blocking'?'blockers':'sr-only'">{{w(key)}}</h3>
    <ul>
     <li v-for="item in list" :key="item.key" :data-scope="item.scope">
-     <span class="chip" :data-status="item.status"><BillingSign v-if="['fix','waiting'].includes(item.status)" :kind="item.status"/><span :class="{'sr-only':item.status==='fix'}">{{w('status.'+item.status)}}</span></span>
-     <span class="title">{{groupTitle(item)}}<span v-if="item.due" class="ml-2 text-red-900">{{guide.ui.plan_due}} {{item.due}}</span></span>
+     <span class="chip" :data-status="item.status"><BillingSign v-if="['fix','confirm','system','waiting'].includes(item.status)" :kind="item.status==='confirm'?'human':item.status"/><span :class="{'sr-only':item.status==='fix'}">{{w('status.'+item.status)}}</span></span>
+     <span class="title">{{groupTitle(item)}}<span v-if="item.due&&item.due!==deadline" class="ml-2 text-red-900">{{guide.ui.plan_due}} {{item.due}}</span></span>
      <span class="subject">
       <button v-if="item.children.length>3 || (item.children.length>1 && item.children.some(c=>c.task))" :aria-label="item.title+'　'+subject(item)" type="button" class="link" :aria-expanded="openKey===item.key" @click="openKey=openKey===item.key?null:item.key">{{subject(item)}}</button>
       <template v-else>{{item.subject}}<span v-if="item.children.length&&item.count>1">{{findingCount(item)}}</span></template>
@@ -75,14 +77,28 @@ const subject=item=>findingCount(item)
 .priority :deep([data-testid=coach]) {flex:1 1 20rem;border:0}
 .priority>.link {min-height:44px}
 .priority:empty {display:none}
+@media(max-width:639px){
+ .priority {column-gap:.5rem;row-gap:0}
+ .priority :deep([data-testid=coach]) {flex-basis:14rem}
+}
 .group>ul>li:has(.act) {min-height:44px}
 .group>ul>li {min-height:44px}
 .group>ul>li>.act {grid-column:4}
 .children .link {min-height:44px}
 .group>ul>li>.children {padding:0}
-@media (max-width:639px){.group>ul>li>.act{grid-column:2}}
 
-.worklist{display:grid;gap:.375rem}
+
+.worklist{display:grid;align-items:center;gap:.125rem .875rem;container-type:inline-size}
+@media(min-width:1100px){
+ .worklist:has(>[data-testid=finding-total]:not(.sr-only)):has(>.priority [data-testid=coach]) {grid-template-columns:auto minmax(0,1fr)}
+ .worklist> :not(.priority,[data-testid=finding-total]) {grid-column:1/-1}
+}
+@container(min-width:970px){
+ .group:not([data-section=blocking])>ul {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.25rem}
+ .group:not([data-section=blocking])>ul>li {padding-inline:0;gap:.25rem .5rem}
+ .group>ul>li:only-child,.group>ul>li:has(ul.children){grid-column:1/-1}
+ .group>ul>li>.act,.group>ul>li>.subject {max-width:12rem;white-space:normal;overflow-wrap:anywhere}
+}
 .group h3{font-size:.8125rem;font-weight:600;color:#475569;padding:0 .25rem .25rem}
 .group .blockers {color:var(--bill-error)}
 .group>ul{border-top:1px solid #e2e8f0;background:#fff}
@@ -102,8 +118,22 @@ const subject=item=>findingCount(item)
 .children{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.25rem 1rem;padding:.25rem 0 .25rem 2.5rem}
 
 @media (max-width:639px){
- .group>ul>li{grid-template-columns:auto minmax(0,1fr)}
- .subject{grid-column:2;justify-content:flex-start}
- .act{grid-column:1/-1;justify-self:start}
+ .group>ul>li{grid-template-columns:auto minmax(0,1fr) auto;gap:0 .375rem;padding:.125rem 0}
+ .subject{grid-column:3;justify-content:flex-end;max-width:8rem;overflow-wrap:anywhere}
+ .group>ul>li:has(.act)>.subject {grid-column:2;grid-row:2;justify-content:flex-start;max-width:none}
+ .group>ul>li>.act{grid-column:3;grid-row:1/3;max-width:7rem}
+ .subject button{min-height:44px}
+ .chip{padding-inline:.25rem}
+}
+@media(max-width:639px){
+ .priority:has(>.link) {display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .priority:has(>.link) :deep([data-testid=coach]) {display:contents}
+ .priority:has(>.link) :deep([data-testid=coach] p) {grid-column:1/-1}
+ .priority:has(>.link) :deep([data-testid=coach] button) {justify-self:start}
+}
+@media(min-width:375px) and (max-width:639px){
+ .group>ul>li:has(.act) {grid-template-columns:auto minmax(0,1fr) auto minmax(0,7.75rem);gap:.25rem}
+ .group>ul>li:has(.act)>.subject {grid-column:3;grid-row:1;max-width:6rem}
+ .group>ul>li>.act {grid-column:4;grid-row:1;max-width:none;padding:.125rem;line-height:1.4}
 }
 </style>

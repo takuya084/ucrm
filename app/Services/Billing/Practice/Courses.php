@@ -145,7 +145,7 @@ final class Courses
             'review' => [4,0,'総合チェック',$statement,'実績・受給者証　登録あり ／ 総費用額 '.$money($total).' ／ 給付 '.$money($public).' ／ 負担 '.$money($share),
                 [],'総合チェック確認済み','給付分と負担分の合計を照合します。まだ提出データは作成されません。'],
             'prepare' => [4,1,$t('ui_e540762a27'),$statement,'提出対象 1名 ／ 総合チェック済み ／ 未確定',[],
-                '確定・提出控え作成済み','対象児童の請求が確定します。ZIP作成と送信は別の手続きです。'],
+                '確定済み・ZIP作成済み','対象児童の請求が確定します。ZIP作成と送信は別の手続きです。'],
             'sent' => [4,2,$t('ui_2980656b4d'),['電子請求　送信控え',['処理','日付','送信ファイル'],[
                 ['作成',$next.'-05',$zip],['送信',$day($next.'-06'),$zip]]],'確定済み ／ 送信記録なし',
                 [$date($day($next.'-06')),[$t('ui_f9644a4437'),['L-01.zip','L-02.zip'],$zip]],'送信記録あり','控えのファイル名と送信日を照合します。受付結果はまだ未確認です。'],
@@ -204,11 +204,13 @@ final class Courses
             6=>['受付完了','未作成','未配布'],
             7=>[$money($share),$money($key==='guardian_correction' ? $share : $paid),'対象なし'],
             8=>[$money($public),'未照合','未記録'],
-            9=>['入金済み','通知書作成済み','未配布'],
+            9=>['記録済','作成可','記録前'],
         };
         $after = match($id) {
-            'attendance','arrival','departure'=>[$column=>count($ledger).'日分登録済み'],
-            'grant'=>[1=>$money($public),2=>'入金済み'],
+            'attendance','arrival','departure'=>[$column=>PracticeComparison::month(compact('id','paper','fields'),true)[$column]],
+            'grant'=>[1=>$money($public),2=>'記録済'],
+            'prepare'=>[1=>'確定済',2=>'送信前'],
+            'proxy'=>[1=>'交付済',2=>'配布済'],
             'reject'=>[1=>'受付エラー',2=>'訂正待ち'],
             default=>[$column=>$result],
         };
