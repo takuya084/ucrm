@@ -3056,6 +3056,64 @@ test('practice lab pairs the same day and amount without treating guidance as a 
   expect(writes).toHaveLength(3)
 })
 
+test('manual explains each operation inline and searches all permitted steps', async ({page}) => {
+  await login(page)
+  await visit(page, '/manual?month=2026-11', '操作マニュアル')
+  const manual = page.locator('.manual')
+  const body = manual.locator('section.active')
+  const pick = async (key, title) => {
+    const mobile = manual.getByRole('combobox', {name:'操作を選ぶ'})
+    if (await mobile.isVisible()) await mobile.selectOption(key)
+    else await manual.locator('.topics').getByRole('button', {name:title}).press('Enter')
+    await expect(body.getByRole('heading', {level:2})).toContainText(title)
+  }
+  await expect(body).toContainText('朝の確認から記録まで')
+  await pick('attendance', '出欠・来所・退所を記録する')
+  await expect(body).toContainText('この日の利用予定を保存')
+  await expect(body).toContainText('15:30')
+  await expect(body).toContainText('保存完了')
+  const search = manual.getByRole('searchbox')
+  await search.fill('受付結果 1/2')
+  await expect(body).toContainText('結果を照合')
+  await expect(body).toContainText('2/2名 受付済')
+  await expect(body.getByRole('link')).toHaveAttribute('href', /month=2026-11.*resume_stage=acceptance/)
+  await manual.getByRole('button', {name:'解除',exact:true}).click()
+  await expect(search).toBeFocused()
+  await expect(body).toContainText('受付結果の確認')
+  await pick('guardian_payment', '保護者の入金')
+  await expect(body).toContainText('入力は1000')
+  await search.fill('対象のない用語')
+  await expect(manual).toContainText('該当する手順がありません')
+  await expect(body).toHaveCount(0)
+  for (const group of ['日々の業務','児童・支援計画','月ごとの請求','練習・保留・訂正','運営・設定']) {
+    await manual.getByRole('button', {name:group, exact:true}).click()
+    const keys = await manual.locator('.picker option').evaluateAll(nodes => nodes.map(n => n.value))
+    if (group === '月ごとの請求') expect(keys).toHaveLength(9)
+    for (const [index,key] of keys.entries()) {
+      if (await manual.locator('.picker').isVisible()) await manual.locator('.picker').selectOption(key)
+      else await manual.locator('.topics button').nth(index).click()
+      await expect(manual.locator('.picker')).toHaveValue(key)
+      expect(await body.locator('ol > li').count()).toBeGreaterThanOrEqual(3)
+      await expect(body.getByRole('heading', {name:'完了の確認'})).toBeVisible()
+      await expect(body.getByRole('link')).toHaveAttribute('href', /.+/)
+      expect(await manual.evaluate(el => el.scrollWidth - el.clientWidth), key).toBeLessThanOrEqual(1)
+    }
+  }
+})
+
+test('manual keeps privileged topics out of staff search and stage shortcuts', async ({page}) => {
+  await login(page, 'staff')
+  await visit(page, '/manual?stage=acceptance&from=practice', '操作マニュアル')
+  const manual = page.locator('.manual')
+  await expect(manual.locator('section')).toContainText('朝の確認から記録まで')
+  await expect(manual).not.toContainText('月ごとの請求')
+  for (const term of ['請求ボード', '受付結果', '職員追加', '受給者証を登録']) {
+    await manual.getByRole('searchbox').fill(term)
+    await expect(manual).toContainText('該当する手順がありません')
+    await expect(manual.getByRole('link')).toHaveCount(0)
+  }
+})
+
 test('manual opens the selected stage and the month exercise retains pending receipts separately',async({page})=>{
   test.setTimeout(120000)
   await enterLab(page)
