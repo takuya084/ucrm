@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import DateTimeInput from '@/Components/DateTimeInput.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head } from '@inertiajs/vue3'
@@ -31,15 +32,24 @@ const COMMITTEE_CATEGORY = { committee: '委員会', training: '研修' }
 
 const committeeForm = reactive({
   type: 'abuse_prevention', category: 'committee',
-  held_at: new Date().toISOString().slice(0, 10),
+  held_at: japanDate(),
   attendees: '', minutes: '',
 })
 const showCommitteeForm = ref(false)
+let defaultDate = committeeForm.held_at
+function toggleCommittee() {
+  if (!showCommitteeForm.value && committeeForm.held_at === defaultDate) {
+    defaultDate = japanDate()
+    committeeForm.held_at = defaultDate
+  }
+  showCommitteeForm.value = !showCommitteeForm.value
+}
 
 const storeCommittee = () => {
   router.post(route('operation-records.committees.store'), committeeForm, {
     onSuccess: () => {
       showCommitteeForm.value = false
+      committeeForm.held_at = defaultDate
       committeeForm.attendees = ''
       committeeForm.minutes = ''
     },
@@ -181,7 +191,7 @@ const labelClass = 'block text-xs font-medium text-gray-600 mb-1'
           <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
             <div class="px-5 py-3 border-b bg-gray-50 flex items-center justify-between">
               <h3 class="text-sm font-semibold text-gray-700">実施記録</h3>
-              <button @click="showCommitteeForm = !showCommitteeForm"
+              <button @click="toggleCommittee"
                 class="text-xs px-3 py-1 bg-primary-500 text-white rounded-md hover:bg-primary-600">
                 {{ showCommitteeForm ? '閉じる' : '＋ 記録を追加' }}
               </button>

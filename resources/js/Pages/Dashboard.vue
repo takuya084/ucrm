@@ -37,6 +37,7 @@ const props = defineProps({
   officeTasks: { type: Array, default: () => [] },
 })
 
+const calendarHref = computed(() => route('school-calendar.index', { month: props.date.slice(0, 7) }))
 const officePriority = computed(() => props.officeTasks.filter(task => task.key !== 'invoices').reduce((count, task) => count + task.rows.length, 0))
 const orderedOfficeTasks = computed(() => [...props.officeTasks].sort((left, right) => Number(left.key === 'invoices') - Number(right.key === 'invoices')))
 const officeRoutes = { invoices: 'billing.invoices.index', returns: 'billing.returns.index', claims: 'billing.error-claims.index' }
@@ -65,9 +66,9 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
           <h2 class="font-semibold text-xl text-gray-800">今日の業務</h2>
         </div>
         <nav v-if="canManage" aria-label="担当別の業務" class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-          <a href="#staff-work" class="workspace-jump workspace-jump-staff">職員の確認事項</a>
-          <a href="#management-work" class="workspace-jump workspace-jump-management">管理者・児発管の確認事項</a>
-          <a href="#office-work" class="workspace-jump workspace-jump-office">事務の確認事項</a>
+          <a href="#staff-work" class="workspace-jump" data-work-area="staff">職員の確認事項</a>
+          <a href="#management-work" class="workspace-jump" data-work-area="management">管理者・児発管の確認事項</a>
+          <a href="#office-work" class="workspace-jump" data-work-area="office">事務の確認事項</a>
         </nav>
       </div>
     </template>
@@ -83,11 +84,11 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
         <SetupChecklist v-if="canManage" :storage-key="'setup:'+($page.props.auth.facility?.id ?? '')+':'+$page.props.auth.user.id" :items="[
           ...($page.props.auth.staff_role === 'admin' ? [{key:'facility',label:'事業所・予約連携を設定',href:route('facility.edit')}] : []),
           {key:'children',label:'児童・受給者証を登録',href:route('children.index')},
-          {key:'school',label:'学校日を設定',href:route('school-calendar.index',{month:date.slice(0,7)})},
+          {key:'school',label:'学校日・休業日設定',href:calendarHref},
           {key:'attendance',label:'今日の出欠を記録',href:route('usage-records.index',{date})}
         ]" />
 
-        <section id="staff-work" aria-labelledby="staff-heading" class="workspace-role-area workspace-role-staff">
+        <section id="staff-work" aria-labelledby="staff-heading" data-work-area="staff" class="workspace-role-area">
           <div class="workspace-role-header"><h3 id="staff-heading" class="workspace-section-title">職員の確認事項</h3></div>
           <div class="space-y-6 p-4">
         <DailyWorkBoard :work="dailyWork" :date="date" :calendar-today="calendarToday"
@@ -121,8 +122,11 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
           </div>
         </section>
 
-        <section v-if="canManage" id="management-work" aria-labelledby="management-heading" class="workspace-role-area workspace-role-management scroll-mt-4">
-          <div class="workspace-role-header"><h3 id="management-heading" class="workspace-section-title">管理者・児発管の確認事項</h3></div>
+        <section v-if="canManage" id="management-work" aria-labelledby="management-heading" data-work-area="management" class="workspace-role-area scroll-mt-4">
+          <div class="workspace-role-header">
+            <h3 id="management-heading" class="workspace-section-title">管理者・児発管の確認事項</h3>
+            <Link :href="calendarHref" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary-800 underline underline-offset-4">学校日・休業日設定</Link>
+          </div>
           <div class="space-y-6 p-4">
             <!-- アラートセクション -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -266,7 +270,7 @@ const billingMonthLabel = computed(() => props.billingMonth ? `${Number(props.bi
           </div>
         </section>
 
-        <section v-if="canManage" id="office-work" aria-labelledby="office-heading" class="workspace-role-area workspace-role-office scroll-mt-4">
+        <section v-if="canManage" id="office-work" aria-labelledby="office-heading" data-work-area="office" class="workspace-role-area scroll-mt-4">
           <div class="workspace-role-header"><h3 id="office-heading" class="workspace-section-title">事務の確認事項</h3><span class="text-sm">請求・集金</span></div>
           <div class="space-y-3 p-4">
             <!-- 前月分 請求ボードの「いまやること」 -->

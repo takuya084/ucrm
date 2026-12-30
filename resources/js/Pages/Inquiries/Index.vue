@@ -50,15 +50,15 @@ const STATUS_COLOR = {
         <!-- フィルター -->
         <div class="bg-white border border-gray-200 rounded-lg p-4 flex flex-wrap gap-3 items-end">
           <div>
-            <label class="block text-xs text-gray-500 mb-1">ステータス</label>
-            <select v-model="filterStatus" @change="applyFilters" class="border border-gray-300 rounded-md px-2 py-1.5 text-sm">
+            <label for="inquiry-Status" class="block text-xs text-gray-500 mb-1">ステータス</label>
+            <select id="inquiry-Status" v-model="filterStatus" @change="applyFilters" class="border border-gray-300 rounded-md px-2 py-1.5 text-sm">
               <option value="">すべて</option>
               <option v-for="(label, val) in statusLabels" :key="val" :value="val">{{ label }}</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs text-gray-500 mb-1">カテゴリ</label>
-            <select v-model="filterCategory" @change="applyFilters" class="border border-gray-300 rounded-md px-2 py-1.5 text-sm">
+            <label for="inquiry-Category" class="block text-xs text-gray-500 mb-1">カテゴリ</label>
+            <select id="inquiry-Category" v-model="filterCategory" @change="applyFilters" class="border border-gray-300 rounded-md px-2 py-1.5 text-sm">
               <option value="">すべて</option>
               <option v-for="(label, val) in categoryLabels" :key="val" :value="val">{{ label }}</option>
             </select>

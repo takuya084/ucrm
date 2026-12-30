@@ -199,7 +199,7 @@ final class PracticeLab
             $num=$i+1;
             $status = match (true) {
                 !isset($stages[$num]) => $num===3 && $key==='ordinary' ? 'none' : 'outside',
-                $stages[$num] < $at => 'complete',
+                $stages[$num] < $at || ($stages[$num] === $at && $run['review'] && $step['id']!=='calculate') => 'complete',
                 $step['stage'] !== $num => 'upcoming',
                 $step['issue'] && !$run['review'] => 'problem',
                 default => 'active',

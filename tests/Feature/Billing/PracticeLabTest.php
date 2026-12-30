@@ -276,7 +276,7 @@ class PracticeLabTest extends TestCase
             $activity=Courses::activity('attendance',$i);
             $cmd=['step'=>$id,'child'=>'sora','stage'=>1,'period'=>'2026-07','course'=>'attendance'];
             $saved=$this->send(['version'=>$data['version'],'op'=>'submit','values'=>array_column($activity['fields'],2)]+$cmd);
-            $this->assertSame(['3日分登録済み',$i===0?'7/6 未登録':'3日分登録済み',$i<2?'7/7 未登録':'3日分登録済み',
+            $this->assertSame(['3日分登録済み',$i===0?'7/6 未登録':'14:15〜15:00',$i<2?'7/7 未登録':'17:00〜17:30',
                 '開始前に照合済み','開始前に確認済み','未締め'],$saved['lesson']['context']);
             $this->assertSame('review',$saved['lesson']['route'][$i]['state']);
             $this->assertSame('later',$saved['lesson']['route'][3]['state']);
@@ -340,7 +340,7 @@ class PracticeLabTest extends TestCase
             $prepare=function($id) use($submit){
                 $submit($id,'inspect','2');
                 $submit($id,'finalize');
-                $submit($id,'file');
+                $submit($id,'file',null,422);
             };
             foreach ($ids as $id) $prepare($id);
             $advance();
@@ -363,7 +363,7 @@ class PracticeLabTest extends TestCase
                 $submit('p5','recalc');
                 $submit('p5','recheck','2');
                 $submit('p5','refinal');
-                $submit('p5','refile');
+                $submit('p5','refile',null,422);
                 $advance();
                 $submit('p5','resend','R-p5.zip');
                 $submit('p5','again','2026-09-15');
@@ -501,5 +501,54 @@ class PracticeLabTest extends TestCase
             $data=$this->send($cmd);
         }
         $this->fail('Missing import stage');
+    }
+
+    public function test_board_month_keeps_holds_separate_and_uses_the_current_stages_without_billing_writes(): void
+    {
+        $this->get('/manual')->assertOk()->assertInertia(fn ($page)=>$page->component('Manual')->has('stages',9));
+        $this->get('/billing/my-experience')->assertOk()->assertInertia(fn ($page)=>$page->has('flowGuide.ui.stage_short',9));
+        $writes=[];
+        DB::listen(function($event) use (&$writes) {
+            if (!preg_match('/^\s*select\b/i',$event->sql)) $writes[]=$event->sql;
+        });
+        Http::fake();
+        $course='board_month';
+        $data=$this->send(['op'=>'start','course'=>$course,'version'=>$this->read()['version']]);
+        $this->assertSame(\App\Services\Billing\BillingFlow::STAGES,array_column($data['office']['flow'],'key'));
+        $submit=function($stage,$step,$child='group',$values=[],$status=200)use(&$data,$course){
+            $cmd=compact('course','child','stage','step','values')+['op'=>'submit','version'=>$data['version'],'period'=>'2026-11'];
+            $answer=$this->send($cmd,$status);
+            if ($status===200) $data=$answer;
+        };
+        $submit(2,'calc','group',[],422);
+        $this->assertSame(2,$data['office']['flow'][2]['total']);
+        $submit(1,'close');
+        $submit(2,'calc');
+        $submit(3,'household','group',['wait']);
+        $submit(4,'finalize','group',['yes',''],422);
+        $submit(4,'finalize','group',['yes','上限管理の確認待ち']);
+        $this->assertTrue($data['office']['held']);
+        $this->assertSame(0,$data['office']['flow'][3]['done']);
+        $submit(4,'send','group',['2026-12-07','10月分.zip'],422);
+        $submit(4,'send','group',['2026-12-07','11月分.zip']);
+        $submit(5,'accept','c',['2026-12-08','accepted'],422);
+        $submit(5,'accept','b',['2026-12-08','accepted']);
+        $data=$this->send(['op'=>'resume','course'=>$course,'version'=>$this->read()['version']]);
+        $this->assertSame(1,$data['office']['flow'][4]['done']);
+        $submit(5,'accept','a',['2026-12-08','accepted']);
+        $submit(6,'invoice');
+        $submit(6,'deliver','group',['2026-12-11']);
+        $submit(7,'paid','a',['604','2026-12-18'],422);
+        $submit(8,'grant','a',['2027-01-15','13176']);
+        $submit(9,'notify','group',['2027-01-18'],422);
+        $submit(8,'grant','b',['2027-01-15','5436']);
+        $submit(9,'notify','group',['2027-01-18']);
+        $this->assertFalse($data['office']['finished']);
+        $submit(7,'paid','a',['1464','2026-12-18']);
+        $submit(7,'paid','b',['604','2026-12-18']);
+        $this->assertTrue($data['office']['finished']);
+        $this->assertSame([2,2,0,2,2,2,2,2,2],array_column($data['office']['flow'],'done'));
+        $this->assertSame([],$writes);
+        Http::assertNothingSent();
     }
 }

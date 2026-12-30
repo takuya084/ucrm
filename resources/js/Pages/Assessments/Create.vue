@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -18,7 +19,7 @@ const FIVE_DOMAINS = [
 ]
 
 const form = reactive({
-  assessed_at:        new Date().toISOString().slice(0, 10),
+  assessed_at:        japanDate(),
   physical_condition: '',
   living_environment: '',
   child_intention:    '',

@@ -59,7 +59,7 @@ const remove = (activity) => {
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-xl font-semibold">療育予定・年間行事</h2>
-        <Link :href="route('dashboard', { date }) + '#activity-preparation'" class="text-sm text-primary-700 underline">業務内容確認へ戻る</Link>
+        <Link :href="route('dashboard', { date }) + '#activity-preparation'" class="text-sm text-primary-700 underline">今日の業務へ戻る</Link>
       </div>
     </template>
 

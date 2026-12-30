@@ -22,6 +22,21 @@
   .workspace-shell .workspace-brand {display:flex;align-items:center;justify-content:center;gap:10px;padding:22px 8px;border:0}
   .hug-logo {width:54px}
   .workspace-shell .workspace-sidebar {border-color:var(--line);box-shadow:none;background:var(--paper) var(--grain)}
+  /* Greens sampled from picturebook/walk.webp. The same tints follow each area
+     from the dashboard shortcuts and section headings to the destination. */
+  [data-work-area="staff"]      {--dino-green:#8ac799;--heading-mix:36%}
+  [data-work-area="management"] {--dino-green:#adc99f;--heading-mix:60%}
+  [data-work-area="office"]     {--dino-green:#6e958e;--heading-mix:48%}
+  [data-work-area] {
+    --workspace-section-accent:color-mix(in srgb,var(--dino-green) 28%,#092c21);
+    --workspace-role-border:color-mix(in srgb,var(--dino-green) 72%,white);
+    --workspace-role-heading:color-mix(in srgb,var(--dino-green) var(--heading-mix),white);
+    --workspace-role-surface:color-mix(in srgb,var(--dino-green) 9%,white);
+  }
+  .workspace-shell[data-work-area] .workspace-page-header {
+    background-color:var(--workspace-role-heading);
+    border-color:var(--workspace-role-border);
+  }
   .workspace-shell .hug-nav {padding:0 14px 24px}
   .workspace-shell .hug-nav details {margin-top:9px}
   .workspace-shell .workspace-nav-heading {color:var(--ink);font-size:.94rem;letter-spacing:0;padding:7px 6px;margin:0;gap:10px}
@@ -33,7 +48,7 @@
   details[open]>.workspace-nav-heading::after {transform:rotate(45deg)}
   .workspace-shell .hug-nav a {color:#415a52;line-height:1.55;border:0;padding:10px 8px 10px 21px;border-radius:14px}
   .workspace-shell .hug-nav a:hover {background:#f2f7ef}
-  .workspace-shell nav.hug-nav a[aria-current] {background:var(--mint);color:#105737;box-shadow:inset 4px 0 #267951}
+  .workspace-shell nav.hug-nav a[aria-current] {background:var(--workspace-role-heading,var(--mint));color:var(--workspace-section-accent,#105737);box-shadow:inset 4px 0 var(--workspace-section-accent,#267951)}
   .workspace-shell .workspace-accountbar {color:#446357;border-color:var(--line);min-height:60px}
   .workspace-accountbar button[aria-controls] {white-space:nowrap}
   .workspace-accountbar>div:first-child {display:flex;gap:10px;align-items:center}
@@ -64,8 +79,8 @@
   .hug-hero time {color:#285943;font-size:.96rem;font-weight:700;letter-spacing:.05em}
   .workspace-shell .workspace-page-header .hug-hero h2 {font-size:clamp(1.9rem,2.6vw,2.45rem);margin:2px 0 18px;letter-spacing:.06em}
   .hug-hero nav {gap:8px;max-width:64%;font-size:.85rem}
-  .hug-hero a.workspace-jump {background:#fffef7;color:#18543d;border-radius:24px;padding:8px 13px;font-weight:bold}
-  .hug-hero a.workspace-jump:hover {background:var(--forest);color:white}
+  .hug-hero a.workspace-jump {background:var(--workspace-role-heading);color:var(--workspace-section-accent);border:1px solid var(--workspace-role-border);border-radius:24px;padding:8px 13px;font-weight:bold}
+  .hug-hero a.workspace-jump:hover {background:var(--workspace-section-accent);color:white}
   .workspace-shell .workspace-steps a {
     padding:16px;gap:14px;background:white;box-shadow:0 3px #dce9dd;
     border:1.5px solid #ccdfd1;border-radius:20px;color:#286748;
@@ -73,8 +88,6 @@
   .workspace-shell .workspace-steps a:hover {border-color:var(--leaf);background:#fcfff7}
   .workspace-shell .workspace-steps strong {font-size:1.03rem;text-wrap:balance;color:var(--ink)}
   .workspace-steps .task-art {width:58px;height:auto;align-self:center;flex:none}
-  .workspace-shell .workspace-role-staff {--workspace-section-accent:#176049;--workspace-role-border:#c6e1cd;--workspace-role-heading:#def1de;--workspace-role-surface:#f9fdf8}
-  .workspace-shell .workspace-role-management {--workspace-section-accent:#943d2d;--workspace-role-border:#f3d6c8;--workspace-role-heading:#ffe8da;--workspace-role-surface:#fffaf7}
   .workspace-shell .workspace-role-area {border-radius:22px}
   .workspace-shell .workspace-role-header {padding-inline:22px}
   .workspace-shell:not(.billing-ui) main :is(.workspace-card,.bg-white.border-gray-200,.bg-white.border.rounded-xl):not([role=alert],[class*="border-red"],[class*="border-amber"],[class*="border-l-"]) {border-color:var(--line);border-radius:17px;box-shadow:none}
@@ -95,14 +108,6 @@
     --bill-action:#176049;--bill-ink:var(--ink);--bill-radius:12px;
     --bill-line:var(--line);--bill-soft:#f0f6f1;--bill-muted:#4e635a;
   }
-  .billing-ui .billing-flow .stage-list {border:0;background:transparent;overflow:visible;gap:5px}
-  .billing-ui .billing-flow .stage-list li {border:0;min-width:0}
-  .billing-ui .billing-flow .stage-list button.stage {border:1.5px solid var(--line);padding:8px 6px;border-radius:12px;background:white;overflow-wrap:anywhere}
-  .billing-ui .billing-flow .stage-list .stage[aria-pressed=true] {color:#0c583d;background:#e1f4e3;border-color:#217652;box-shadow:inset 0 -3px #217652}
-  .billing-ui .billing-flow .stage-list .stage:hover {border-color:#46956e}
-  .billing-ui .stage .hug-number {display:inline-grid;place-items:center;width:1.55em;height:1.55em;background:#edf3ee;color:#3d594f;font-weight:800;border-radius:50%;margin-bottom:3px}
-  .billing-ui .stage[aria-pressed=true] .hug-number {background:var(--forest);color:white}
-  .billing-ui .stage .font-medium {font-weight:700}
   .workspace-shell.lab [data-testid=course-list] .group>div:first-child {margin-bottom:10px}
   .workspace-shell.lab [data-testid=course-list] .group>div:first-child>span:first-child {display:grid;place-items:center;width:32px;height:32px;color:white;background:#126649;border-radius:50%;font-weight:bold}
   .workspace-shell.lab [data-testid=course-list] .group h3 {margin:0;font-weight:700;font-size:1.05rem;color:var(--ink)}

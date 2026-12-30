@@ -81,7 +81,7 @@ const submitImport = () => {
   <BreezeAuthenticatedLayout>
     <template #header>
       <div class="flex items-center gap-4">
-        <Link :href="route('billing.index')" class="text-gray-400 hover:text-gray-600 text-sm">
+        <Link :href="route('billing.index')" class="text-primary-900 underline underline-offset-4 hover:text-primary-800 text-sm font-medium">
           ← 請求管理
         </Link>
         <h2 class="font-semibold text-xl text-gray-800">加算・減算設定</h2>

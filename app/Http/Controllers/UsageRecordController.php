@@ -20,7 +20,7 @@ class UsageRecordController extends Controller
         $dayOfWeek  = $this->getDayOfWeek($date);
         $facilityId = $this->facilityId();
 
-        ['rows' => $rows, 'dataSource' => $dataSource, 'hasRecords' => $hasRecords] =
+        ['revision' => $revision, 'rows' => $rows, 'dataSource' => $dataSource, 'hasRecords' => $hasRecords] =
             $roster->forDate($facilityId, $date);
 
         // 追加候補の児童（契約中の全児童。フロント側で表示中の児童を除外）
@@ -39,6 +39,7 @@ class UsageRecordController extends Controller
             'dataSource'        => $dataSource,
             'hasRecords'        => $hasRecords,
             'availableChildren' => $availableChildren,
+            'revision'          => $revision,
             'serverTs'          => microtime(true), // SPA遷移でのprop変更検知用
         ]);
     }
@@ -56,7 +57,8 @@ class UsageRecordController extends Controller
             ->where('year_month', $yearMonth)
             ->first();
 
-        if ($lockedPeriod?->isLocked() && !collect($request->records)->contains(fn($rec)=>!\App\Services\Billing\BillingClaimScope::locked($facilityId,$yearMonth,(int)$rec['child_id']))) {
+        $affectedIds = collect($request->records)->pluck('child_id')->merge($request->input('removed_ids', []));
+        if ($lockedPeriod?->isLocked() && !$affectedIds->contains(fn ($id) => !\App\Services\Billing\BillingClaimScope::locked($facilityId, $yearMonth, (int) $id))) {
             $message = "{$yearMonth}の請求は{$lockedPeriod->status_label}のため、出欠記録を変更できません。過誤申立・返戻処理を行ってください。";
             if (! $request->header('X-Inertia')) {
                 return response()->json(['error' => $message], 423);
@@ -68,15 +70,27 @@ class UsageRecordController extends Controller
 
         $savedIds = [];
 
-        DB::transaction(function () use ($request, $dateStr, $facilityId, $staffId, &$savedIds) {
+        $revision = DB::transaction(function () use ($request, $dateStr, $facilityId, $staffId, &$savedIds) {
             \App\Models\Facility::whereKey($facilityId)->lockForUpdate()->firstOrFail();
             $period=\App\Models\BillingPeriod::where('facility_id',$facilityId)->where('year_month',substr($dateStr,0,7))->lockForUpdate()->first();
+            $snapshot = UsageRecord::withTrashed()->where('facility_id', $facilityId)
+                ->whereDate('date', $dateStr)->lockForUpdate()->get();
+            abort_unless($request->revision === DailyAttendanceRoster::revision($snapshot), 409,
+                '別の画面で出欠が更新されました。入力を控えてから最新の一覧を開いてください。');
+            $existing = $snapshot->reject(fn ($record) => $record->trashed())->keyBy('child_id');
+            $posted = collect($request->records)->keyBy('child_id');
+            $removed = $request->input('removed_ids', []);
+            foreach ($removed as $id) {
+                $record = $existing->get($id);
+                abort_if(!$record || $posted->has($id), 422, '削除対象を確認してください。');
+                abort_if($record->supportRecord()->exists(), 422, '支援記録がある児童は削除できません。');
+            }
             if($period?->isLocked()){
-                $existing=UsageRecord::where('facility_id',$facilityId)->whereDate('date',$dateStr)->get()->keyBy('child_id');
-                $posted=collect($request->records)->keyBy('child_id');
                 foreach($existing as $id=>$old){
                     if(!\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$id))continue;
-                    $rec=$posted->get($id);abort_unless($rec,423,'確定済み児童を削除できません。保留・未確定の児童だけ変更してください。');
+                    abort_if(in_array($id, $removed), 423, '確定済み児童を削除できません。保留・未確定の児童だけ変更してください。');
+                    $rec = $posted->get($id);
+                    if (!$rec) continue;
                     $current=['status'=>$old->status,'absent_reason'=>$old->absent_reason??'','memo'=>$old->memo??'',
                         'check_in_time'=>substr($old->check_in_time??'',0,5),'check_out_time'=>substr($old->check_out_time??'',0,5),
                         'pickup_done'=>(bool)$old->pickup_done,'dropoff_done'=>(bool)$old->dropoff_done,'billing_target'=>(bool)$old->billing_target];
@@ -87,15 +101,10 @@ class UsageRecordController extends Controller
                 }
                 foreach($request->records as $rec)if(!isset($existing[$rec['child_id']])&&\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$rec['child_id']))abort(423,'この児童は確定済み月に追加できません。請求ボードの月遅れ・訂正を確認してください。');
             }
-            $sentChildIds = collect($request->records)->pluck('child_id')->toArray();
-
-            // 1. リストから削除（バツ印）された児童の既存レコードをソフトデリート
-            //    （出欠記録は保存義務対象のため物理削除しない）
-            UsageRecord::whereDate('date', $dateStr)
-                ->where('facility_id', $facilityId)
-                ->whereNotIn('child_id', $sentChildIds)
-                ->get()
-                ->each(function($record)use($facilityId,$dateStr){if(!\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),$record->child_id))$record->delete();});
+            // An omitted row is never a deletion request.
+            foreach ($removed as $id) {
+                $existing->get($id)->delete();
+            }
 
             // 2. 残りの児童を更新または作成（過去にソフトデリートした記録があれば復活させる）
             foreach ($request->records as $rec) {
@@ -127,11 +136,12 @@ class UsageRecordController extends Controller
                 }
                 $savedIds[$rec['child_id']] = $ur->id;
             }
+            return DailyAttendanceRoster::currentRevision($facilityId, $dateStr);
         });
 
         // axios（自動保存）からの場合は JSON で usage_record_id を返す
         if (! $request->header('X-Inertia')) {
-            return response()->json(['ids' => $savedIds]);
+            return response()->json(['ids' => $savedIds, 'revision' => $revision]);
         }
 
         session()->flash('message', '出席記録を保存しました。');

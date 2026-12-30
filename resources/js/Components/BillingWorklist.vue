@@ -10,7 +10,9 @@ const copy=computed(()=>props.guide.ui.worklist)
 const w=(key,values={})=>String(key.split('.').reduce((o,k)=>o?.[k],copy.value)??'').replace(/\{(\w+)\}/g,(_,n)=>values[n]??'')
 const primary=computed(()=>matchingGroup(props.work,props.tip?.action))
 // The first action owns its whole group, including all other affected children.
-const covered=item=>item===primary.value || listedAtSource(item,props.visiblePartnerTasks)
+// Held records already have a dedicated filter and an individual reason in the ledger.
+const held=item=>item.stage==='actual'&&!item.blocks&&item.action?.task?.key==='held'
+const covered=item=>item===primary.value || held(item) || listedAtSource(item,props.visiblePartnerTasks)
 const summary=computed(()=>stageTotal(props.work))
 const sections=computed(()=>[
  ['blocking',props.work.blocking.filter(i=>!covered(i))],
@@ -34,7 +36,7 @@ const subject=item=>findingCount(item)
 </script>
 <template>
  <section v-if="work" id="stage-findings" tabindex="-1" class="worklist" data-testid="billing-worklist" :aria-label="w('advisory')">
-  <p v-if="summary" data-testid="finding-total" class="text-sm font-medium text-slate-700" role="status">{{summary}}</p>
+  <p v-if="summary" data-testid="finding-total" :class="{'sr-only':work.blocking.length+work.advisory.filter(item=>!held(item)).length+work.waiting.length<=1}" class="text-sm font-medium text-slate-700" role="status">{{summary}}</p>
   <div class="priority">
    <slot :primary="primary"/>
    <template v-if="primary && (primary.children.length>1||primary.count>1)">
@@ -75,6 +77,10 @@ const subject=item=>findingCount(item)
 .priority :deep([data-testid=coach]) {flex:1 1 20rem;border:0}
 .priority>.link {min-height:44px}
 .priority:empty {display:none}
+@media(max-width:639px){
+ .priority {column-gap:.5rem;row-gap:0}
+ .priority :deep([data-testid=coach]) {flex-basis:14rem}
+}
 .group>ul>li:has(.act) {min-height:44px}
 .group>ul>li {min-height:44px}
 .group>ul>li>.act {grid-column:4}
@@ -84,7 +90,7 @@ const subject=item=>findingCount(item)
 
 .worklist{display:grid;align-items:center;gap:.125rem .875rem;container-type:inline-size}
 @media(min-width:1100px){
- .worklist:has(>.priority [data-testid=coach]) {grid-template-columns:auto minmax(0,1fr)}
+ .worklist:has(>[data-testid=finding-total]:not(.sr-only)):has(>.priority [data-testid=coach]) {grid-template-columns:auto minmax(0,1fr)}
  .worklist> :not(.priority,[data-testid=finding-total]) {grid-column:1/-1}
 }
 @container(min-width:970px){

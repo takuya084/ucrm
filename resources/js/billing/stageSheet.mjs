@@ -71,19 +71,38 @@ export function conflicts(day){
  return [['check_in_time','来所'],['check_out_time','退所'],['pickup_done','迎え'],['dropoff_done','送り']]
    .filter(([k])=>day[k]&&day[k]!=='0').map(([,name])=>name)
 }
+// Check each field independently across all attended dates. Times belong in the day sheet.
+function clockSummary(days,field,missing){
+  const attended=days.filter(d=>d.status==='attended')
+  if(!attended.length)return missing?wait('出欠登録後'):note('—')
+  const times=attended.map(d=>d[field])
+  const empty=times.filter(v=>!v).length
+  if(empty)return wait('未入力 '+empty+'件')
+  if(times.some(t=>!/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(t)))return wait('要修正')
+  return ok('出席日すべて記録済み')
+}
+// A record task can signal a bad time even when the field is populated.
+export function clockIndicator(cell){
+  if(cell.conflict||cell.tasks?.some(t=>t.key.startsWith('record:')))
+    return {symbol:'×',label:cell.conflict?'出欠と時刻の不一致':cell.tone==='wait'?cell.text:'要修正'}
+  if(cell.text==='—'||cell.text==='出欠登録後')return {symbol:'—',label:cell.text==='—'?'対象なし':cell.text}
+  if(cell.tone==='wait')return {symbol:'×',label:cell.text}
+  if(cell.tone==='ok'||cell.text==='記録済'||/^\d{2}:\d{2}(〜\d{2}:\d{2})?$/.test(cell.text))
+    return {symbol:'○',label:'出席日すべて記録済み'}
+  return {symbol:'—',label:cell.text||'判定前'}
+}
 export function cells(row,stage,board){
   const done=key=>board.flow.find(s=>s.key===key).completed_ids.includes(row.child_id)
   const days=row.actual.snapshot[0]
   const missing=row.work?.filter(w=>w.missing).length||0
-  const time=missing?wait('出欠登録後'):days.some(d=>d.status==='attended')?ok('入力済'):note('—')
   const closed=done('actual')?ok('締め済'):wait('未締め')
   const receipt=done('acceptance')?ok('受付済'):wait(row.submitted?'要照合':'未提出')
   const grant=done('grant')?ok('記録済'):wait('記録前')
   const issued=row.invoice_id
   const entries={
     actual:()=>[
-      days.length?note(new Set(days.map(day=>day.date)).size+'日'):note('記録なし'),{...time},{...time},
-      row.finalized?note('確定済'):board.reservation_review?.offline?wait('接続異常'):board.reservation_review?.failed?wait('取得失敗'):board.reservation_review?.configured===false&&!row.reservation_unchecked?note('連携なし'):row.reservation_unchecked||!board.reservation_review?.configured?note('未照合'):note('指摘なし'),
+      days.length?note(new Set(days.map(day=>day.date)).size+'日'):note('記録なし'),clockSummary(days,'check_in_time',missing),clockSummary(days,'check_out_time',missing),
+      row.finalized?note('確定済'):board.reservation_review?.offline?wait('接続異常'):board.reservation_review?.failed?wait('取得失敗'):board.reservation_review?.setup_incomplete?wait('設定要確認'):board.reservation_review?.configured===false&&!row.reservation_unchecked?note('未連携'):row.reservation_unchecked||!board.reservation_review?.configured?note('未照合'):note('指摘なし'),
       guardianState(row),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:
         row.actual.changed?wait('再確認が必要'):row.returned?wait('原請求の照合待ち'):row.actual.issues.length?wait('要修正'):!board.close_available?wait('開始日待ち'):wait('未締め')],
@@ -94,7 +113,7 @@ export function cells(row,stage,board){
     guardian_invoice:()=>[receipt,issued?ok(yen(row.guardian_total)):note('作成前'),done(stage)?ok():note(issued?'配布前':'作成待ち')],
     guardian_payment:()=>[issued?note(yen(row.guardian_total)):note('請求書作成前'),done(stage)&&row.guardian_paid!=null?ok(yen(row.guardian_paid)):note(yen(row.guardian_paid)),row.invoice_correction?.closed?ok('精算済'):note()],
     grant:()=>[row.calculated||row.finalized||row.submitted?note((row.submitted?'送信済の明細':row.finalized?'確定額':'計算額')+' '+yen(row.insurance)):note('計算前'),note(yen(row.grant_amount)),grant],
-    proxy:()=>[grant,row.proxy_ready||done(stage)?note('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
+    proxy:()=>[grant,done(stage)?ok('交付済'):row.proxy_ready?note('作成可'):note('入金待ち'),done(stage)?ok('配布済'):note('記録前')],
   }[stage]()
   if(row.household_pending){
     if(stage==='cap')entries.splice(0,3,
@@ -133,6 +152,7 @@ export function taskLabel(task){
   if(task.key.startsWith('missing:'))return shortDay+' 未登録'
   if(task.key.startsWith('transport:')&&day)return shortDay+' '+task.title.replace(day[0],'').replace(/^\s*送迎\s*/,'').replace(/\s*1件$/,'').trim()
   if(['preflight','payment','grant'].includes(task.key))return task.button
+  if(task.key==='held')return '保留理由'
   if(task.key==='receipt')return '結果を照合'
   return task.stage==='cap'?capTitle(task.title):task.title
 }
@@ -165,4 +185,22 @@ export function dayColumn(item){
   if(item.record||item.field)return item.field==='check_out_time'?2:1
   if(item.missing)return 0
   return item.key.startsWith('guardian:')?4:3
+}
+
+// Compare only the submitted rows, using the two server projections. Never
+// treat a disappeared task, a hidden row or an attempted write as completion.
+export function changedColumns(before, after, stage, ids) {
+  const changed = new Map()
+  if (before.month !== after.month) return changed
+  const previous = new Map(before.rows.map(row=>[row.child_id,row]))
+  const targets = new Set(ids)
+  const signature = cell => JSON.stringify([cell.text,cell.tone,cell.tasks?.map(t=>[t.key,t.title,t.wait])])
+  for (const row of after.rows) {
+    const old = previous.get(row.child_id)
+    if (!old || !targets.has(row.child_id)) continue
+    const prior = cells(old,stage,before).map(signature)
+    const diff = cells(row,stage,after).flatMap((cell,i)=>signature(cell)===prior[i]?[]:[i])
+    if (diff.length) changed.set(row.child_id,diff)
+  }
+  return changed
 }

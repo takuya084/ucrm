@@ -12,8 +12,8 @@ const impacts={
  close:'実績を固定し、計算の基準にします。',hold:'利用日は残し、自治体の回答まで請求を保留します。',
  days:'誤って算定対象に含めた日だけを除外します。原簿は残ります。',
  track:'回答が届くまで、この児童の確定を保留します。',
- finalize:'明細を固定します。ファイルはまだ作成されません。',
- refinal:'訂正後の明細を固定します。元の請求は履歴に残ります。',
+ finalize:'明細を固定し、提出用ZIPを作ります。送信は別の操作です。',
+ refinal:'訂正後の明細を固定し、再提出用ZIPを作ります。元の請求は履歴に残ります。',
  send:'控えと照合し、受付待ちにします。',resend:'返戻分を再受付待ちにします。',
  paid:'保護者の未収残高に反映します。',grant:'給付の入金が確認できると通知に進めます。',
  back:'返戻理由を残し、証の訂正に戻ります。',notify:'給付費の代理受領を知らせた記録を残します。'
@@ -118,7 +118,7 @@ onMounted(()=>{if(props.office.finished)notice.value=officeMessage(props.office,
     <div>
      <h3 class="mb-2">7月分　{{row.name}}さんの資料</h3>
      <dl><div v-for="(v,k) in row.paper" :key="k" class="border-b py-2"><dt class="text-slate-600 text-sm">{{k}}</dt><dd>{{v}}</dd></div></dl>
-     <details v-if="row.done.length" class="text-sm mt-3"><summary>操作履歴</summary><ol><li v-for="key in row.done" :key="key">{{office.actions[key][1]}}</li></ol></details>
+     <details v-if="row.done.length" class="text-sm mt-3"><summary>操作履歴</summary><ol><li v-for="key in row.done.filter(k=>!['file','refile'].includes(k))" :key="key">{{office.actions[key][1]}}</li></ol></details>
     </div>
     <div>
      <PracticeNote v-if="notice&&rowId===row.id" role="status" tabindex="-1" aria-atomic="true" class="py-2 mb-3" data-testid="team-result" :text="notice" />

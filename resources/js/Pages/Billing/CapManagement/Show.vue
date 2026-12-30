@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import FlashMessage from '@/Components/FlashMessage.vue'
@@ -15,7 +16,7 @@ const props = defineProps({
   billingGuide: Object,
 })
 const t = (key) => billingText(props.billingGuide, key)
-const nhifForm = reactive({ kind: '', date: new Date().toISOString().slice(0, 10), reason: '' })
+const nhifForm = reactive({ kind: '', date: japanDate(), reason: '' })
 const needsReason = (kind) => ['revision_requested', 'cancel_requested', 'returned'].includes(kind)
 const recordNhif = () => {
   router.post(route('billing.cap-management.nhif-events.store', props.management.id), nhifForm, {

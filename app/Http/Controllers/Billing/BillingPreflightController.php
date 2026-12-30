@@ -59,6 +59,9 @@ final class BillingPreflightController extends Controller
             'children' => $rows->sortBy(fn ($row) => $order[$row['id']] ?? PHP_INT_MAX)->map(fn ($row) => [
                 'id' => $row['id'], 'name' => $row['name'], 'past' => $row['past'], 'count' => count($row['checks']),
                 'unverified' => $row['past'] ? null : count(BillingAcknowledgement::items($row)),
+                'unverifiedLocal' => $row['past'] ? null : count(BillingAcknowledgement::items(
+                    array_replace($row, ['checks' => $individual($row)])
+                )),
                 'personal'=>count($individual($row)), 'personalLevel'=>BillingPreflight::level($individual($row)),
                 'level' => BillingPreflight::level($row['checks']),
             ])->values(),

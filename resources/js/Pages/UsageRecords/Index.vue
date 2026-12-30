@@ -12,6 +12,7 @@ import ContactNoteStatus from '@/Components/ContactNoteStatus.vue'
 import { ref, computed, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import axios from 'axios'
+import { useBillingDraft } from '@/billing/useBillingDraft'
 
 const props = defineProps({
   billingReturnMonth: String,
@@ -21,6 +22,7 @@ const props = defineProps({
   dataSource:        String, // 'yoyaku' | 'schedule' | 'records'
   hasRecords:        Boolean,
   availableChildren: Array,
+  revision: String,
   serverTs:          Number, // サーバーが毎回発行するタイムスタンプ（prop変更検知用）
 })
 
@@ -33,7 +35,9 @@ const locationLabel = (loc) => LOCATION_LABELS[loc] ?? loc
 // 日付ナビゲーション
 const selectedDate = ref(props.date)
 const goToDate = () => {
-  router.get(route('usage-records.index'), { date: selectedDate.value }, { preserveState: false })
+  const date = selectedDate.value
+  selectedDate.value = props.date
+  if (date) router.get(route('usage-records.index'), { date }, { preserveState: false })
 }
 
 // 各行の記録を ref で管理
@@ -44,6 +48,12 @@ const records = ref(rosterRows())
 watch(() => props.serverTs, () => {
   records.value = rosterRows()
   selectedDate.value = props.date
+  revision = props.revision
+  hasSaved.value = props.hasRecords
+  savedValues.value = inputValues()
+  saveStatus.value = ''
+  conflict.value = false
+  failedRemoval.value = null
   timeClipboard.reset()
 })
 
@@ -62,6 +72,19 @@ const availableToAdd = computed(() =>
 // ── 自動保存 ─────────────────────────────────────────────
 const saveError = ref('')
 const saveStatus = ref('')   // '' | 'saving' | 'saved' | 'error'
+let revision = props.revision
+const hasSaved = ref(props.hasRecords)
+const conflict = ref(false)
+const failedRemoval = ref(null)
+const removing = ref(null)
+const inputValues = (exclude = null) => JSON.stringify(records.value.filter(r => r.child_id !== exclude).map(row => [
+  row.child_id, row.status, row.absent_reason, row.check_in_time, row.check_out_time,
+  row.memo, row.billing_target, row.billing_context, row.transport_review,
+]))
+const savedValues = ref(inputValues())
+const dirty = computed(() => inputValues() !== savedValues.value)
+useBillingDraft(() => dirty.value || ['saving', 'error'].includes(saveStatus.value), () => saveInFlight)
+
 let saveTimer = null
 let saveInFlight = false
 let saveRequested = false
@@ -73,7 +96,12 @@ const setTransport = (row, direction) => {
 
 // Keep a single request in flight. Rapid edits are coalesced into the latest
 // full roster after the preceding write, so an older save cannot finish last.
-const autoSave = async () => {
+const autoSave = async (removedId = null) => {
+  if (conflict.value) return
+  if (failedRemoval.value && !removedId) return
+  let removal = Number.isInteger(removedId) ? removedId : null
+  if (removal) removing.value = removal
+  failedRemoval.value = null
   saveRequested = true
   saveError.value = ''
   saveStatus.value = 'saving'
@@ -84,9 +112,12 @@ const autoSave = async () => {
     while (saveRequested) {
       saveRequested = false
       const transportEdits = new Map(records.value.map(r => [r.child_id, { ...r.transport_edits }]))
+      const snapshot = inputValues(removal)
       const res = await axios.post(route('usage-records.bulk-store'), {
         date:    props.date,
-        records: records.value.map(r => ({
+        revision,
+        removed_ids: removal ? [removal] : [],
+        records: records.value.filter(r => r.child_id !== removal).map(r => ({
           child_id:       r.child_id,
           status:         r.status,
           absent_reason:  r.absent_reason,
@@ -98,6 +129,14 @@ const autoSave = async () => {
           check_out_time: r.check_out_time || null,
         })),
       })
+      if (!res.data.revision) throw new Error('Missing save confirmation')
+      revision = res.data.revision
+      hasSaved.value = true
+      if (removal) {
+        records.value = records.value.filter(r => r.child_id !== removal)
+        removal = null
+      }
+      savedValues.value = snapshot
       const ids = res.data.ids ?? {}
       records.value.forEach(r => {
         if (ids[r.child_id]) r.usage_record_id = ids[r.child_id]
@@ -109,11 +148,20 @@ const autoSave = async () => {
     saveStatus.value = 'saved'
     saveTimer = setTimeout(() => { saveStatus.value = '' }, 1500)
   } catch (error) {
-    saveError.value = Object.values(error.response?.data?.errors || {}).flat()[0] || error.response?.data?.error || ''
+    conflict.value = error.response?.status === 409
+    const detail = error.response?.data
+    saveError.value = Object.values(detail?.errors || {}).flat()[0] || detail?.error ||
+      ([409, 422, 423].includes(error.response?.status) ? detail?.message : '')
+    if (removal && !conflict.value) {
+      failedRemoval.value = removal
+      const name = records.value.find(r => r.child_id === removal)?.child_name
+      saveError.value = name + 'の削除は一覧に反映されていません。' + (saveError.value || '')
+    }
     // Keep the edited values on screen and require an explicit retry.
     saveRequested = false
     saveStatus.value = 'error'
   } finally {
+    removing.value = null
     saveInFlight = false
   }
 }
@@ -130,16 +178,19 @@ watch(() => timeRows.value.map(row => row.child_id).join(','), () => timeClipboa
 
 // 行を削除
 const removeRow = (row) => {
-  // 保存済みの場合は確認ダイアログ
+  if (saveInFlight || conflict.value) return
   if (row.usage_record_id) {
     if (!confirm(`${row.child_name} をこの日のリストから削除しますか？\n（この日の利用実績から外れます）`)) {
       return
     }
+    autoSave(row.child_id)
+    return
   }
   const idx = records.value.findIndex(r => r.child_id === row.child_id)
   if (idx !== -1) {
     records.value.splice(idx, 1)
-    autoSave()
+    if (records.value.length) autoSave()
+    else if (!hasSaved.value) savedValues.value = inputValues()
   }
 }
 
@@ -222,11 +273,14 @@ const changeStatus = (row, newStatus) => {
         <MenuDestination label="欠席連絡・相談記録" :href="route('absences.index', {date})" />
 
         <!-- データソースバッジ -->
-        <span v-if="dataSource === 'yoyaku'"
+        <a v-if="saveStatus === 'error'" href="#attendance-error" class="text-sm text-red-700 underline">{{ conflict ? '更新の競合・未保存' : '未保存' }}</a>
+        <span v-else-if="saveStatus === 'saving'" class="text-sm text-gray-600">保存中…</span>
+        <span v-else-if="dirty" class="text-sm text-amber-800">未保存</span>
+        <span v-else-if="!hasSaved && dataSource === 'yoyaku'"
           class="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded-full font-medium">
           送迎予約システム連携中
         </span>
-        <span v-else-if="dataSource === 'records'"
+        <span v-else-if="hasSaved"
           class="text-xs px-2 py-1 bg-green-100 text-green-700 rounded-full font-medium">
           保存済み
         </span>
@@ -243,7 +297,7 @@ const changeStatus = (row, newStatus) => {
           >◀</button>
           <input
             v-model="selectedDate"
-            type="date"
+            type="date" aria-label="利用日"
             class="border border-gray-300 rounded-md px-2 py-1 text-sm"
             @change="goToDate"
           />
@@ -293,16 +347,16 @@ const changeStatus = (row, newStatus) => {
           <div class="p-4 border-b flex justify-between items-center">
             <h3 class="font-medium text-gray-700">{{ date.slice(0, 10) }} の出席記録</h3>
             <span role="status" v-if="saveStatus === 'saving'" class="text-xs text-gray-400">保存中...</span>
-            <span role="status" v-else-if="saveStatus === 'saved'" class="text-xs text-green-600 font-medium">✓ 保存完了</span>
+            <span role="status" v-else-if="saveStatus === 'saved' && !dirty" class="text-xs text-green-600 font-medium">✓ 保存完了</span>
             <span v-else-if="saveStatus === 'error'" class="text-xs text-red-600 font-medium">保存失敗</span>
             <span v-else class="text-xs text-gray-300">自動保存</span>
           </div>
 
           <!-- テンプレートモードの注記 + 初回保存ボタン -->
-          <div v-if="!hasRecords && records.length > 0"
+          <div v-if="!hasSaved && records.length > 0"
             class="px-4 py-2 bg-blue-50 border-b text-xs text-blue-600 flex items-center justify-between gap-2">
             <span>{{dataSource==='yoyaku'?'送迎予約':'固定スケジュール'}}から読み込みました。まず利用予定を保存してください。以後の変更は自動保存されます。</span>
-            <button @click="autoSave" class="px-4 py-1.5 bg-primary-500 text-white text-xs rounded-md hover:bg-primary-600 whitespace-nowrap">
+            <button @click="autoSave()" class="px-4 py-1.5 bg-primary-500 text-white text-xs rounded-md hover:bg-primary-600 whitespace-nowrap">
               この日の利用予定を保存
             </button>
           </div>
@@ -314,7 +368,7 @@ const changeStatus = (row, newStatus) => {
 
           <div v-else class="attendance-entries" @focusin="timeClipboard.focus" @pointerdown="timeClipboard.pointer"
             @copy="timeClipboard.copy" @paste="timeClipboard.paste" @keydown="timeClipboard.keydown">
-            <article v-for="row in records" tabindex="-1" :id="'usage-'+row.child_id" :key="row.child_id" class="attendance-entry" :data-attendance-status="row.status" :aria-label="row.child_name + 'の出席記録'">
+            <article v-for="row in records" :inert="removing === row.child_id || !!failedRemoval" tabindex="-1" :id="'usage-'+row.child_id" :key="row.child_id" class="attendance-entry" :data-attendance-status="row.status" :aria-label="row.child_name + 'の出席記録'">
               <header class="attendance-entry-header">
                 <div class="attendance-person">
                   <span class="workspace-avatar" aria-hidden="true">{{ row.child_name.replace('【架空】', '').trim().slice(0, 1) }}</span>
@@ -327,13 +381,13 @@ const changeStatus = (row, newStatus) => {
                   <button v-for="opt in STATUS_OPTIONS" :key="opt.value" type="button" @click="changeStatus(row, opt.value)"
                     :aria-pressed="row.status === opt.value" :class="['rounded-full border px-3 py-2 text-sm font-semibold transition-colors', row.status === opt.value ? opt.color : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50']">{{ opt.label }}</button>
                 </div>
-                <button v-if="!row.has_support_record" type="button" @click="removeRow(row)" class="attendance-remove" title="この日のリストから削除" :aria-label="row.child_name + 'をこの日のリストから削除'">×</button>
+                <button v-if="!row.has_support_record" type="button" :disabled="saveStatus === 'saving' || conflict || !!failedRemoval" @click="removeRow(row)" class="attendance-remove" title="この日のリストから削除" :aria-label="row.child_name + 'をこの日のリストから削除'">×</button>
                 <span v-else class="attendance-remove opacity-30" title="支援記録があるため削除できません（キャンセルに変更してください）" aria-hidden="true">×</span>
               </header>
 
               <div v-if="row.status !== 'attended'" class="p-4">
                 <label class="block text-sm text-gray-700">欠席理由
-                  <input v-model="row.absent_reason" type="text" placeholder="欠席理由（例：体調不良）" class="mt-1 w-full rounded-md border-gray-300 px-3 py-2 text-sm" @change="autoSave" />
+                  <input v-model="row.absent_reason" type="text" :aria-label="row.child_name + 'の欠席理由'" placeholder="欠席理由（例：体調不良）" class="mt-1 w-full rounded-md border-gray-300 px-3 py-2 text-sm" @change="autoSave()" />
                 </label>
               </div>
               <div v-else class="attendance-entry-fields">
@@ -344,13 +398,13 @@ const changeStatus = (row, newStatus) => {
                       <AttendanceTimeInput v-model="row.check_in_time" :aria-label="`${row.child_name}の来所時刻`"
                         data-attendance-time :data-clip-row="timeRows.indexOf(row)" :data-clip-col="0"
                         :class="{'shift-clipboard-selected': timeClipboard.selected(timeRows.indexOf(row), 0)}"
-                        class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave" />
+                        class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave()" />
                     </label>
                     <label class="text-sm text-gray-600">退所
                       <AttendanceTimeInput v-model="row.check_out_time" :aria-label="`${row.child_name}の退所時刻`"
                         data-attendance-time :data-clip-row="timeRows.indexOf(row)" :data-clip-col="1"
                         :class="{'shift-clipboard-selected': timeClipboard.selected(timeRows.indexOf(row), 1)}"
-                        class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave" />
+                        class="mt-1 block w-full rounded-md border-gray-300 text-base tabular-nums" @change="autoSave()" />
                     </label>
                   </div>
                   <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
@@ -377,14 +431,14 @@ const changeStatus = (row, newStatus) => {
                     </div>
                   </div>
                   <p v-else class="text-sm text-gray-500">送迎対象外</p>
-                  <label class="attendance-check mt-3"><input v-model="row.billing_target" type="checkbox" @change="autoSave" />給付費の請求対象</label>
+                  <label class="attendance-check mt-3"><input v-model="row.billing_target" type="checkbox" @change="autoSave()" />給付費の請求対象</label>
                 </div>
                 <div class="attendance-field-group">
                   <h4 class="attendance-field-title">メモ</h4>
-                  <input v-model="row.memo" type="text" :aria-label="row.child_name + 'のメモ'" placeholder="メモ" class="w-full rounded-md border-gray-300 px-3 py-2 text-sm" @change="autoSave" />
+                  <input v-model="row.memo" type="text" :aria-label="row.child_name + 'のメモ'" placeholder="メモ" class="w-full rounded-md border-gray-300 px-3 py-2 text-sm" @change="autoSave()" />
                 </div>
               </div>
-              <BillingUsageConditions v-if="row.status === 'attended'" v-model="row.billing_context" :plan="row.billing_plan" @change="autoSave" />
+              <BillingUsageConditions v-if="row.status === 'attended'" v-model="row.billing_context" :plan="row.billing_plan" @change="autoSave()" />
               <footer class="attendance-record-state">
                 <div class="flex flex-wrap items-center gap-2 text-xs text-gray-600">
                   <span class="font-semibold">記録・連絡帳</span><ContactNoteStatus :state="row.contact_note_state" />
@@ -402,10 +456,15 @@ const changeStatus = (row, newStatus) => {
               <p class="p-3 text-sm">⌘／Ctrl＋C・Vで操作できます。来所・退所の2列と、出席児童の表示順で複数行を貼り付けられます。Shift＋クリック・矢印キーで範囲選択。時刻は5分刻みで、不正な値がある場合は全体を変更しません。</p>
             </DisclosurePanel>
             <p v-if="saveStatus === 'saving'" class="mb-2 text-xs text-gray-600">保存中...</p>
-            <p v-else-if="saveStatus === 'saved'" class="mb-2 text-xs text-green-700">✓ 保存完了</p>
-            <div v-else-if="saveStatus === 'error'" role="alert" class="mb-2 flex items-center gap-3 text-sm text-red-700">
+            <p v-else-if="saveStatus === 'saved' && !dirty" class="mb-2 text-xs text-green-700">✓ 保存完了</p>
+            <div v-else-if="saveStatus === 'error'" role="alert" id="attendance-error" tabindex="-1" class="mb-2 flex flex-wrap items-center gap-3 text-sm text-red-700">
               保存できませんでした。入力内容は画面に残っています。{{ saveError }}
-              <button type="button" class="rounded-md border border-red-300 px-3 py-2 font-semibold" @click="autoSave">再保存</button>
+              <button v-if="conflict" type="button" class="underline" @click="goToDate">最新の一覧を開く</button>
+              <template v-else-if="failedRemoval">
+                <button type="button" class="underline" @click="autoSave(failedRemoval)">削除を再試行</button>
+                <button type="button" class="underline" @click="failedRemoval = null; saveStatus = ''; saveError = ''; if (dirty) autoSave()">削除をやめる</button>
+              </template>
+              <button v-else type="button" class="rounded-md border border-red-300 px-3 py-2 font-semibold" @click="autoSave()">再保存</button>
             </div>
             <DisclosurePanel id="attendance-add-child" v-model="showAddPanel" title="児童を追加">
               <p v-if="!availableToAdd.length" class="text-sm text-gray-600">追加できる児童はいません。</p>
@@ -414,7 +473,7 @@ const changeStatus = (row, newStatus) => {
                   <option value="">追加する児童を選択...</option>
                   <option v-for="c in availableToAdd" :key="c.id" :value="c.id">{{ c.name }}（{{ c.grade ?? '学年未登録' }}）</option>
                 </select>
-                <button type="button" @click="addChild" :disabled="!selectedChildId" class="rounded-md bg-primary-500 px-4 py-2 text-sm text-white disabled:opacity-40">追加</button>
+                <button type="button" @click="addChild" :disabled="!selectedChildId || !!failedRemoval || conflict" class="rounded-md bg-primary-500 px-4 py-2 text-sm text-white disabled:opacity-40">追加</button>
               </div>
             </DisclosurePanel>
           </div>

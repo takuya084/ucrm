@@ -1,5 +1,15 @@
 import { reactive } from 'vue'
 
+// A screen keeps its dashboard colour regardless of who opens it or how they got there.
+export function workspaceArea(component) {
+  const [page] = component.split('/')
+  if (['UsageRecords', 'Absences', 'Transport', 'DailyActivities', 'ContactNotes',
+       'SupportRecords', 'ProgramProgress', 'VacancyAdjustment'].includes(page)) return 'staff'
+  if (['SchoolCalendar', 'Children', 'Assessments', 'SupportPlans',
+       'MonitoringRecords', 'Inquiries'].includes(page)) return 'management'
+  if (page === 'Billing') return 'office'
+}
+
 // Both the desktop sidebar and mobile drawer share the same state in this tab.
 const states = new Map()
 export function workspaceNavigationState(scope, defaults) {

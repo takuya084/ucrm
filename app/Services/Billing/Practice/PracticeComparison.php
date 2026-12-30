@@ -15,7 +15,14 @@ final class PracticeComparison
             foreach ($points as $point) {
                 if ($point[2][$column]==='未入力') $missing[]=$point[0];
             }
-            $summary[]=$missing ? implode('・',$missing).' 未登録' : count($points).'日分登録済み';
+            if ($missing) {
+                $summary[]=implode('・',$missing).' 未登録';
+            } elseif ($column===1 || !$points) {
+                $summary[]=count($points).'日分登録済み';
+            } else {
+                $times=array_column(array_column($points,2),$column);
+                $summary[]=min($times)===max($times) ? min($times) : min($times).'〜'.max($times);
+            }
         }
         return $summary;
     }

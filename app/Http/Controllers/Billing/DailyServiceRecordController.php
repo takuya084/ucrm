@@ -113,10 +113,12 @@ class DailyServiceRecordController extends Controller
                 ->exists();
 
             if($childId)$locked=\App\Services\Billing\BillingClaimScope::locked($facilityId,$yearMonth,$childId);
-            $issues = app(BillingWorkflow::class)->overview($facilityId, $yearMonth, false)['actual_issues'];
-            if ($childId) {
-                $issues = array_values(array_filter($issues, fn ($issue) => $issue['child_id'] === $childId));
-            }
+            // Reuse this page's records. No need to calculate later billing stages.
+            $assignments = \Illuminate\Support\Facades\DB::table('daily_transport_assignments')
+                ->where('facility_id', $facilityId)->where('service_date', 'like', $yearMonth.'%')
+                ->when($childId, fn ($query) => $query->where('child_id', $childId))
+                ->orderBy('id')->get(['child_id', 'service_date']);
+            $issues = BillingWorkflow::actualIssues($records->sortBy('id'), $assignments);
 
         }
 

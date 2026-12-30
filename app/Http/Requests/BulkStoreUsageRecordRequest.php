@@ -19,9 +19,12 @@ class BulkStoreUsageRecordRequest extends FormRequest
 
         return [
             'date'                    => ['required', 'date'],
-            'records'                 => ['required', 'array'],
+            'revision' => ['required', 'string', 'size:64'],
+            'records' => ['present', 'array', 'required_without:removed_ids'],
+            'removed_ids' => ['sometimes', 'array'],
+            'removed_ids.*' => ['integer', 'distinct', 'min:1'],
             'records.*.child_id'      => [
-                'required',
+                'required', 'integer', 'distinct',
                 Rule::exists('children', 'id')
                     ->where('facility_id', $facilityId)
                     ->whereNull('deleted_at'),

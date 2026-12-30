@@ -72,7 +72,7 @@ export function coach({stage,rows,batch,selected,options,group,work,board,previo
   const first=pending.find(({task})=>task.item?.blocking||task.critical)??pending[0]
   if(first){
    const {row,task}=first
-   const reason=task.item?.blocking||task.critical?'請求確定前に保護者と内容を確認します。':'締めても保護者の確認は残ります。'
+   const reason=task.item?.blocking||task.critical?'請求確定前に保護者と内容を確認します。':stage.done===stage.total?'実績締め済み。':'締めても保護者の確認は残ります。'
    return {...hint(named(row,task.title)+'。'+reason,'保護者の確認を記録する',{kind:'task',task}),reason:'。'+reason}
   }
   if(!board.close_available&&rows.some(r=>r.action==='close'))return hint(board.close_notice)

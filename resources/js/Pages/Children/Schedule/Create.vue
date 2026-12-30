@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
 import { Head, Link } from '@inertiajs/vue3'
 import BreezeValidationErrors from '@/Components/ValidationErrors.vue'
@@ -26,7 +27,7 @@ const STATUS_OPTIONS = [
   { value: 'trial',     label: '体験利用' },
 ]
 
-const today = new Date().toISOString().slice(0, 10)
+const today = japanDate()
 
 const form = reactive({
   day_of_week:     '',

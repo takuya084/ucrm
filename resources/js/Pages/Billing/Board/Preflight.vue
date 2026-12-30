@@ -48,7 +48,10 @@ const sections=computed(()=>ORDER.map(key=>{
   return {status:key,days,findings:days.flatMap(d=>d.findings)}
 }).filter(section=>section.findings.length))
 const issues=id=>props.submissionIssues?.[id]??[]
-const personalLabel=child=>child.past?props.copy.historical:affected.value.includes(child.id)?'上限管理待ち':child.unverified&&child.personalLevel!=='blocked'?'未確認 '+child.unverified+'件':child.personal?
+const breakdown=child=>child.unverified>child.unverifiedLocal
+ ? '（本人'+child.unverifiedLocal+'・共通'+(child.unverified-child.unverifiedLocal)+'）':''
+const selectedSummary=computed(()=>props.children.find(child=>child.id===props.selected?.id))
+const personalLabel=child=>child.past?props.copy.historical:affected.value.includes(child.id)?'上限管理待ち':child.unverified&&child.personalLevel!=='blocked'?'未確認 '+child.unverified+'件'+breakdown(child):child.personal?
  (child.personalLevel==='blocked'?'提出保留':'要確認')+' '+child.personal+'件':child.count?'共通項目のみ':'個別の指摘なし'
 const affected=computed(()=>props.pendingHouseholds??[])
 const capHref=computed(()=>route('billing.workflow.index',{month:props.month,resume_stage:'cap'})+'#households')
@@ -76,7 +79,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
         <strong>上限管理を確認するまで個別請求を保留 · {{affected.length}}名</strong>
         <Link class="text-blue-900 underline" :href="capHref">世帯を確認</Link>
       </section>
-      <section v-if="common?.length" aria-label="事業所と利用月の共通項目" class="divide-y rounded-lg border bg-white text-sm">
+      <section id="common-review" tabindex="-1" v-if="common?.length" aria-label="事業所と利用月の共通項目" class="divide-y rounded-lg border bg-white text-sm">
         <div v-for="g in common" :key="g.key" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
           <div>
             <span class="mr-2 text-slate-600">{{g.system?'連携':g.service==='houday'?'放デイ':'児発'}}</span>
@@ -106,6 +109,7 @@ watch(()=>[props.month,props.selected?.id],()=>{showAll.value=false})
       <p v-else-if="!selected" class="rounded-lg border bg-white p-4 text-sm text-slate-600">{{ copy.child_empty }}</p>
       <template v-if="selected">
         <h2 id="selected-review" tabindex="-1" class="scroll-mt-32 font-semibold">{{selected.name}}</h2>
+        <a v-if="common?.length&&selectedSummary&&breakdown(selectedSummary)" href="#common-review" class="inline-block py-2 text-sm text-blue-900 underline">共通の確認事項を見る（{{selectedSummary.unverified-selectedSummary.unverifiedLocal}}件）</a>
         <p v-if="selected.past" class="rounded-lg border bg-white p-4 text-sm text-slate-600">{{ selected.has_result ? copy.historical : copy.historical_missing }}</p>
         <template v-if="selected.has_result">
           <section class="space-y-3" aria-labelledby="preflight-daily">

@@ -64,7 +64,7 @@
   .workspace-shell.billing-ui #main-content table:not(.tg table) thead th { font-weight: 500; letter-spacing: normal }
   .billing-ui #main-content [role=alert]:not(:empty) { border-inline-start: 3px solid currentColor; padding-inline-start: .75rem }
   .billing-ui #review-result { background: #f1faf6; border-color: var(--bill-ok) }
-  .billing-ui [data-testid=task-context], .billing-ui [data-testid=work-path] {
+  .billing-ui [data-testid=task-context] {
     background: var(--bill-soft);
     padding: .75rem;
     color: var(--bill-ink);

@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import {useBillingDraft} from '@/billing/useBillingDraft'
 import DisclosurePanel from '@/Components/DisclosurePanel.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
@@ -44,13 +45,14 @@ const resetFilter = () => {
 const showForm = ref(false)
 const form = reactive({
   year_month: '', child_id: '', return_code: '', return_reason: '',
-  original_amount: 0, received_at: new Date().toISOString().slice(0, 10),
+  original_amount: 0, received_at: japanDate(),
   remarks: '',
 })
 const blankReturn={...form}
 const mayDropNew=useBillingDraft(()=>showForm.value&&JSON.stringify(form)!==JSON.stringify(blankReturn))
 function toggleNew(){
   if(!mayDropNew())return
+  blankReturn.received_at = japanDate()
   Object.assign(form,blankReturn)
   showForm.value=!showForm.value
 }

@@ -100,11 +100,11 @@ const overallStats = computed(() => {
 </script>
 
 <template>
-  <Head title="療育進度管理" />
+  <Head title="療育の実施状況" />
   <BreezeAuthenticatedLayout>
     <template #header>
       <div class="flex items-center gap-4 flex-wrap">
-        <h2 class="font-semibold text-xl text-gray-800">療育進度管理</h2>
+        <h2 class="font-semibold text-xl text-gray-800">療育の実施状況</h2>
         <button
           type="button"
           @click="todayOnly = !todayOnly"

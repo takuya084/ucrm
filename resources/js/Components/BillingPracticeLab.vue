@@ -13,6 +13,7 @@ import {prompts,takeaways} from '@/billing/practicePrompts.mjs'
 import {handoff,continueLabel} from '@/billing/practiceNavigation.mjs'
 import {checks,pairFor} from '@/billing/practicePairs.mjs'
 import PracticePaper from '@/Components/BillingPracticePaper.vue'
+import BoardMonth from './BillingPracticeMonth.vue'
 import PracticeOffice from '@/Components/BillingPracticeOffice.vue'
 import {cases,milestones} from '@/billing/practiceCases.mjs'
 import FlowMap from '@/Components/BillingFlowMap.vue'
@@ -27,7 +28,8 @@ const editing=ref(false), values=ref([]), hints=ref(0)
 const expanded=ref(false), paperDialog=ref(null)
 const work=ref(null), period=ref(''), child=ref(''), message=ref(null), panel=ref(null), fieldset=ref(null)
 const catalog=computed(()=>data.value?.catalog||{})
-const teams=group=>Object.entries(data.value.offices||{}).filter(([,item])=>group===groups[5])
+const teams=group=>Object.entries(data.value.offices||{}).filter(([id])=>id!=='board_month'&&group===groups[5])
+const monthCourse=computed(()=>data.value?.offices?.board_month)
 const desk=computed(()=>data.value?.desk)
 const deskPanel=ref(null)
 const workshops=section=>Object.entries(data.value?.workshops||{}).filter(([,item])=>item.section===section)
@@ -361,7 +363,8 @@ onBeforeUnmount(()=>{
     <SchoolDino portrait class="w-12"/>
     <span class="rounded bg-emerald-800 px-3 py-1 text-sm font-semibold text-white" data-testid="practice-mode">{{t('practice_mode')}}</span>
     <h1 class="text-lg font-semibold">{{t('page_title')}}</h1>
-    <Link :href="returnUrl" data-testid="practice-back" class="billing-secondary ml-auto">{{t('practice_back')}}</Link>
+    <a :href="route('manual',{from:'practice',stage:stage?.key})" target="_blank" rel="noopener" class="ml-auto text-sm underline">マニュアル<span class="sr-only">（別タブ）</span></a>
+    <Link :href="returnUrl" data-testid="practice-back" class="billing-secondary" >{{t('practice_back')}}</Link>
    </div>
   </header>
   <main id="main-content" class="wrap pb-14">
@@ -380,6 +383,11 @@ onBeforeUnmount(()=>{
      <h2 :ref="e=>{if(e&&!lesson&&!office&&!desk)panel=e}" tabindex="-1" class="text-xl">練習を選ぶ</h2>
      <p class="mt-2 text-sm">{{t('practice_scope')}}</p>
      <p class="text-sm text-slate-600" data-testid="experience-private-note">{{t('private_note')}}</p>
+     <div v-if="monthCourse" data-testid="month-entry" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-4">
+      <div><h3>{{monthCourse.title}} <span v-if="monthCourse.completed" class="text-sm">✓ 完了</span></h3>
+       <p class="text-sm mt-1">{{monthCourse.goal}}</p></div>
+      <button class="primary" :disabled="busy" @click="request({op:monthCourse.active?'resume':'start',course:'board_month'})">{{monthCourse.active?'続きから':monthCourse.completed?'もう一度練習':'練習を始める'}}</button>
+     </div>
      <section v-for="(group,level) in groups" :key="group" class="group">
       <div class="flex items-center gap-3">
        <span class="text-sm text-slate-500">0{{level+1}}</span><h3>{{group}}</h3><span class="text-sm text-slate-600">{{level===5?'':level===0?'基礎練習':'実践練習'}}</span>
@@ -417,7 +425,9 @@ onBeforeUnmount(()=>{
     </div>
     <PracticeDesk v-if="desk" ref="deskPanel" :desk="desk" :assignment="data.workshops[desk.key]" :busy="busy" :error="error"
      :category="groups[data.workshops[desk.key].section-1]" @send="request" @back="pause" @dismiss="error=''" />
-    <PracticeOffice v-if="office" :assignment="data.offices[office.key]" :office="office" :busy="busy" :error="error"
+    <BoardMonth v-if="office?.key==='board_month'" :office="office" :guide="guide" :busy="busy" :error="error"
+     @send="request" @back="pause" @dismiss="error=''" @reset="restartOffice" />
+    <PracticeOffice v-else-if="office"  :assignment="data.offices[office.key]" :office="office" :busy="busy" :error="error"
      @send="request" @back="pause" @dismiss="error=''" @reset="restartOffice" />
     <section v-if="lesson" data-testid="practice-board" class="pt-4">
      <nav class="flex flex-wrap items-center gap-3 text-sm text-slate-600" aria-label="パンくず">

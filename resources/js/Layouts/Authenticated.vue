@@ -11,6 +11,7 @@ import { ref, onBeforeUnmount } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import BreezeDropdown from '@/Components/Dropdown.vue'
 import BreezeDropdownLink from '@/Components/DropdownLink.vue'
+import { workspaceArea } from '@/Components/workspace-navigation-state.mjs'
 import WorkspaceNavigation from '@/Components/WorkspaceNavigation.vue'
 defineProps({hasBoardLink:Boolean})
 const menu = ref(null)
@@ -22,7 +23,7 @@ onBeforeUnmount(() => { document.body.style.overflow = '' })
 </script>
 
 <template>
-  <div :class="{'billing-ui': $page.component.startsWith('Billing/') || boardReturn}" :data-page="$page.component" class="workspace-shell min-h-screen bg-gray-50 text-gray-900">
+  <div :class="{'billing-ui': $page.component.startsWith('Billing/') || boardReturn}" :data-page="$page.component" :data-work-area="workspaceArea($page.component)" class="workspace-shell min-h-screen bg-gray-50 text-gray-900">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:p-3">本文へ移動</a>
     <aside class="workspace-sidebar hidden lg:flex fixed inset-y-0 left-0 w-60 bg-white border-r border-gray-200 flex-col">
       <Link :href="route('dashboard')" class="workspace-brand block border-b px-6 py-5 text-xl font-extrabold text-primary-700"><SchoolDino portrait class="hug-logo"/><HugWordmark /></Link>

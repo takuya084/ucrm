@@ -1,4 +1,5 @@
 <script setup>
+import { japanDate } from '@/lib/japanDate.mjs'
 import TimeInput from '@/Components/TimeInput.vue'
 import ExtensionPlanFields from '@/Components/ExtensionPlanFields.vue'
 import BreezeAuthenticatedLayout from '@/Layouts/Authenticated.vue'
@@ -12,7 +13,7 @@ const props = defineProps({
   previousPlan: Object,
 })
 
-const today = new Date().toISOString().slice(0, 10)
+const today = japanDate()
 
 // R6基準の5領域（支援計画は各領域との関連を明示する）
 const FIVE_DOMAINS = [

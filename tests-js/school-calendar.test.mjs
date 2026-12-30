@@ -11,7 +11,9 @@ test('school calendar paste accepts only the named choices and keeps the origina
  assert.equal(initial[1]['2026-07-01'],'')
 })
 test('invalid cell or range cannot partially change the school calendar',()=>{
- assert.throws(()=>pasteSchoolDays([row],initial,days,0,0,'学校日\tinvalid'))
+ for(const invalid of ['invalid','未設定',' ','constructor']) {
+   assert.throws(()=>pasteSchoolDays([row],initial,days,0,0,'学校日\t'+invalid))
+ }
  assert.throws(()=>pasteSchoolDays([row],initial,days,0,1,'学校日\t休業日'))
  assert.deepEqual(initial,{1:{'2026-07-01':'','2026-07-02':'school'}})
 })

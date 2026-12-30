@@ -65,5 +65,3 @@ export function scopeLabel(row,stage){
   }
   return {kind:'outside',text:'対象外'}
 }
-
-export const phrases=title=>title.split(/(?=の確認|の計算|への請求|の入金|・締め|・提出|通知)/)

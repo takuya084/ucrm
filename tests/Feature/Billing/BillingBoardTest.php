@@ -732,12 +732,14 @@ class BillingBoardTest extends TestCase {
   $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
   $before=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();
   $records=UsageRecord::where('facility_id',$this->facility->id)->whereDate('date','2026-07-01')->orderBy('child_id')->get()->map(fn($r)=>$r->only(['child_id','status','check_in_time','check_out_time','pickup_done','dropoff_done','billing_target','memo','absent_reason','billing_context']))->all();$records[2]['check_out_time']='17:10';
-  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertOk();$this->assertSame($before,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
+  $this->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($this->facility->id,'2026-07-01')] + ['date'=>'2026-07-01','records'=>$records])->assertOk();$this->assertSame($before,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());
   $after=UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal();$records[0]['check_out_time']='17:20';$records[2]['check_out_time']='17:25';
-  $this->postJson('/usage-records/bulk-store',['date'=>'2026-07-01','records'=>$records])->assertStatus(423);$this->assertSame($after,UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal());
+  $this->postJson('/usage-records/bulk-store',['revision'=>\App\Services\DailyAttendanceRoster::currentRevision($this->facility->id,'2026-07-01')] + ['date'=>'2026-07-01','records'=>$records])->assertStatus(423);$this->assertSame($after,UsageRecord::where('child_id',$ids[2])->firstOrFail()->getRawOriginal());
  }
  public function test_unfinalized_child_can_correct_its_calendar_in_a_partially_finalized_month():void {
   $ids=$this->ids();$this->closeAll();$this->act('hold',[$ids[2]],['reason'=>'架空：確認待ち'])->assertRedirect();$this->act('prepare',[$ids[0],$ids[1]])->assertRedirect()->assertSessionHasNoErrors();
+  $this->get('/school-calendar?month=2026-07')->assertInertia(fn(\Inertia\Testing\AssertableInertia $page) => $page
+      ->where('locked', true)->where('hasEditableChildren', true));
   $other=UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal();$record=UsageRecord::where('child_id',$ids[2])->firstOrFail();$row=collect($this->state()['rows'])->firstWhere('child_id',$ids[2]);
   $this->patchJson('/billing/workflow/actual/'.$record->id,['month'=>'2026-07','child_id'=>$ids[2],'token'=>$row['token'],'status'=>'attended','check_in_time'=>'15:05','check_out_time'=>'17:05','pickup_done'=>true,'dropoff_done'=>true,'billing_target'=>true,'shortening_reason'=>'none','school_day'=>false])->assertRedirect()->assertSessionHasNoErrors();
   $this->assertFalse(\App\Services\SchoolDayCalendar::value($this->facility->id,$ids[2],'2026-07-01'));$this->assertSame($other,UsageRecord::where('child_id',$ids[0])->firstOrFail()->getRawOriginal());

@@ -23,7 +23,7 @@ class BillingExperienceController extends Controller
 
         return Inertia::render('Billing/Experience/Index', [
             'flowGuide' => ['ui'=>array_filter(\App\Services\Billing\BillingGuide::all()['ui'],
-                fn($name)=>str_starts_with($name,'flow_') || $name==='sheet_warn',ARRAY_FILTER_USE_KEY)],
+                fn($name)=>str_starts_with($name,'flow_') || in_array($name,['sheet_warn','stage_short','ui_670ec25af8'],true),ARRAY_FILTER_USE_KEY)],
             'experience' => $experience->forUser((int) auth()->id()),
             'openScenario' => is_string($scenario) && array_key_exists($scenario, BillingPractice::scenarios()) ? $scenario : null,
             'guide' => ['ui' => BillingPractice::ui()],
