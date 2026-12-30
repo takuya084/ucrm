@@ -79,7 +79,7 @@ class RecipientCertificateContinuityTest extends TestCase
   }
   Storage::fake('local');$path=app(NhifCsvExportService::class)->generatePerformanceRecordCsv($fixture['period']->fresh());
   $this->assertStringContainsString($cert->fresh()->certificate_number,Storage::disk('local')->get($path));
-  $this->assertSame([],DB::select('PRAGMA foreign_key_check'));$this->assertSame(0,Artisan::call('privacy:verify'));
+  $this->assertSame([],$this->foreignKeyViolations());$this->assertSame(0,Artisan::call('privacy:verify'));
  }
  public function test_an_unused_certificate_can_be_deleted_but_a_foreign_child_reference_cannot():void {
   $other=Facility::create(['name'=>'別施設']);$foreign=Child::create(['facility_id'=>$other->id,'name'=>'別施設児童','contract_status'=>'active']);$foreignCert=$this->certificate($foreign);

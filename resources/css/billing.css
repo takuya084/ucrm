@@ -126,11 +126,6 @@
   .billing-ui .case-disclosure-leave-active {transition:opacity 150ms ease-in; pointer-events:none}
   .billing-ui .case-disclosure-leave-to {opacity:0}
   @supports (interpolate-size:allow-keywords) {
-    .billing-ui :is(.ledger-slide-enter-active,.ledger-slide-leave-active) {
-      overflow:clip;interpolate-size:allow-keywords;
-      transition:block-size var(--bill-fold) ease,opacity var(--bill-fold) ease;
-    }
-    .billing-ui :is(.ledger-slide-enter-from,.ledger-slide-leave-to) {block-size:0}
     .billing-ui details::details-content {
       interpolate-size:allow-keywords;overflow:clip;block-size:0;
       transition:block-size var(--bill-fold) ease,content-visibility var(--bill-fold) allow-discrete

@@ -260,8 +260,12 @@ class BillingTimeRulesTest extends TestCase {
  public function test_migration_adds_evidence_without_rewriting_existing_encrypted_values():void {
   $r=$this->record();$this->code('迎え',54,['requires_pickup'=>true]);
   $migration=require database_path('migrations/2026_11_29_000001_add_billing_time_evidence.php');$migration->down();
-  $pdo=DB::connection()->getPdo();$columns=array_column($pdo->query('PRAGMA table_info(usage_records)')->fetchAll(\PDO::FETCH_ASSOC),'name');
-  $sql='SELECT '.implode(',',array_map(fn($c)=>'"'.$c.'"',$columns)).' FROM usage_records ORDER BY id';$before=$pdo->query($sql)->fetchAll(\PDO::FETCH_NUM);
+  $pdo=DB::connection()->getPdo();
+  $columns=DB::connection()->getSchemaBuilder()->getColumnListing('usage_records');
+  $this->assertContains('check_in_time',$columns);
+  $sql=DB::table('usage_records')->select($columns)->orderBy('id')->toSql();
+  $before=$pdo->query($sql)->fetchAll(\PDO::FETCH_NUM);
+  $this->assertNotEmpty($before);
   $migration->up();$this->assertSame($before,$pdo->query($sql)->fetchAll(\PDO::FETCH_NUM));
   $this->assertSame(1,DB::table('billing_rule_versions')->count());$this->assertSame(1,DB::table('facility_service_setting_versions')->count());
   $this->artisan('privacy:verify')->assertSuccessful();

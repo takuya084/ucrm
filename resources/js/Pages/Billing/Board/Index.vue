@@ -755,7 +755,7 @@ const afterReview=computed(()=>{
 <template>
  <Head :title="t('ui_a0efb84a65')" />
  <Layout>
-  <template #header><div class="board-title"><div><TaskArt kind="bill" class="hug-guide"/><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600"><span class="hidden sm:inline">{{board.month_label}}</span><span class="sm:hidden">{{board.month_label.split('（').pop().replace('）','')}}</span> · {{t('plan_due')}}</p></div><label class="text-sm">{{t('ui_bca70ac01c')}}<input :value="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month:$event.target.value},{preserveState:false})" /></label>
+  <template #header><div class="board-title"><div><TaskArt kind="bill" class="hug-guide"/><h1 class="text-xl font-bold">{{t('ui_a0efb84a65')}}</h1><p class="mt-1 text-sm text-slate-600"><span>{{board.month_label}}</span> · {{t('plan_due')}}</p></div><label class="text-sm">{{t('ui_bca70ac01c')}}<input :value="month" type="month" class="ml-2 rounded-md border-slate-300" @change="router.get(route('billing.workflow.index'),{month:$event.target.value},{preserveState:false})" /></label>
     <Link :href="route('billing.experience',{month,resume_stage:keyNow})" data-testid="billing-experience-link" class="billing-secondary">{{t('practice_link')}}</Link>
    </div></template>
   <div class="mx-auto max-w-screen-2xl space-y-2 px-3 py-2 sm:px-4">
@@ -1126,7 +1126,11 @@ dialog form>.sticky button:first-child {flex-shrink:0}
 dialog :deep(summary) {min-height:44px;line-height:1.5;padding-block:.7rem}
 dialog :is(input,textarea,select) {scroll-margin-block-end:6rem}
 @media(max-height:380px){dialog form>.sticky {position:static}}
-.record-form>* {min-width:0;max-width:100%}
+.record-form>*,.record-form :is(label,input,select) {min-width:0;max-width:100%}
+@media (max-width:420px) {
+ .record-form :is(input[type=time],select) {display:block;margin-inline:0;width:100%}
+ .record-form label:has(input[type=time]) {flex:1 1 8rem}
+}
 .record-form>p:first-child {flex-basis:100%}
  .ledger-tools {
  display:flex; flex-wrap:wrap; align-items:center;
@@ -1149,7 +1153,7 @@ dialog :is(input,textarea,select) {scroll-margin-block-end:6rem}
 .sheet-row>div:first-child {padding-block:.375rem}
 @media (max-width:767px){
  .legend {margin-inline-start:0}
- .ledger-tools {gap:.25rem;padding-block:.25rem .5rem}
+ .ledger-tools {gap:.25rem;padding-block:.25rem 1rem}
  .ledger-tools label {flex:1 1 7rem}
  .ledger-tools input[type=search] {width:100%}
  .ledger-tools .billing-secondary {padding-inline:.625rem}
@@ -1254,13 +1258,17 @@ dialog :is(input,textarea,select) {scroll-margin-block-end:6rem}
  .ledger-tools nav {gap:0}
  .ledger-count strong {display:none}
  .ledger-count {justify-content:space-between;padding-inline:.25rem}
- .board-title > div p {max-width:100%}
+ .board-title > div {display:contents}
+ .board-title > div p {grid-column:1/-1;grid-row:3;max-width:100%}
+ .board-title > label {grid-row:2}
+ .board-title > a {min-height:44px}
+ .board-title > div p span {white-space:normal}
  .billing-sheet .sheet-row .row-inspect {flex-basis:auto;margin-left:auto;padding-inline:.5rem;min-height:44px}
  .billing-sheet .sheet-row>div:first-child {padding-block:0}
  .ledger-tools nav {flex-basis:100%}
  .ledger-tools label {flex:1 1 7rem}
  .ledger-tools .billing-secondary {padding-inline:.5rem}
- .board-title > div p {font-size:.75rem;margin:0}
+ .board-title > div p {font-size:.8125rem;margin:0}
  .board-title > label {display:flex;align-items:center;justify-content:space-between}
  .ledger-tools nav button {padding-inline:.4rem}
  .detail-switches {gap:0 .75rem}
@@ -1277,4 +1285,11 @@ dialog :is(input,textarea,select) {scroll-margin-block-end:6rem}
  .ledger-header {position:sticky;top:var(--sheet-top)}
 }
 @media(max-width:767px){.ledger-count{gap:.25rem .75rem}}
+@media (min-width:375px) and (max-width:639px) {
+ .board-title {grid-template-columns:minmax(0,1fr) auto}
+ .board-title > label {grid-column:2;grid-row:1;margin-left:auto}
+ .board-title > a {grid-column:1;grid-row:2;justify-self:start;padding-inline:.5rem}
+ .board-title > div p {grid-column:2;grid-row:2;line-height:1.4;max-width:14rem}
+ .board-title input[type=month] {width:9.5rem}
+}
 </style>

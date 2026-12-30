@@ -450,7 +450,7 @@ class BillingBoardTest extends TestCase {
   $this->act('close',$this->ids())->assertRedirect()->assertSessionHasNoErrors();
   $paid=$invoice->fresh()->getRawOriginal();$reference=$correction->fresh()->getRawOriginal();
   foreach(range(1,2) as $attempt)$this->post('/billing/calculate',['year_month'=>'2026-07'])->assertRedirect('/billing/'.$this->fixture['period']->id)->assertSessionHasNoErrors();
-  $this->assertSame($paid,$invoice->fresh()->getRawOriginal());$this->assertSame($reference,$correction->fresh()->getRawOriginal());$this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+  $this->assertSame($paid,$invoice->fresh()->getRawOriginal());$this->assertSame($reference,$correction->fresh()->getRawOriginal());$this->assertSame([],$this->foreignKeyViolations());
  }
  public function test_memo_does_not_reopen_anyone_and_a_time_change_reopens_only_its_child():void {
   $this->closeAll();$ids=$this->ids();UsageRecord::where('child_id',$ids[0])->first()->update(['memo'=>'架空の連絡メモだけを変更']);
@@ -471,7 +471,7 @@ class BillingBoardTest extends TestCase {
   $this->act('calculate',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();
   $this->assertSame($locked,BillingDetail::where('child_id',$ids[0])->first()->getRawOriginal());$this->assertTrue(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[0]));$this->assertFalse(BillingClaimScope::locked($this->facility->id,'2026-07',$ids[2]));
   $this->act('prepare',[$ids[2]])->assertRedirect()->assertSessionHasNoErrors();$this->assertDatabaseCount('billing_exports',2);
-  $this->assertSame([],DB::select('PRAGMA foreign_key_check'));
+  $this->assertSame([],$this->foreignKeyViolations());
  }
  public function test_hold_requires_reason_and_cannot_hide_paid_or_finalized_claims():void {
   $ids=$this->ids();$this->act('hold',[$ids[0]])->assertStatus(422);

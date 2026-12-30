@@ -129,6 +129,10 @@ test('clock values use attendance only, and missing records never imply valid cl
  assert.deepEqual(marks([{...day,check_in_time:'99:00'}]),['×','○'])
  assert.deepEqual(marks([{status:'absent'}]),['—','—'])
  assert.deepEqual(marks([],{work:[{missing:true}]}),['—','—'])
+ const mixed=cells({...row,lead:null,actual:{snapshot:[[{...day,date:'2026-07-01'}]],issues:[]},
+   work:[{missing:'2026-07-02'},{missing:'2026-07-03'}]},'actual',board)
+ assert.equal(mixed[0].text,'1日・未登録2日')
+ for(const field of mixed.slice(1,3))assert.deepEqual(clockIndicator(field),{symbol:'○',label:'出席日すべて記録済み'})
  assert.deepEqual(marks([{status:'cancel',check_in_time:'10:00'}]),['×','—'])
  assert.deepEqual(marks([day],{lead:repair('check_out_time')}),['○','×'])
  assert.deepEqual(marks([{...day,check_in_time:null}, {...day,check_out_time:null}]),['×','×'])

@@ -30,14 +30,14 @@ const values=computed(()=>list.value.map((cell,i)=>presentation(cell.text,props.
       :class="{'active-cell':activeCell==='cell-'+stage+'-'+row.child_id+'-'+i,'saved-cell':savedColumns?.includes(i)}" :data-column="i" class="min-w-0 break-words px-1 py-1 text-sm focus:ring-2 md:text-center">
   <span class="block text-xs font-semibold text-slate-600 md:sr-only">{{columns[stage][i]}}</span>
   <template v-if="clocks[i]">
-   <button v-if="clocks[i].repair" type="button" class="task clock-mark" :disabled="disabled"
+   <button v-if="clocks[i].repair" type="button" class="task clock-mark" data-sign="fix" data-mark="×" :disabled="disabled"
      :data-task="clocks[i].repair.key" :data-work="'work-'+row.child_id+'-'+clocks[i].repair.key"
      :data-testid="first(clocks[i].repair)?'start-current':undefined"
      :aria-label="row.display_name+'　'+clocks[i].title" :title="clocks[i].title"
      @click="$emit('begin',{...clocks[i].repair,source:$event.currentTarget.closest('[data-cell]')})">×</button>
-   <button v-else-if="cell.conflict&&!row.finalized" type="button" class="task clock-mark" :disabled="disabled"
+   <button v-else-if="cell.conflict&&!row.finalized" type="button" class="task clock-mark" data-sign="fix" data-mark="×" :disabled="disabled"
      :aria-label="row.display_name+'　'+clocks[i].title" :title="clocks[i].title" @click="$emit('inspect',cell.conflict)">×</button>
-   <span v-else class="clock-mark" :data-mark="clocks[i].symbol" :title="clocks[i].title">
+   <span v-else class="clock-mark" :data-sign="clocks[i].symbol==='○'?'entered':clocks[i].symbol==='×'?'fix':undefined" :data-mark="clocks[i].symbol" :title="clocks[i].title">
     <span aria-hidden="true">{{clocks[i].symbol}}</span><span class="sr-only">{{clocks[i].title}}</span>
    </span>
   </template>
@@ -45,7 +45,7 @@ const values=computed(()=>list.value.map((cell,i)=>presentation(cell.text,props.
   <button v-if="cell.conflict&&!row.finalized" class="task repair" type="button" :disabled="disabled" @click="$emit('inspect',cell.conflict)"><BillingSign kind="fix"/> {{cell.text.replace(/^× /,'')}}</button>
   <div v-if="cell.tasks" class="text-sm">
    <div class="flex flex-wrap gap-1 md:justify-center">
-   <span v-if="stage==='actual'&&i===4&&!shortcuts[i].some(t=>t.summary===cell.text)" class="w-full text-sm text-slate-700">{{cell.text}}</span>
+   <span v-if="stage==='actual'&&(i===4||(i===0&&!projection))&&!shortcuts[i].some(t=>t.summary===cell.text)" class="w-full text-sm text-slate-700">{{cell.text}}</span>
    <template v-for="task in shortcuts[i]"  :key="task.key">
     <span v-if="locked(task)||(row.finalized&&(task.item?.record||task.item?.missing))" class="text-amber-950"><BillingSign v-if="task.wait" kind="waiting"/> {{taskLabel(task)}}　{{task.why}}<span v-if="task.due" class="block">期限 {{task.due}}</span></span>
     <button v-else type="button" :disabled="disabled" :aria-expanded="task.expanded" :aria-controls="task.controls" :data-tone="task.tone" :data-task="task.key" :data-work="'work-'+row.child_id+'-'+task.key" :data-testid="first(task)?'start-current':undefined"

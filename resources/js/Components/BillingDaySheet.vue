@@ -47,7 +47,7 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
       </button>
       <span v-else class="text-red-900">{{problem(day,field).title}}<span v-if="row.finalized">（確定済み）</span></span>
      </template>
-     <span v-else>{{day.record[field]?.slice(0,5)||(day.record.status==='attended'?'記録なし':'—')}}</span>
+     <span v-else class="day-time">{{day.record[field]?.slice(0,5)||(day.record.status==='attended'?'記録なし':'—')}}</span>
     </td>
     <td data-label="照合・確認">
      <a v-for="item in day.checks" :key="item.key" :href="reading?undefined:item.href"
@@ -94,7 +94,8 @@ const correction=(item)=>item.key.startsWith('guardian:')?(item.blocking?'相違
 .days tr:has(+.day-editor){box-shadow:inset 3px 0 var(--bill-action)}
 .days .day-editor :deep(input),.days .day-editor :deep(select){max-width:100%}
 
-.days time,.days td[data-label="来所"] span,.days td[data-label="退所"] span {white-space:nowrap;font-variant-numeric:tabular-nums}
+.days td {overflow-wrap:anywhere}
+.days time,.days .day-time {white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (min-width:768px){
  .days :is(th,td):last-child {text-align:right}
  .days :is(th,td):nth-child(3),.days :is(th,td):nth-child(4) {text-align:center}

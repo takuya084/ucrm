@@ -51,6 +51,7 @@ watch(() => props.serverTs, () => {
   revision = props.revision
   hasSaved.value = props.hasRecords
   savedValues.value = inputValues()
+  persisted = persistedRows()
   saveStatus.value = ''
   conflict.value = false
   failedRemoval.value = null
@@ -81,6 +82,16 @@ const inputValues = (exclude = null) => JSON.stringify(records.value.filter(r =>
   row.child_id, row.status, row.absent_reason, row.check_in_time, row.check_out_time,
   row.memo, row.billing_target, row.billing_context, row.transport_review,
 ]))
+// Snapshot before sending. An edit made while the request is in flight
+// must still be compared with the last acknowledged values.
+const attendanceFields = r => ({
+  status:r.status, absent_reason:r.absent_reason, billing_target:r.billing_target,
+  memo:r.memo, billing_context:r.billing_context || {},
+  check_in_time:r.check_in_time || null, check_out_time:r.check_out_time || null,
+})
+const persistedRows = () => new Map(records.value.filter(r=>r.usage_record_id)
+  .map(r=>[r.child_id, JSON.parse(JSON.stringify(attendanceFields(r)))]))
+let persisted = persistedRows()
 const savedValues = ref(inputValues())
 const dirty = computed(() => inputValues() !== savedValues.value)
 useBillingDraft(() => dirty.value || ['saving', 'error'].includes(saveStatus.value), () => saveInFlight)
@@ -95,7 +106,7 @@ const setTransport = (row, direction) => {
 }
 
 // Keep a single request in flight. Rapid edits are coalesced into the latest
-// full roster after the preceding write, so an older save cannot finish last.
+// changes after the preceding write, so an older save cannot finish last.
 const autoSave = async (removedId = null) => {
   if (conflict.value) return
   if (failedRemoval.value && !removedId) return
@@ -113,24 +124,27 @@ const autoSave = async (removedId = null) => {
       saveRequested = false
       const transportEdits = new Map(records.value.map(r => [r.child_id, { ...r.transport_edits }]))
       const snapshot = inputValues(removal)
+      const next = new Map()
+      const updates = []
+      for (const row of records.value) {
+        const id = row.child_id
+        if (id === removal) continue
+        const before = persisted.get(id)
+        const fields = JSON.parse(JSON.stringify(attendanceFields(row)))
+        next.set(id, fields)
+        const changed = Object.fromEntries(Object.entries(fields).filter(([key,value]) =>
+          !before || JSON.stringify(value) !== JSON.stringify(before[key])))
+        const transport = transportEdits.get(id)
+        if (Object.keys(transport).length) changed.transport_review = transport
+        if (Object.keys(changed).length) updates.push({child_id:id, status:row.status, ...changed})
+      }
+      if (!updates.length && !removal) continue
       const res = await axios.post(route('usage-records.bulk-store'), {
-        date:    props.date,
-        revision,
-        removed_ids: removal ? [removal] : [],
-        records: records.value.filter(r => r.child_id !== removal).map(r => ({
-          child_id:       r.child_id,
-          status:         r.status,
-          absent_reason:  r.absent_reason,
-          transport_review: transportEdits.get(r.child_id),
-          billing_target: r.billing_target,
-          memo:           r.memo,
-          billing_context: r.billing_context || {},
-          check_in_time:  r.check_in_time || null,
-          check_out_time: r.check_out_time || null,
-        })),
+        date: props.date, revision, removed_ids: removal ? [removal] : [], records: updates,
       })
       if (!res.data.revision) throw new Error('Missing save confirmation')
       revision = res.data.revision
+      persisted = next
       hasSaved.value = true
       if (removal) {
         records.value = records.value.filter(r => r.child_id !== removal)

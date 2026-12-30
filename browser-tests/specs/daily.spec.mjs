@@ -1589,6 +1589,7 @@ test('novice board journey holds one child, prepares exactly two, downloads, rec
  const note=child.getByRole('button',{name:/操作の根拠・注意点/})
  await note.scrollIntoViewIfNeeded()
  await note.focus()
+ await expect(note).toBeInViewport()
  const noteTop=await note.evaluate(el=>el.getBoundingClientRect().top)
  await note.press('Enter')
  await expect(child.getByTestId('advice')).toBeVisible()
@@ -2812,7 +2813,13 @@ test('practice lab completes every exercise via the shared grid and checks resul
         for(const text of ['3日分登録済み','7/6 未登録','7/7 未登録','未締め','開始前に照合済み','開始前に確認済み'])await expect(sheet).toContainText(text)
         await expect(sheet).not.toContainText('14:30')
       }
-      if(id==='proxy')await expect(lab.getByTestId('practice-sheet')).toContainText('代理受領通知配布済み')
+      if(id==='proxy'){
+        const delivered=lab.getByTestId('practice-sheet').getByRole('article').filter({has:page.locator('[data-column="2"] [data-tone=ok]')})
+        await expect(delivered).toHaveCount(1)
+        await expect(delivered.locator('[data-column="1"]')).toContainText('交付済')
+        await expect(delivered.locator('[data-column="2"] button')).toHaveText('配布済・閉じる')
+        await expect(lab.getByTestId('practice-saved').getByRole('status').locator('h4')).toHaveText('代理受領通知配布済み')
+      }
       await lab.getByTestId('practice-continue').click()
       await expect(result).toHaveCount(0)
     }
@@ -3380,7 +3387,10 @@ test('coach leads from one child and day to an explicit choice, cancelling keeps
  await login(page)
  await visit(page,'/billing/workflow?month=2026-11','請求ボード')
  const guide=page.getByTestId('coach')
- await expect(page.locator('#plan')).toContainText('原簿')
+ const help=page.getByTestId('supplements')
+ await help.locator(':scope > summary').click()
+ await expect(help.locator(':scope > p').filter({hasText:'原簿'}).first()).toBeVisible()
+ await help.locator(':scope > summary').click()
  await expect(page.getByTestId('finding-total')).toContainText('工程全体')
  await expect(guide).toContainText('保護者')
  await expect(guide.getByRole('button')).toHaveCount(1)
@@ -3437,7 +3447,10 @@ test('stage summary keeps both affected children and drives one keyboard repair 
   await expect(affected).toHaveAttribute('aria-expanded','true')
   const first=page.getByRole('article',{name:'架空配布児童 01の請求'})
   const second=page.getByRole('article',{name:'架空配布児童 02の請求'})
-  await expect(first.locator('[data-column="1"] [data-sign=entered]')).toBeVisible()
+  const arrival=first.locator('[data-column="1"] [data-sign=entered]')
+  await expect(arrival).toBeVisible()
+  await expect(arrival).toHaveAttribute('data-mark','○')
+  await expect(arrival).toHaveAttribute('title',/来所.*出席日すべて記録済み/)
   await expect(first.locator('[data-column="2"] [data-sign=fix]')).toBeVisible()
   await expect(first.locator('[data-column="1"] [data-sign=checked]')).toHaveCount(0)
   await list.getByRole('button',{name:/架空配布児童 02/}).press('Enter')
@@ -3466,6 +3479,12 @@ test('nine stages share the roster and a monthly single-field repair keeps both 
  await visit(page,'/billing/workflow?month=2026-07','請求ボード')
  const rows=page.locator('[data-ledger-child]')
  await expect(rows).toHaveCount(2)
+ if(page.viewportSize().width===390){
+  const firstDetail=rows.first().getByRole('button',{name:'詳細',exact:true})
+  await expect(firstDetail).toBeInViewport({ratio:1})
+  const bottom=await firstDetail.evaluate(el=>el.getBoundingClientRect().bottom)
+  expect(bottom).toBeLessThanOrEqual(await page.evaluate(()=>document.querySelector('.action-dock')?.getBoundingClientRect().top??innerHeight))
+ }
  const roster=()=>rows.evaluateAll(nodes=>nodes.map(node=>node.dataset.ledgerChild))
  const ids=await roster()
  const tabs=page.getByTestId('billing-flow-map').locator('button[data-stage]')
@@ -3545,4 +3564,31 @@ test('the register keeps its spacing, motion preferences, and household decision
   await page.reload()
   await page.locator('[data-stage=cap]').press('Enter')
   await expect(rows.first()).toContainText('世帯管理の対象外')
+})
+
+test('attendance autosave sends only changed fields and preserves another child’s seconds under conflict',async({page,context})=>{
+ fixture('attendance-seconds')
+ await login(page,'staff')
+ const path='/usage-records?date=2026-12-02'
+ const other=await context.newPage()
+ for(const tab of [page,other])await visit(tab,path,'日別の出欠・利用実績')
+ const before=snapshot()
+ const child=before.children.find(c=>c.name==='第二児童')
+ const untouched=before.usage.filter(r=>r.child_id!==child.id)
+ expect(untouched).toEqual(expect.arrayContaining([expect.objectContaining({check_in_time:'15:30:45',check_out_time:'17:30:20'})]))
+ async function edit(tab,name,value){
+  const input=tab.getByLabel(name+'のメモ',{exact:true})
+  const saved=tab.waitForResponse(r=>r.url().endsWith('/usage-records/bulk-store'))
+  await input.fill(value)
+  await input.press('Tab')
+  return saved
+ }
+ const saved=await edit(page,'第二児童','メモのみ')
+ expect(saved.status()).toBe(200)
+ expect(saved.request().postDataJSON().records).toEqual([{child_id:child.id,status:'attended',memo:'メモのみ'}])
+ const stale=await edit(other,'架空児童a-active','未保存のメモ')
+ expect(stale.status()).toBe(409)
+ await expect(other.getByLabel('架空児童a-activeのメモ',{exact:true})).toHaveValue('未保存のメモ')
+ expect(snapshot().usage.filter(r=>r.child_id!==child.id)).toEqual(untouched)
+ await other.close()
 })

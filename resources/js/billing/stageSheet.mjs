@@ -94,14 +94,15 @@ export function clockIndicator(cell){
 export function cells(row,stage,board){
   const done=key=>board.flow.find(s=>s.key===key).completed_ids.includes(row.child_id)
   const days=row.actual.snapshot[0]
-  const missing=row.work?.filter(w=>w.missing).length||0
+  const missing=new Set(row.work?.filter(w=>w.missing).map(w=>w.missing)).size
+  const registered=new Set(days.map(day=>day.date)).size
   const closed=done('actual')?ok('締め済'):wait('未締め')
   const receipt=done('acceptance')?ok('受付済'):wait(row.submitted?'要照合':'未提出')
   const grant=done('grant')?ok('記録済'):wait('記録前')
   const issued=row.invoice_id
   const entries={
     actual:()=>[
-      days.length?note(new Set(days.map(day=>day.date)).size+'日'):note('記録なし'),clockSummary(days,'check_in_time',missing),clockSummary(days,'check_out_time',missing),
+      missing?wait(registered+'日・未登録'+missing+'日'):registered?note(registered+'日'):note('記録なし'),clockSummary(days,'check_in_time',missing),clockSummary(days,'check_out_time',missing),
       row.finalized?note('確定済'):board.reservation_review?.offline?wait('接続異常'):board.reservation_review?.failed?wait('取得失敗'):board.reservation_review?.setup_incomplete?wait('設定要確認'):board.reservation_review?.configured===false&&!row.reservation_unchecked?note('未連携'):row.reservation_unchecked||!board.reservation_review?.configured?note('未照合'):note('指摘なし'),
       guardianState(row),
       row.on_hold?wait('保留'):row.state==='no_claim'?note('対象外'):done('actual')?closed:

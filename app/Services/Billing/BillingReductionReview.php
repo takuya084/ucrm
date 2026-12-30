@@ -114,6 +114,14 @@ final class BillingReductionReview
             ->get(['shift_entries.id', 'shift_entries.updated_at', 'staff.updated_at as staff_updated_at', 'shift_entries.work_type']);
         $sources = [];
         foreach (['business_continuity_plans', 'prevention_committees', 'physical_restraint_records', 'self_evaluations'] as $table) {
+            // Restraint records belong to a child. Include historical records
+            // like the other raw evidence sources, including soft deletions.
+            if ($table === 'physical_restraint_records') {
+                $sources[$table] = DB::table('physical_restraint_records as r')
+                    ->join('children as c', 'c.id', '=', 'r.child_id')
+                    ->where('c.facility_id', $facility)->orderBy('r.id')->get(['r.id', 'r.updated_at']);
+                continue;
+            }
             $sources[$table] = DB::table($table)->where('facility_id', $facility)->orderBy('id')->get(['id', 'updated_at']);
         }
         $qualifications = DB::table('staff_qualifications')->join('staff', 'staff.id', '=', 'staff_qualifications.staff_id')

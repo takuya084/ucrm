@@ -86,7 +86,7 @@ const subject=item=>findingCount(item)
 .group>ul>li>.act {grid-column:4}
 .children .link {min-height:44px}
 .group>ul>li>.children {padding:0}
-@media (max-width:639px){.group>ul>li>.act{grid-column:2}}
+
 
 .worklist{display:grid;align-items:center;gap:.125rem .875rem;container-type:inline-size}
 @media(min-width:1100px){
@@ -118,8 +118,22 @@ const subject=item=>findingCount(item)
 .children{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.25rem 1rem;padding:.25rem 0 .25rem 2.5rem}
 
 @media (max-width:639px){
- .group>ul>li{grid-template-columns:auto minmax(0,1fr)}
- .subject{grid-column:2;justify-content:flex-start}
- .act{grid-column:1/-1;justify-self:start}
+ .group>ul>li{grid-template-columns:auto minmax(0,1fr) auto;gap:0 .375rem;padding:.125rem 0}
+ .subject{grid-column:3;justify-content:flex-end;max-width:8rem;overflow-wrap:anywhere}
+ .group>ul>li:has(.act)>.subject {grid-column:2;grid-row:2;justify-content:flex-start;max-width:none}
+ .group>ul>li>.act{grid-column:3;grid-row:1/3;max-width:7rem}
+ .subject button{min-height:44px}
+ .chip{padding-inline:.25rem}
+}
+@media(max-width:639px){
+ .priority:has(>.link) {display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .priority:has(>.link) :deep([data-testid=coach]) {display:contents}
+ .priority:has(>.link) :deep([data-testid=coach] p) {grid-column:1/-1}
+ .priority:has(>.link) :deep([data-testid=coach] button) {justify-self:start}
+}
+@media(min-width:375px) and (max-width:639px){
+ .group>ul>li:has(.act) {grid-template-columns:auto minmax(0,1fr) auto minmax(0,7.75rem);gap:.25rem}
+ .group>ul>li:has(.act)>.subject {grid-column:3;grid-row:1;max-width:6rem}
+ .group>ul>li>.act {grid-column:4;grid-row:1;max-width:none;padding:.125rem;line-height:1.4}
 }
 </style>

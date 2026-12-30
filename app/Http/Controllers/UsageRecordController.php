@@ -77,7 +77,8 @@ class UsageRecordController extends Controller
                 ->whereDate('date', $dateStr)->lockForUpdate()->get();
             abort_unless($request->revision === DailyAttendanceRoster::revision($snapshot), 409,
                 '別の画面で出欠が更新されました。入力を控えてから最新の一覧を開いてください。');
-            $existing = $snapshot->reject(fn ($record) => $record->trashed())->keyBy('child_id');
+            $byChild = $snapshot->keyBy('child_id');
+            $existing = $byChild->reject(fn ($record) => $record->trashed());
             $posted = collect($request->records)->keyBy('child_id');
             $removed = $request->input('removed_ids', []);
             foreach ($removed as $id) {
@@ -91,13 +92,7 @@ class UsageRecordController extends Controller
                     abort_if(in_array($id, $removed), 423, '確定済み児童を削除できません。保留・未確定の児童だけ変更してください。');
                     $rec = $posted->get($id);
                     if (!$rec) continue;
-                    $current=['status'=>$old->status,'absent_reason'=>$old->absent_reason??'','memo'=>$old->memo??'',
-                        'check_in_time'=>substr($old->check_in_time??'',0,5),'check_out_time'=>substr($old->check_out_time??'',0,5),
-                        'pickup_done'=>(bool)$old->pickup_done,'dropoff_done'=>(bool)$old->dropoff_done,'billing_target'=>(bool)$old->billing_target];
-                    $incoming=['status'=>$rec['status'],'absent_reason'=>$rec['absent_reason']??'','memo'=>$rec['memo']??'',
-                        'check_in_time'=>$rec['check_in_time']??'','check_out_time'=>$rec['check_out_time']??'',
-                        'pickup_done'=>(bool)($rec['pickup_done']??$old->pickup_done),'dropoff_done'=>(bool)($rec['dropoff_done']??$old->dropoff_done),'billing_target'=>(bool)($rec['billing_target']??true)];
-                    abort_if($current!==$incoming||!empty($rec['transport_review'])||$this->canonical($old->billing_context??[])!==$this->canonical($rec['billing_context']??$old->billing_context??[]),423,'確定済み児童の実績は変更できません。保留・未確定の児童だけ変更してください。');
+                    abort_if($this->attendanceChanges($old, $rec) !== [],423,'確定済み児童の実績は変更できません。保留・未確定の児童だけ変更してください。');
                 }
                 foreach($request->records as $rec)if(!isset($existing[$rec['child_id']])&&\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$rec['child_id']))abort(423,'この児童は確定済み月に追加できません。請求ボードの月遅れ・訂正を確認してください。');
             }
@@ -109,30 +104,27 @@ class UsageRecordController extends Controller
             // 2. 残りの児童を更新または作成（過去にソフトデリートした記録があれば復活させる）
             foreach ($request->records as $rec) {
                 if($period?->isLocked()&&\App\Services\Billing\BillingClaimScope::locked($facilityId,substr($dateStr,0,7),(int)$rec['child_id']))continue;
-                $old=UsageRecord::withTrashed()->where('facility_id',$facilityId)->where('child_id',$rec['child_id'])->whereDate('date',$dateStr)->first();
-                $transport = TransportEvidence::edited($old, $rec);
-                TransportEvidence::assertEditableWhenChanged($old, $transport);
-                $schoolDay=\App\Services\SchoolDayCalendar::value($facilityId,(int)$rec['child_id'],$dateStr);
-                $service=\App\Services\ChildServiceType::forDate($facilityId,(int)$rec['child_id'],$dateStr);
-                $ur = UsageRecord::withTrashed()->whereDate('date', $dateStr)->updateOrCreate(
-                    ['child_id' => $rec['child_id'], 'facility_id' => $facilityId],
-                    [
-                        'date'           => $dateStr,
-                        'facility_id'    => $facilityId,
-                        'staff_id'       => $staffId,
-                        'status'         => $rec['status'],
-                        'absent_reason'  => $rec['absent_reason'] ?? null,
-                        'billing_target'  => $rec['billing_target'] ?? true,
-                        'memo'            => $rec['memo'] ?? null,
-                        'billing_context'=> $rec['billing_context'] ?? $old?->billing_context,
-                        'check_in_time'   => $rec['check_in_time'] ?? null,
-                        'check_out_time'  => $rec['check_out_time'] ?? null,
-                        'is_school_day'   => $schoolDay ?? $old?->is_school_day ?? true,
-                        'service_type'    => $service['type'],
-                    ] + $transport
-                );
+                $old = $byChild->get($rec['child_id']);
+                $changes = $this->attendanceChanges($old, $rec);
+                if (!$old) {
+                    $changes += [
+                        'child_id' => $rec['child_id'], 'facility_id' => $facilityId,
+                        'date' => $dateStr, 'staff_id' => $staffId, 'billing_target' => true,
+                        'is_school_day' => \App\Services\SchoolDayCalendar::value($facilityId, (int) $rec['child_id'], $dateStr) ?? true,
+                        'service_type' => \App\Services\ChildServiceType::forDate($facilityId, (int) $rec['child_id'], $dateStr)['type'],
+                    ];
+                }
+                // Legacy clients may explicitly request a service. Resolve it
+                // from the effective certificate, never from the submitted value.
+                if ($old && $old->service_type === null && array_key_exists('service_type', $rec)) {
+                    $changes['service_type'] = \App\Services\ChildServiceType::forDate($facilityId, (int) $rec['child_id'], $dateStr)['type'];
+                }
+                $ur = $old ?? new UsageRecord();
+                $ur->fill($changes);
                 if ($ur->trashed()) {
                     $ur->restore();
+                } elseif ($ur->isDirty()) {
+                    $ur->save();
                 }
                 $savedIds[$rec['child_id']] = $ur->id;
             }
@@ -147,6 +139,42 @@ class UsageRecordController extends Controller
         session()->flash('message', '出席記録を保存しました。');
         session()->flash('status', 'success');
         return to_route('usage-records.index', ['date' => $dateStr]);
+    }
+
+    // The minute editor echoes the roster. An unchanged minute is not an
+    // instruction to truncate seconds. Missing keys and explicit null differ.
+    private function attendanceChanges(?UsageRecord $old, array $row): array
+    {
+        $values = \Illuminate\Support\Arr::only($row, [
+            'status', 'absent_reason', 'memo', 'billing_target', 'check_in_time', 'check_out_time',
+        ]);
+        if (isset($values['billing_target'])) {
+            $values['billing_target'] = (bool) $values['billing_target'];
+        }
+        foreach (['check_in_time', 'check_out_time'] as $key) {
+            if (isset($values[$key]) && $values[$key] === substr($old?->{$key} ?? '', 0, 5)) {
+                unset($values[$key]);
+            }
+        }
+        if (array_key_exists('billing_context', $row)) {
+            $context = $row['billing_context'] === null ? null
+                : array_replace($old?->billing_context ?? [], $row['billing_context']);
+            if ($this->canonical($context ?? []) !== $this->canonical($old?->billing_context ?? [])) {
+                $values['billing_context'] = $context;
+            }
+        }
+        $transport = TransportEvidence::edited($old, $row);
+        foreach (TransportEvidence::DIRECTIONS as $direction) {
+            $key = $direction.'_done';
+            if ($old && !isset($row[$key]) && !isset($row['transport_review'][$direction])) {
+                $transport[$key] = (bool) $old->{$key};
+            }
+        }
+        TransportEvidence::assertEditableWhenChanged($old, $transport);
+        $values += $transport;
+
+        return $old ? array_filter($values, static fn ($value, $key) =>
+            $value !== $old->{$key} && !($value === null && $old->{$key} === ''), ARRAY_FILTER_USE_BOTH) : $values;
     }
 
     private function canonical(array $value):array

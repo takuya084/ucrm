@@ -288,7 +288,7 @@ if ($command === 'reset') {
                 'location'=>$direction==='pickup'?'学校':'自宅','created_at'=>now(),'updated_at'=>now()]);
         }
     }
- } elseif (in_array($command, ['attendance-roster','monthly-review'], true)) {
+ } elseif (in_array($command, ['attendance-roster','monthly-review','attendance-seconds'], true)) {
     $own=Child::where('name','架空児童a-active')->firstOrFail();
     foreach (['第二児童','第三児童'] as $name) {
         Child::create(['facility_id'=>$own->facility_id,'school_id'=>$own->school_id,
@@ -297,6 +297,10 @@ if ($command === 'reset') {
     foreach (Child::where('contract_status','active')->get() as $child) {
         UsageRecord::create(['facility_id'=>$child->facility_id,'child_id'=>$child->id,
             'date'=>'2026-12-02','status'=>'attended','memo'=>'元の記録','billing_target'=>$command==='attendance-roster'||$child->id===$own->id]);
+    }
+    if ($command === 'attendance-seconds') {
+        UsageRecord::where('child_id', $own->id)->whereDate('date','2026-12-02')->sole()
+            ->update(['check_in_time'=>'15:30:45','check_out_time'=>'17:30:20']);
     }
 } elseif ($command === 'legacy-attendance-times') {
     $child=Child::where('name','架空児童a-active')->firstOrFail();

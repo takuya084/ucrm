@@ -56,9 +56,14 @@ class BulkStoreUsageRecordRequest extends FormRequest
             'records.*.billing_context.after_qualified'=>['nullable','integer','min:0','max:1440'],
             'records.*.billing_context.before_nurses'=>['nullable','integer','min:0','max:1440'],
             'records.*.billing_context.after_nurses'=>['nullable','integer','min:0','max:1440'],
-            'records.*.check_in_time' => ['nullable', 'date_format:H:i'],
-            'records.*.check_out_time'=> ['nullable', 'date_format:H:i'],
+            'records.*.check_in_time' => ['nullable', 'date_format:H:i,H:i:s'],
+            'records.*.check_out_time'=> ['nullable', 'date_format:H:i,H:i:s'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['revision.required' => '画面の更新があります。入力内容を控えてから、このページを再読み込みしてください。'];
     }
 
     public function attributes(): array
