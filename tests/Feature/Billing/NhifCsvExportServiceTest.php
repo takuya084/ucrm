@@ -161,6 +161,33 @@ class NhifCsvExportServiceTest extends TestCase
         return $record;
     }
 
+    public function test_processing_month_is_independent_of_export_day_even_on_the_31st(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-03-31 10:00:00'));
+        $this->facility->update(['designated_date' => '2020-04-01']);
+        $user = \App\Models\User::factory()->create();
+        \App\Models\Staff::create(['facility_id' => $this->facility->id, 'user_id' => $user->id,
+            'name' => '架空担当者', 'role' => 'admin', 'is_active' => true]);
+        $this->actingAs($user);
+        $reviewer = app(\App\Services\Billing\BillingReductionReview::class);
+        $service = app(NhifCsvExportService::class);
+        foreach (['2026-05' => '202606', '2026-11' => '202612', '2026-12' => '202701', '2027-01' => '202702'] as $month => $expected) {
+            $this->createUsage($month.'-07');
+            $period = app(BillingCalculationService::class)->calculateMonthlyBilling($this->facility->id, $month);
+            $review = $reviewer->forMonth($this->facility->id, $month, 'houday');
+            if ($reviewer->requiresConfirmation($month, $reviewer->unknowns($review, $this->child->id))) {
+                $this->postJson('/billing/reductions/confirmations', [
+                    'month' => $month, 'service_type' => 'houday', 'child_id' => $this->child->id,
+                    'basis' => $reviewer->basis($this->facility->id, $month, $this->child->id, 'houday', $review),
+                    'result' => 'no_additional_reduction', 'reference' => '架空照会記録'.$month,
+                    'reason' => '架空の開所日台帳と指定権者の回答を照合しました。',
+                ])->assertRedirect();
+            }
+            $this->assertSame($expected, $this->readCsv($service->generateBillingCsv($period))[0][9], $month);
+            $this->assertSame($expected, $this->readCsv($service->generatePerformanceRecordCsv($period))[0][9], $month);
+        }
+    }
+
     public function test_請求書明細書CSVがファイル構造仕様に準拠している(): void
     {
         $period = $this->calculatePeriod();
